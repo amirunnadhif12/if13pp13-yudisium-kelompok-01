@@ -1,0 +1,989 @@
+openapi: 3.1.1
+info:
+  title: Yudisium & Wisuda Management — Auth API
+  version: 1.0.0
+  description: >-
+    Kontrak US-01 untuk origin yang sama. Semua respons privat menggunakan no-store. Browser mengirim cookie
+    secara otomatis. POST dan PUT menerima JSON dan Origin yang persis sama dengan origin yang diizinkan.
+servers:
+  - url: /
+paths:
+  /api/auth/sign-up:
+    post:
+      operationId: signUpStudent
+      summary: Daftar akun Mahasiswa
+      description: >-
+        Nama dan email dikanonisasi. Role mahasiswa ditetapkan server. User dan metode kredensial dibuat
+        atomik. Klien melanjutkan ke Sign In.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignUpInput'
+      responses:
+        '201':
+          description: Akun dibuat. Lanjutkan ke Sign In.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SignUpResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/OriginRejected'
+        '409':
+          description: Email sudah digunakan.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiError'
+                  - properties:
+                      error:
+                        properties:
+                          code:
+                            const: EMAIL_ALREADY_REGISTERED
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/InvalidInput'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/auth/sign-in:
+    post:
+      operationId: signIn
+      summary: Masuk dengan Email & Password
+      description: Kegagalan kredensial sama untuk email tidak dikenal, password salah, dan akun tanpa kredensial lokal.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignInInput'
+      responses:
+        '200':
+          description: Sesi diterbitkan dan identitas aktif dikembalikan.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Set-Cookie:
+              $ref: '#/components/headers/Cookie'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CurrentUser'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Kredensial tidak valid.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiError'
+                  - properties:
+                      error:
+                        properties:
+                          code:
+                            const: INVALID_CREDENTIALS
+        '403':
+          $ref: '#/components/responses/OriginRejected'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/InvalidInput'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/auth/google/authorize:
+    post:
+      operationId: startGoogleSignIn
+      summary: Mulai autentikasi Google
+      description: >-
+        Klien menavigasi browser ke authorizationUrl. Transaksi dibatasi ke Google dan tujuan callback lokal
+        yang dikelola server.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Empty'
+      responses:
+        '200':
+          description: URL Google dan cookie pengikat transaksi.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Set-Cookie:
+              $ref: '#/components/headers/Cookie'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AuthorizationStart'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/OriginRejected'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/InvalidInput'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/auth/callback/google:
+    get:
+      operationId: handleGoogleCallback
+      summary: Selesaikan autentikasi atau penautan Google
+      description: >-
+        Query wajib membawa state dan tepat satu antara code atau error. State invalid atau hilang
+        menghasilkan 400. Pada login sukses, Location adalah nextPath lokal. Pada linking sukses, Location
+        adalah /auth/link?status=linked. Untuk transaksi valid yang gagal, Location adalah
+        /sign-in?authError={code} atau /auth/link?authError={code}. Linking memeriksa sesi pemrakarsa, baik
+        saat mulai maupun saat callback. Callback 303 dinavigasi oleh browser.
+      security:
+        - {}
+        - sessionCookie: []
+      parameters:
+        - name: state
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 4096
+        - name: code
+          in: query
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 4096
+        - name: error
+          in: query
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+        - name: error_description
+          in: query
+          schema:
+            type: string
+          description: Informasi dari Google untuk penanganan internal. Abaikan untuk respons pengguna.
+      responses:
+        '303':
+          description: Alihkan ke tujuan tetap aplikasi. Kode authError yang didukung terdapat pada OAuthBrowserError.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Location:
+              $ref: '#/components/headers/OAuthLocation'
+            Set-Cookie:
+              $ref: '#/components/headers/Cookie'
+            Referrer-Policy:
+              schema:
+                type: string
+                const: no-referrer
+        '400':
+          description: State invalid, hilang, atau sudah dipakai.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - $ref: '#/components/schemas/ApiError'
+                      - properties:
+                          error:
+                            properties:
+                              code:
+                                const: INVALID_OAUTH_STATE
+                  - allOf:
+                      - $ref: '#/components/schemas/ApiError'
+                      - properties:
+                          error:
+                            properties:
+                              code:
+                                const: BAD_REQUEST
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/auth/google/link:
+    post:
+      operationId: startGoogleLink
+      summary: Mulai penautan akun Google
+      description: >-
+        Wajib sesi lokal aktif dan cek ulang password akun itu. Transaksi terikat ID user dan ID sesi yang
+        memulai penautan.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinkInput'
+      responses:
+        '200':
+          description: URL Google dan cookie pengikat transaksi.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Set-Cookie:
+              $ref: '#/components/headers/Cookie'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AuthorizationStart'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: Origin ditolak atau pembuktian ulang gagal.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - $ref: '#/components/schemas/ApiError'
+                      - properties:
+                          error:
+                            properties:
+                              code:
+                                const: CSRF_ORIGIN_REJECTED
+                  - allOf:
+                      - $ref: '#/components/schemas/ApiError'
+                      - properties:
+                          error:
+                            properties:
+                              code:
+                                const: REAUTHENTICATION_FAILED
+        '409':
+          description: Akun pemrakarsa sudah terhubung ke identitas Google.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiError'
+                  - properties:
+                      error:
+                        properties:
+                          code:
+                            const: GOOGLE_ACCOUNT_CONFLICT
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/InvalidInput'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/auth/me:
+    get:
+      operationId: getCurrentUser
+      summary: Ambil akun aktif dan tujuan navigasi
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Akun aktif.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CurrentUser'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/students/me/profile:
+    put:
+      operationId: completeStudentProfile
+      summary: Lengkapi profil Mahasiswa
+      description: >-
+        Khusus Mahasiswa dan selalu memakai pemilik dari sesi. Lengkapi name, nim, dan studyProgramCode
+        sekaligus. Ulangi payload kanonis yang sama untuk memperoleh 200. Koreksi mandiri atas profil yang
+        sudah lengkap ditolak.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudentProfileInput'
+      responses:
+        '200':
+          description: Profil tersimpan dan lengkap.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CurrentUser'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: Origin ditolak atau role tidak diizinkan.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - $ref: '#/components/schemas/ApiError'
+                      - properties:
+                          error:
+                            properties:
+                              code:
+                                const: CSRF_ORIGIN_REJECTED
+                  - allOf:
+                      - $ref: '#/components/schemas/ApiError'
+                      - properties:
+                          error:
+                            properties:
+                              code:
+                                const: FORBIDDEN
+        '409':
+          description: NIM sudah digunakan atau profil sudah lengkap.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - $ref: '#/components/schemas/ApiError'
+                      - properties:
+                          error:
+                            properties:
+                              code:
+                                const: NIM_ALREADY_USED
+                  - allOf:
+                      - $ref: '#/components/schemas/ApiError'
+                      - properties:
+                          error:
+                            properties:
+                              code:
+                                const: PROFILE_ALREADY_COMPLETED
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/InvalidInput'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/auth/logout:
+    post:
+      operationId: logout
+      summary: Cabut sesi aktif
+      description: >-
+        Sesi pemanggil dicabut sebelum cookie kedaluwarsa dikirim. Request dengan sesi hilang, habis, atau
+        sebelumnya dicabut tetap 204. Jika database gagal saat sesi perlu diperiksa atau dicabut, respons 503.
+      security:
+        - {}
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Empty'
+      responses:
+        '204':
+          description: Sesi berakhir atau telah berakhir.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Set-Cookie:
+              $ref: '#/components/headers/Cookie'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/OriginRejected'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/InvalidInput'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-yudisium_session
+      description: Nama cookie produksi. Lingkungan HTTP lokal menggunakan yudisium_session.
+  parameters:
+    Origin:
+      name: Origin
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uri
+      description: >-
+        Browser mengirim origin. Server memeriksa kecocokan persis dengan origin yang dikonfigurasi. Origin
+        yang hilang atau tidak cocok ditolak.
+  headers:
+    NoStore:
+      required: true
+      schema:
+        type: string
+        const: no-store
+    Cookie:
+      schema:
+        type: string
+      description: >-
+        Cookie sesi atau state sesuai alur. Sesi dapat dibuat, diganti, atau dihapus. Beberapa cookie dikirim
+        sebagai header Set-Cookie terpisah.
+    OAuthLocation:
+      required: true
+      schema:
+        type: string
+        pattern: ^/(?!/)
+      description: Path lokal dari daftar tujuan server. Error memakai kode yang aman untuk klien.
+    RetryAfter:
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+      description: Jumlah detik sebelum mencoba lagi.
+  schemas:
+    Empty:
+      type: object
+      additionalProperties: false
+      required: []
+      properties: {}
+    SignUpInput:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - email
+        - password
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: Nama yang dipakai setelah trim. Pertahankan Unicode, spasi internal, tanda baca, dan kapitalisasi.
+        email:
+          type: string
+          minLength: 3
+          maxLength: 254
+          format: email
+          description: Trim dan huruf kecil untuk bentuk kanonis.
+        password:
+          type: string
+          minLength: 15
+          maxLength: 128
+          writeOnly: true
+          description: >-
+            Password tidak di-trim, tidak diubah, dan tidak dipotong. Kebijakan panjang berlaku saat
+            registrasi.
+    SignInInput:
+      type: object
+      additionalProperties: false
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          minLength: 3
+          maxLength: 254
+          format: email
+          description: Trim dan huruf kecil untuk bentuk kanonis.
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+          writeOnly: true
+          description: Sistem memakai input persis untuk pembandingan.
+    LinkInput:
+      type: object
+      additionalProperties: false
+      required:
+        - password
+      properties:
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+          writeOnly: true
+    SignUpResult:
+      type: object
+      additionalProperties: false
+      required:
+        - nextAction
+      properties:
+        nextAction:
+          type: string
+          const: signIn
+    AuthorizationStart:
+      type: object
+      additionalProperties: false
+      required:
+        - authorizationUrl
+      properties:
+        authorizationUrl:
+          type: string
+          format: uri
+          description: URL HTTPS Google yang dibentuk server.
+    StudentProfileInput:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - nim
+        - studyProgramCode
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: Nama yang dipakai setelah trim. Pertahankan Unicode, spasi internal, tanda baca, dan kapitalisasi.
+        nim:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Teks kanonis setelah trim. Pertahankan nol di depan. Batas 64 merupakan batas teknis sementara.
+        studyProgramCode:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Kode dari daftar program studi yang disepakati. Peka huruf besar/kecil.
+    CurrentUser:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - email
+        - role
+        - verifierUnit
+        - profileComplete
+        - nextPath
+      properties:
+        id:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: Nama yang dipakai setelah trim. Pertahankan Unicode, spasi internal, tanda baca, dan kapitalisasi.
+        email:
+          type: string
+          minLength: 3
+          maxLength: 254
+          format: email
+          description: Trim dan huruf kecil untuk bentuk kanonis.
+        role:
+          type: string
+          enum:
+            - mahasiswa
+            - verifikator
+            - admin
+          description: Role tersimpan.
+        verifierUnit:
+          enum:
+            - perpustakaan
+            - akademik
+            - kaprodi
+            - keuangan
+            - laboratorium
+            - kemahasiswaan
+            - null
+          description: Unit persis untuk Verifikator. Null untuk role lainnya.
+        profileComplete:
+          type:
+            - boolean
+            - 'null'
+          description: Status untuk Mahasiswa. Null untuk role lain.
+        nextPath:
+          type: string
+          enum:
+            - /onboarding
+            - /dashboard/mahasiswa
+            - /dashboard/verifikator/perpustakaan
+            - /dashboard/verifikator/akademik
+            - /dashboard/verifikator/kaprodi
+            - /dashboard/verifikator/keuangan
+            - /dashboard/verifikator/laboratorium
+            - /dashboard/verifikator/kemahasiswaan
+            - /dashboard/admin
+      allOf:
+        - if:
+            properties:
+              role:
+                const: mahasiswa
+          then:
+            properties:
+              verifierUnit:
+                type: 'null'
+              profileComplete:
+                type: boolean
+        - if:
+            properties:
+              role:
+                const: verifikator
+          then:
+            properties:
+              verifierUnit:
+                enum:
+                  - perpustakaan
+                  - akademik
+                  - kaprodi
+                  - keuangan
+                  - laboratorium
+                  - kemahasiswaan
+              profileComplete:
+                type: 'null'
+        - if:
+            properties:
+              role:
+                const: admin
+          then:
+            properties:
+              verifierUnit:
+                type: 'null'
+              profileComplete:
+                type: 'null'
+              nextPath:
+                const: /dashboard/admin
+        - if:
+            properties:
+              role:
+                const: mahasiswa
+              profileComplete:
+                const: false
+          then:
+            properties:
+              nextPath:
+                const: /onboarding
+        - if:
+            properties:
+              role:
+                const: mahasiswa
+              profileComplete:
+                const: true
+          then:
+            properties:
+              nextPath:
+                const: /dashboard/mahasiswa
+        - if:
+            properties:
+              role:
+                const: verifikator
+              verifierUnit:
+                const: perpustakaan
+          then:
+            properties:
+              nextPath:
+                const: /dashboard/verifikator/perpustakaan
+        - if:
+            properties:
+              role:
+                const: verifikator
+              verifierUnit:
+                const: akademik
+          then:
+            properties:
+              nextPath:
+                const: /dashboard/verifikator/akademik
+        - if:
+            properties:
+              role:
+                const: verifikator
+              verifierUnit:
+                const: kaprodi
+          then:
+            properties:
+              nextPath:
+                const: /dashboard/verifikator/kaprodi
+        - if:
+            properties:
+              role:
+                const: verifikator
+              verifierUnit:
+                const: keuangan
+          then:
+            properties:
+              nextPath:
+                const: /dashboard/verifikator/keuangan
+        - if:
+            properties:
+              role:
+                const: verifikator
+              verifierUnit:
+                const: laboratorium
+          then:
+            properties:
+              nextPath:
+                const: /dashboard/verifikator/laboratorium
+        - if:
+            properties:
+              role:
+                const: verifikator
+              verifierUnit:
+                const: kemahasiswaan
+          then:
+            properties:
+              nextPath:
+                const: /dashboard/verifikator/kemahasiswaan
+    OAuthBrowserError:
+      type: string
+      enum:
+        - ACCOUNT_LINK_REQUIRED
+        - GOOGLE_EMAIL_UNVERIFIED
+        - GOOGLE_ACCOUNT_CONFLICT
+        - OAUTH_CANCELLED
+        - OAUTH_FAILED
+        - LINK_SESSION_EXPIRED
+      description: Kode authError dalam Location untuk callback dengan transaksi valid yang gagal.
+    ApiError:
+      type: object
+      additionalProperties: false
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required:
+            - code
+            - message
+            - requestId
+          properties:
+            code:
+              type: string
+              enum:
+                - BAD_REQUEST
+                - CSRF_ORIGIN_REJECTED
+                - UNSUPPORTED_MEDIA_TYPE
+                - VALIDATION_ERROR
+                - RATE_LIMITED
+                - SERVICE_UNAVAILABLE
+                - EMAIL_ALREADY_REGISTERED
+                - INVALID_CREDENTIALS
+                - UNAUTHENTICATED
+                - REAUTHENTICATION_FAILED
+                - GOOGLE_ACCOUNT_CONFLICT
+                - FORBIDDEN
+                - NIM_ALREADY_USED
+                - PROFILE_ALREADY_COMPLETED
+                - INVALID_OAUTH_STATE
+              description: Kode stabil untuk client.
+            message:
+              type: string
+            fields:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required:
+                  - field
+                  - message
+                properties:
+                  field:
+                    type: string
+                  message:
+                    type: string
+            requestId:
+              type: string
+              minLength: 1
+  responses:
+    BadRequest:
+      description: Request rusak atau parameter protokol tidak sesuai.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ApiError'
+              - properties:
+                  error:
+                    properties:
+                      code:
+                        const: BAD_REQUEST
+    OriginRejected:
+      description: Origin request ditolak.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ApiError'
+              - properties:
+                  error:
+                    properties:
+                      code:
+                        const: CSRF_ORIGIN_REJECTED
+    UnsupportedMediaType:
+      description: Media type harus application/json.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ApiError'
+              - properties:
+                  error:
+                    properties:
+                      code:
+                        const: UNSUPPORTED_MEDIA_TYPE
+    InvalidInput:
+      description: Field gagal validasi, termasuk field tambahan.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ApiError'
+              - properties:
+                  error:
+                    properties:
+                      code:
+                        const: VALIDATION_ERROR
+    RateLimited:
+      description: Terlalu banyak percobaan.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ApiError'
+              - properties:
+                  error:
+                    properties:
+                      code:
+                        const: RATE_LIMITED
+    Unavailable:
+      description: Layanan sementara tidak tersedia.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ApiError'
+              - properties:
+                  error:
+                    properties:
+                      code:
+                        const: SERVICE_UNAVAILABLE
+    Unauthenticated:
+      description: Sesi tidak tersedia, kedaluwarsa, atau dicabut.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ApiError'
+              - properties:
+                  error:
+                    properties:
+                      code:
+                        const: UNAUTHENTICATED

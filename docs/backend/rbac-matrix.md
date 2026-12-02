@@ -1,0 +1,52 @@
+# Matriks RBAC
+
+## Urutan pemeriksaan
+
+1. Autentikasi menentukan identitas dari sesi database aktif. Request yang membutuhkan sesi tanpa autentikasi memperoleh `401`.
+2. Role menentukan izin untuk memanggil tindakan. Origin, role, atau prasyarat tindakan yang tidak terpenuhi ditolak dengan `403` sesuai kontrak. Gunakan `404` untuk objek individual di luar cakupan yang keberadaannya perlu disembunyikan.
+3. Kepemilikan dan unit menentukan objek dalam cakupan. Query list hanya mengembalikan data yang boleh dilihat. Query detail, unduh, dan pembaruan status memakai filter scope pada pembacaan dan penulisan.
+4. Prasyarat menentukan apakah tindakan bisa dilakukan saat ini, misalnya profil lengkap dan state berkas yang sesuai. Izin yang belum ada di spesifikasi bersifat ditolak. Proxy dan redirect hanya untuk navigasi.
+
+## Permission
+
+| Resource / action | mahasiswa | verifikator | admin |
+|---|---|---|---|
+| Akun aktif / baca DTO | Akun sendiri | Akun sendiri | Akun sendiri |
+| Identitas Google / mulai linking | Akun sendiri, pembuktian ulang | Akun sendiri, pembuktian ulang | Akun sendiri, pembuktian ulang |
+| Sesi / Logout | Sesi pemanggil | Sesi pemanggil | Sesi pemanggil |
+| Profil Mahasiswa / isi | Profil sendiri, satu kali, repetisi identik diizinkan | Ditolak | Ditolak |
+| Pengajuan dan berkas / lihat milik sendiri | Pemilik dari sesi | Ditolak sebagai izin kepemilikan | Ditolak sebagai izin kepemilikan |
+| Berkas / ajukan | Milik sendiri, profil lengkap | Ditolak | Ditolak |
+| Berkas / tinjau, verifikasi, setujui, tolak | Ditolak | Berkas yang ditugaskan ke unit, dengan batas Program Studi untuk Kaprodi dan status yang mengizinkan transisi | Ditolak sampai ada aturan eksplisit |
+| Data pendaftar / pantau ringkasan status | Ditolak untuk cakupan lintas pendaftar | Ditolak untuk cakupan lintas unit | Semua pendaftar, hanya data dan status yang perlu untuk pemantauan |
+| Berkas / baca isi lintas pendaftar di luar hak unit | Ditolak | Ditolak | Ditolak sampai ada izin eksplisit |
+| Akun staf / provisioning awal | Ditolak | Ditolak | Proses internal melalui operator berwenang, di luar API publik |
+| Akun, role, unit, atau status bisnis / ubah | Ditolak | Ditolak di luar transisi berkas yang diizinkan | Menunggu rincian tindakan Admin dan kebijakan audit |
+
+Pendaftaran publik selalu menetapkan role `mahasiswa` di server. Aksi domain berkas di tabel menjadi aturan untuk sub-issue resource terkait. Kontrak HTTP US-01 hanya memuat operasi autentikasi dan onboarding.
+
+## Unit Verifikator
+
+Scope berasal dari penugasan resource yang disimpan server. Resource yang diberikan untuk sebuah unit diperiksa terhadap unit akun. Untuk Kaprodi, pemeriksaan tambahan mencocokkan Program Studi resource dengan penugasan akun. Jika assignment Kaprodi belum tersedia atau tidak cocok, akses ditolak.
+
+| Unit | Resource dalam cakupan | Aksi |
+|---|---|---|
+| perpustakaan | Berkas ditugaskan ke Perpustakaan | Tinjau, verifikasi, setujui, tolak sesuai state |
+| akademik | Berkas ditugaskan ke Akademik | Tinjau, verifikasi, setujui, tolak sesuai state |
+| kaprodi | Berkas ditugaskan ke Kaprodi dan Program Studi yang ditugaskan ke akun | Tinjau, verifikasi, setujui, tolak sesuai state |
+| keuangan | Berkas ditugaskan ke Keuangan | Tinjau, verifikasi, setujui, tolak sesuai state |
+| laboratorium | Berkas ditugaskan ke Laboratorium | Tinjau, verifikasi, setujui, tolak sesuai state |
+| kemahasiswaan | Berkas ditugaskan ke Kemahasiswaan | Tinjau, verifikasi, setujui, tolak sesuai state |
+
+## Navigasi sesudah autentikasi
+
+| Kondisi dari server | nextPath |
+|---|---|
+| Mahasiswa, profil belum lengkap | `/onboarding` |
+| Mahasiswa, profil lengkap | `/dashboard/mahasiswa` |
+| Verifikator, unit valid | `/dashboard/verifikator/{verifierUnit}` |
+| Admin | `/dashboard/admin` |
+
+Backend membentuk path dari daftar tetap. Frontend memakai `nextPath` dari respons Sign In, callback, atau `GET /api/auth/me`. Akun Mahasiswa tanpa profil lengkap tetap bisa mengakses onboarding dan operasi akun sendiri. Pengajuan berkas ditolak sampai profil lengkap.
+
+[OWASP Authorization Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html) · [Next.js Authentication](https://nextjs.org/docs/app/guides/authentication)
