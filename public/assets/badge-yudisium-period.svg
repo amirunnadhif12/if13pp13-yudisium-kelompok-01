@@ -1,0 +1,10 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="98" height="70" viewBox="0 0 98 70" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Frame">
+<path id="Vector" d="M79.8 7H18.2C12.0144 7 7 12.0144 7 18.2V51.8C7 57.9856 12.0144 63 18.2 63H79.8C85.9856 63 91 57.9856 91 51.8V18.2C91 12.0144 85.9856 7 79.8 7Z" fill="#FFF7ED"/>
+<path id="Vector_2" d="M49 49C58.2784 49 65.8 41.4784 65.8 32.2C65.8 22.9216 58.2784 15.4 49 15.4C39.7216 15.4 32.2 22.9216 32.2 32.2C32.2 41.4784 39.7216 49 49 49Z" fill="#FFEDD5"/>
+<path id="Vector_3" d="M49 19.6L32.2 27.3L49 35L65.8 27.3L49 19.6Z" fill="#C8102E"/>
+<path id="Vector_4" d="M38.5 30.8V37.8C38.5 40.88 43.19 43.4 49 43.4C54.81 43.4 59.5 40.88 59.5 37.8V30.8L49 35.7L38.5 30.8Z" fill="#EA580C"/>
+<path id="Vector_5" d="M65.8 52.5C70.0526 52.5 73.5 49.0526 73.5 44.8C73.5 40.5474 70.0526 37.1 65.8 37.1C61.5474 37.1 58.1 40.5474 58.1 44.8C58.1 49.0526 61.5474 52.5 65.8 52.5Z" fill="#15803D"/>
+<path id="Vector_6" d="M62.65 44.8L64.75 46.9L68.95 42.7" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+</g>
+</svg>
