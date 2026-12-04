@@ -1,0 +1,111 @@
+import assert from "node:assert/strict";
+import type { TestContext } from "node:test";
+import { eq } from "drizzle-orm";
+import { authAccounts, sessions, users } from "../../src/server/db/schema";
+import type { Database } from "../../src/server/db";
+import { provisionStaff, ProvisioningError } from "../../src/server/auth/provision";
+import { password, signIn, staff, students, userByEmail, type Client } from "./fixture";
+
+export async function localCases(t: TestContext, db: Database, client: Client) {
+  await t.test("migration enforces role, unit and foreign keys", async () => {
+    await assert.rejects(db.insert(users).values({ id: "bad-role", email: "bad@example.test", name: "Bad", role: "verifikator" }));
+    await assert.rejects(db.insert(users).values({ id: "bad-unit", email: "bad@example.test", name: "Bad", verifierUnit: "akademik" }));
+    await assert.rejects(db.insert(sessions).values({ id: "bad-session", token: "bad", userId: "missing", expiresAt: new Date() }));
+    await assert.rejects(db.insert(authAccounts).values({ id: "bad-account", userId: "missing", providerId: "google", accountId: "none" }));
+  });
+  await t.test("public registration is strict, normalized, atomic and hashes passwords", async () => {
+    const input = { name: "  Nama Awal  ", email: "ONE@EXAMPLE.TEST", password };
+    await client("signUp", 403, { input, origin: "https://other.example.test" });
+    await client("signUp", 415, { input, contentType: "text/plain" });
+    await client("signUp", 422, { input: { ...input, role: "admin" } });
+    await client("signUp", 422, { input: { ...input, unit_verifikator: "keuangan" } });
+    await client("signUp", 422, { input: { ...input, password: "short" } });
+    assert.equal(await userByEmail(db, students.first), undefined);
+    const created = await client("signUp", 201, { input });
+    assert.deepEqual(await created.json(), { data: { nextAction: "signIn" } });
+    assert.equal(created.headers.get("set-cookie"), null);
+    const user = await userByEmail(db, students.first);
+    assert.equal(user.role, "mahasiswa");
+    assert.equal(user.verifierUnit, null);
+    assert.equal(user.name, "Nama Awal");
+    const [credential] = await db.select().from(authAccounts).where(eq(authAccounts.userId, user.id));
+    assert.match(credential.password!, /^scrypt-v1:/);
+    assert.notEqual(credential.password, password);
+    assert.equal((await (await client("signUp", 409, { input })).json()).error.code, "EMAIL_ALREADY_REGISTERED");
+    await client("signUp", 201, { input: { name: "Second", email: students.second, password } });
+  });
+  await t.test("concurrent public signup produces one account and one credential", async () => {
+    const email = "race@example.test";
+    const attempts = await Promise.all(Array.from({ length: 2 }, () =>
+      client("signUp", [201, 409], { input: { name: "Racer", email, password } })));
+    assert.deepEqual(attempts.map((response) => response.status).sort(), [201, 409]);
+    const failed = attempts.find((response) => response.status === 409)!;
+    assert.equal((await failed.json()).error.code, "EMAIL_ALREADY_REGISTERED");
+    const user = await userByEmail(db, email);
+    assert.equal((await db.select().from(authAccounts).where(eq(authAccounts.userId, user.id))).length, 1);
+  });
+  await t.test("fixed sessions rotate, distinguish devices, expire, and are revoked by logout", async () => {
+    await client("me", 401);
+    const wrong = await client("signIn", 401, { input: { email: students.first, password: password.normalize("NFD") } });
+    const unknown = await client("signIn", 401, { input: { email: "unknown@example.test", password } });
+    assert.equal((await wrong.json()).error.message, (await unknown.json()).error.message);
+    const login = await signIn(client);
+    assert.equal(login.data.nextPath, "/onboarding");
+    assert.deepEqual(Object.keys(login.data).sort(), ["email", "id", "name", "nextPath", "profileComplete", "role", "verifierUnit"]);
+    assert.match(login.response.headers.get("set-cookie")!, /Max-Age=28800.*HttpOnly.*SameSite=Lax/i);
+    const otherDevice = await signIn(client);
+    const rotated = await signIn(client, students.first, password, login.session);
+    await client("me", 401, { cookies: login.session });
+    await client("me", 200, { cookies: otherDevice.session });
+    const response = await client("logout", 204, { cookies: rotated.session });
+    assert.match(response.headers.get("set-cookie")!, /Max-Age=0/i);
+    await client("me", 401, { cookies: rotated.session });
+    await client("logout", 204);
+    await client("me", 401, { cookies: ["yudisium_session=invalid"] });
+    const user = await userByEmail(db, students.first);
+    const [unexpired] = await db.select().from(sessions).where(eq(sessions.userId, user.id));
+    assert.equal(Math.round((unexpired.expiresAt.getTime() - unexpired.createdAt.getTime()) / 1000), 28_800);
+    await db.update(sessions).set({ expiresAt: new Date(0) }).where(eq(sessions.id, unexpired.id));
+    await client("me", 401, { cookies: otherDevice.session });
+  });
+  await t.test("staff provisioning is idempotent, preserves accounts, and rolls back on a role collision", async () => {
+    const colliding = staff.map((row, i) => i === 5 ? { ...row, email: students.first } : row);
+    await assert.rejects(provisionStaff(db, colliding), (error) =>
+      error instanceof ProvisioningError && error.code === "EXISTING_ACCOUNT_CONFLICT");
+    assert.equal(await userByEmail(db, staff[0].email), undefined);
+    assert.deepEqual(await provisionStaff(db, staff), { created: 7, unchanged: 0 });
+    assert.deepEqual(await provisionStaff(db, staff), { created: 0, unchanged: 7 });
+    for (const member of staff) {
+      const found = await userByEmail(db, member.email);
+      assert.equal(found.role, member.role);
+      assert.equal(found.verifierUnit, member.verifierUnit);
+    }
+    const admin = await signIn(client, staff[0].email, staff[0].password);
+    assert.equal(admin.data.nextPath, "/dashboard/admin");
+    await client("profile", 403, { cookies: admin.session, input: { name: "No", nim: "0008", studyProgramCode: "TEST" } });
+  });
+  await t.test("onboarding updates only the logged-in student and rejects invalid catalog, NIM or repeats", async () => {
+    const a = await signIn(client);
+    const b = await signIn(client, students.second);
+    const profile = { name: " Nama Profil ", nim: "0001", studyProgramCode: "TEST" };
+    await client("profile", 401, { input: profile });
+    await client("profile", 422, { cookies: a.session, input: { ...profile, userId: b.data.id } });
+    await client("profile", 422, { cookies: a.session, input: { ...profile, studyProgramCode: "test" } });
+    assert.equal((await (await client("profile", 200, { cookies: a.session, input: profile })).json()).data.nextPath, "/dashboard/mahasiswa");
+    const updated = await userByEmail(db, students.first);
+    assert.equal(updated.name, "Nama Profil");
+    assert.equal(updated.nim, "0001");
+    await client("profile", 200, { cookies: a.session, input: profile });
+    await client("profile", 409, { cookies: a.session, input: { ...profile, name: "Ubah" } });
+    const conflict = await client("profile", 409, { cookies: b.session, input: profile });
+    assert.equal((await conflict.json()).error.code, "NIM_ALREADY_USED");
+    assert.equal((await userByEmail(db, students.second)).nim, null);
+  });
+  await t.test("database rate limit returns 429 and Retry-After across requests", async () => {
+    const input = { email: "limited@example.test", password };
+    // Two concurrent batches tolerate a fixed-window boundary during the test.
+    const responses = await Promise.all(Array.from({ length: 22 }, () => client("signIn", [401, 429], { input })));
+    const blocked = responses.find((response) => response.status === 429);
+    assert.ok(blocked && Number(blocked.headers.get("Retry-After")) > 0);
+  });
+}

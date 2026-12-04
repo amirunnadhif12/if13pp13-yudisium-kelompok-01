@@ -180,8 +180,8 @@ paths:
         Query wajib membawa state dan tepat satu antara code atau error. State invalid atau hilang
         menghasilkan 400. Pada login sukses, Location adalah nextPath lokal. Pada linking sukses, Location
         adalah /auth/link?status=linked. Untuk transaksi valid yang gagal, Location adalah
-        /sign-in?authError={code} atau /auth/link?authError={code}. Linking memeriksa sesi pemrakarsa, baik
-        saat mulai maupun saat callback. Callback 303 dinavigasi oleh browser.
+        /sign-in?authError={code} atau /auth/link?authError={code}. Seluruh callback linking, termasuk
+        pembatalan, memerlukan sesi pemrakarsa yang sama dan aktif. Callback 303 dinavigasi oleh browser.
       security:
         - {}
         - sessionCookie: []

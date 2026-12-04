@@ -1,0 +1,124 @@
+# Implementasi backend US-01
+
+Rancangan dan kontrak yang disetujui tersedia di [indeks backend](README.md) dan [OpenAPI](api-contract.yaml). Implementasi memakai Next.js Route Handlers, PostgreSQL, Drizzle, dan Better Auth melalui adapter PostgreSQL. Jalur Google berjalan melalui modul OIDC server yang disetujui. Cookie sesi ditandatangani dengan Better Auth dan dibaca kembali melalui adapter database. Route Handler memakai runtime Node.js bawaan serta membaca data privat per request.
+
+## File utama
+
+| Lokasi | Fungsi |
+|---|---|
+| `src/server/db/schema.ts`, `drizzle.config.ts`, `drizzle/` | Empat tabel autentikasi, constraint, indeks, dan migration `0000_us01_auth` |
+| `src/server/auth/session.ts`, `credentials.ts`, `password.ts` | Pendaftaran atomik, password scrypt, sesi Better Auth, cookie, dan pencabutan |
+| `src/server/auth/google.ts`, `google-provider.ts` | Authorization Code, PKCE S256, nonce, transaksi OAuth dan linking eksplisit |
+| `src/server/auth/require-session.ts`, `policy.ts`, `profile.ts` | Guard autentikasi, role dan scope, dan onboarding |
+| `src/app/api/`, `src/server/auth/routes.ts` | Delapan endpoint serta penanganan validasi, origin, rate limit, dan error |
+| `scripts/`, `tests/backend/` | Provisioning staf, migration, cleanup, cluster uji sementara, dan verifikasi |
+
+## Konfigurasi lokal
+
+Siapkan PostgreSQL khusus development. Simpan pengaturan berikut di `.env.local` yang diabaikan Git. Isikan nilai dari konfigurasi lokal atau pengelola rahasia.
+
+| Variabel | Keterangan |
+|---|---|
+| `DATABASE_URL` | Connection string PostgreSQL development atau lingkungan yang disetujui. |
+| `AUTH_ORIGIN` | Origin persis tanpa garis miring penutup, misalnya `http://localhost:3000`. Untuk akses nonlokal, gunakan HTTPS. |
+| `AUTH_SECRET` | Rahasia acak minimal 32 byte. Semua instance dalam satu lingkungan menggunakan nilai yang sama. Pergantian nilai menginvalidasi cookie dan transaksi Google yang sedang berjalan. |
+| `STUDY_PROGRAM_CODES` | Daftar kode yang disetujui, dipisah koma dan peka huruf besar/kecil. Katalog kosong menghasilkan `503` saat pengisian profil baru. Gunakan katalog sintetis saat pengembangan. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Isi keduanya setelah menyiapkan OAuth client jenis Web application. Jika keduanya kosong, operasi mulai Google menghasilkan `503` dan kredensial lokal tetap tersedia. |
+| `AUTH_CLIENT_IP_HEADER` | Opsional. Atur hanya jika reverse proxy menghapus nilai kiriman klien lalu memasukkan satu alamat IP tepercaya. |
+| `AUTH_STAFF_SECRET_FILE` | Khusus provisioning. Path file JSON dari pengelola rahasia, dengan hak akses terbatas. Simpan file di luar repo. |
+
+Daftarkan redirect URI Google persis sebagai `AUTH_ORIGIN/api/auth/callback/google`. Gunakan OAuth client terpisah per lingkungan. Callback memeriksa state, signature, issuer, audience, expiry, nonce, `azp` jika relevan, sub, serta email terverifikasi. State dienkripsi, terikat pada cookie browser selama 10 menit, dan dikonsumsi atomik di PostgreSQL. Memulai consent kedua di browser yang sama mengganti cookie transaksi pertama. Access token, refresh token, dan ID token Google tidak ditulis ke database.
+
+Untuk menerapkan migration pada database development yang sudah dipilih, jalankan:
+
+```powershell
+npm run db:migrate -- --apply
+npm run dev
+```
+
+Jalankan `npm run db:generate` setelah perubahan skema untuk meninjau migration berikutnya. `npm run auth:cleanup` menghapus sesi, state OAuth, dan counter rate limit yang sudah kedaluwarsa. Jadwalkan cleanup sesuai operasi hosting.
+
+## Provisioning
+
+File JSON harus berupa array tujuh objek, satu Admin dan satu Verifikator untuk setiap unit. Setiap objek berisi `name`, `email`, `role`, `verifierUnit`, dan `password`. Admin memakai `verifierUnit: null`. Unit Verifikator mengikuti [matriks RBAC](rbac-matrix.md). Siapkan password berbeda untuk masing-masing akun dengan 32 byte acak yang dikodekan base64url. Serahkan kredensial melalui kanal yang disetujui.
+
+```powershell
+npm run auth:provision
+```
+
+Provisioning transaksi dapat diulang. Akun yang role, unit, dan metode masuknya sudah sesuai dilewati, tanpa merotasi password. Benturan dengan akun lain menggagalkan seluruh batch. Fixture testing dibangkitkan oleh suite terpisah. Daftar akun staf sebenarnya dan prosedur rotasi kredensial awal merupakan tanggung jawab operator.
+
+## Dokumentasi API interaktif
+
+Buka `/api/docs` untuk Scalar atau `/api/doc` untuk JSON OpenAPI 3.1. Spesifikasi mencakup delapan operasi autentikasi dan onboarding serta `GET /api/health`. Registrasi metadata ada di `src/server/api/routes/auth-docs.ts` dan memakai skema input Zod dari handler. Kontrak YAML tetap menjadi acuan untuk perubahan kontrak.
+
+Jalankan operasi dengan sesi dari origin aplikasi yang sama. Browser mengirim Origin dan cookie yang tersedia. Untuk callback Google, mulai OAuth dari browser yang sama agar cookie state dan sesi pemrakarsa tersedia.
+
+## Alur untuk frontend dan reviewer
+
+| Endpoint | Pemeriksaan |
+|---|---|
+| `POST /api/auth/sign-up` | Kirim nama, email, password, dan Origin. Registrasi sukses `201`, lanjut login. Role/unit dari klien ditolak `422`. |
+| `POST /api/auth/sign-in` | Kirim email dan password. `200` mengirim DTO serta cookie; ikuti `data.nextPath`. |
+| `GET /api/auth/me` | Kirim cookie aktif. Respons berisi DTO akun atau `401`. |
+| `PUT /api/students/me/profile` | Kirim nama, NIM, dan kode Program Studi. Sesi menentukan pemilik. NIM duplikat `409` dan kode di luar katalog `422`. |
+| `POST /api/auth/google/authorize` | Body `{}` dengan Origin. Arahkan browser ke `data.authorizationUrl`. |
+| `GET /api/auth/callback/google` | Google mengembalikan `state` dan `code` atau `error`. Browser mengikuti `303`. State invalid atau telah dipakai menghasilkan `400`. |
+| `POST /api/auth/google/link` | Kirim password akun lokal dan cookie sesi. Arahkan browser ke URL yang diberikan. Callback harus membawa sesi pemrakarsa yang sama. |
+| `POST /api/auth/logout` | Body `{}` dengan Origin. `204` mengakhiri sesi pemanggil. Replay cookie lama ke `/api/auth/me` menghasilkan `401`. |
+
+Cookie lokal bernama `yudisium_session`, sedangkan HTTPS memakai `__Host-yudisium_session` dengan `Secure`, `HttpOnly`, `SameSite=Lax`, dan path `/`. Masa berlaku tetap delapan jam. Logout mencabut satu sesi. Query dan pemrosesan berkas di sub-issue domain menggunakan `documentScope` untuk filter dan policy tindakan. Kaprodi membutuhkan assignment Program Studi yang berasal dari server. Admin hanya punya policy pemantauan sesuai ruang lingkup saat ini.
+
+## Verifikasi yang dapat diulang
+
+```powershell
+npm run typecheck
+npm run lint
+npm run build
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-backend-local.ps1 -HttpSmoke
+npm audit
+```
+
+Runner Windows membuat cluster PostgreSQL 18 sementara di loopback, membuat database `yudisium_test`, menjalankan migration dua kali untuk memeriksa idempotensi, kemudian menghapus cluster setelah berhenti. Gunakan `-PostgresBin` bila lokasi instalasi berbeda. Untuk platform lain, set `YUDISIUM_TEST_DATABASE_URL` ke database lokal kosong bernama `yudisium_test` dan jalankan `npm run test:backend`. Uji integrasi memeriksa respons terhadap OpenAPI. Google diuji dengan pertukaran kode tiruan dan token bertanda tangan. `-HttpSmoke` menguji routing Next.js hasil build melalui HTTP menggunakan database sementara yang sama.
+
+Untuk menguji Google langsung, daftarkan callback di lingkungan uji. Mulai Google pada browser, periksa `303` menuju onboarding bagi akun baru, lalu uji akun staf yang sudah diprovisioning. Email cocok harus menghasilkan `ACCOUNT_LINK_REQUIRED` sampai pengguna login lokal dan melakukan linking dari sesi yang sama. Gunakan Network panel atau klien HTTP yang tidak otomatis mengikuti redirect jika tujuan UI belum tersedia.
+
+Panduan terbaru untuk uji Google langsung, skenario browser, dan matriks bukti tersedia di [verifikasi Google OAuth](google-oauth-verification.md).
+
+## Bukti verifikasi
+
+| Pemeriksaan | Hasil |
+|---|---|
+| Type check, lint, build Next.js | Lulus. Build mengenali delapan endpoint sebagai route dinamis. |
+| Migration dan suite backend | PostgreSQL sementara, 21 lulus dan 0 gagal. Migration dijalankan dua kali. Fixture menguji linking dan login ulang untuk Mahasiswa, Admin, dan keenam unit Verifikator. |
+| Kontrak API | Respons yang diuji cocok dengan skema OpenAPI, termasuk error, header cache, dan redirect. Delapan operasi autentikasi dan profil cocok menurut path, metode, dan status respons pada YAML OpenAPI 3.1.1 serta JSON Scalar OpenAPI 3.1.0. |
+| Smoke HTTP | Lulus pada hasil build. Halaman awal, Sign Up, Sign In, profil, sesi, Logout, penolakan HEAD pada callback, dan rute privat Better Auth diperiksa. |
+| Audit dependensi | `npm audit` dan `bun audit` melaporkan 0 temuan saat verifikasi. |
+| Google sungguhan | Login Mahasiswa baru, onboarding, penolakan penautan otomatis, Sign In lokal, linking eksplisit, dan login ulang Google dengan ID yang sama terverifikasi. Lihat [matriks bukti Google](google-oauth-verification.md#matriks-bukti). |
+| Audit file kandidat perubahan | Pemeriksaan nilai konfigurasi sensitif lokal dan pola credential, token OAuth/JWT, serta email kampus pada file tracked, index Git, dan file untracked yang tidak diabaikan menghasilkan 0 temuan. `.env.local` diabaikan Git. |
+
+## Audit Acceptance Criteria
+
+| Sub-Issue AC | Hasil dan bukti |
+|---|---|
+| 1, 2, 3, 6, 7 | Regresi registrasi, hashing scrypt, constraint unik email dan NIM, konkurensi signup, penolakan role/unit dari payload publik, dan pemeriksaan jumlah akun serta relasi setelah linking. |
+| 4, 5 | Login dan linking Mahasiswa terverifikasi dengan Google sungguhan. Fixture bertanda tangan memeriksa klaim, kegagalan callback, deduplikasi, serta preservasi ID, role dan unit Admin dan keenam Verifikator. Uji browser staf menunggu akun Google khusus uji. |
+| 8, 9, 10, 11, 12 | Provisioning dan policy menguji enam unit, sesi anonim, role, kepemilikan Mahasiswa, isolasi lintas unit, dan assignment Kaprodi. Endpoint profil selalu mengambil pemilik dari sesi. Pembatasan pada endpoint berkas domain akan diverifikasi saat endpoint tersebut diintegrasikan. |
+| 13, 14, 15 | Logout dan replay sesi, kontrak respons OpenAPI, dokumentasi Scalar, smoke HTTP, dan hasil regresi terdokumentasi. |
+| 16 | Menunggu persetujuan reviewer pada tahap In Review. |
+
+| Parent AC | Hasil dan bukti |
+|---|---|
+| 1 | Halaman autentikasi dan tombol Google berada pada sub-issue frontend. |
+| 2, 3, 4, 5 | Autentikasi lokal dan Google, role registrasi publik, penolakan perubahan hak akses dari payload, serta keunikan email terverifikasi di backend. |
+| 6, 7, 10 | Onboarding live berhasil. Regresi memeriksa gate pengajuan di policy, keunikan NIM, dan penolakan Sign Up saat email dimiliki akun lokal atau Google. Integrasi gate pengajuan menunggu endpoint domain. |
+| 8, 9 | ADR 0006 menerapkan linking eksplisit dengan pembuktian ulang untuk semua role. Alur Mahasiswa terverifikasi live. Preservasi role dan unit staf lulus fixture. [Perbedaan aturan dan bukti](google-oauth-verification.md#alur-final) |
+| 11, 12, 13 | Provisioning dan keenam unit lulus. Tujuan navigasi backend untuk role dan unit diuji. Navigasi dan dashboard aktual berada pada sub-issue frontend. |
+| 14, 15, 16, 17 | Profil, policy kepemilikan, unit, hak pemantauan Admin, dan guard API diuji. Route guard halaman dan penerapan policy pada endpoint berkas atau pemantauan penuh memerlukan integrasi dalam ruang lingkup terkait. |
+| 18, 19, 20 | Penolakan kredensial tidak valid, validasi masa sesi, invalidasi logout dan penolakan reuse lulus. |
+| 21 | Regresi backend lulus. Verifikasi end-to-end Parent Issue menunggu integrasi frontend, uji akun Google staf dan penyelesaian sub-issue terkait. |
+
+Backend siap diajukan ke **In Review** dengan cakupan bukti di atas. Peninjauan perlu mengonfirmasi interpretasi Parent AC 8. Uji staf menggunakan fixture dan pengujian browser staf menunggu akun Google uji. Persetujuan reviewer tetap menjadi syarat penyelesaian sub-issue.
+
+- Penggunaan data nyata menunggu format resmi dan bukti kepemilikan NIM, katalog Program Studi, serta sumber assignment Kaprodi. Nama tampilan awal pengguna Google diisi dari klaim yang valid atau memakai label Mahasiswa sampai onboarding.
+- Jika alamat IP header belum tersedia dari proxy tepercaya, pembatasan memakai bucket global per operasi dan bucket identitas yang relevan. Password lokal mengikuti kontrak tanpa normalisasi Unicode.
