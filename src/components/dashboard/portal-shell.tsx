@@ -20,7 +20,7 @@ export function PortalShell({
   roleBadge,
   children,
 }: PortalShellProps) {
-  const { user } = useAuth();
+  const { user, canLinkGoogle } = useAuth();
   const [logoutError, setLogoutError] = useState<string | null>(null);
 
   const unitLabel =
@@ -64,12 +64,14 @@ export function PortalShell({
           </div>
 
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-            <Link
-              href="/auth/link"
-              className="inline-flex h-[38px] items-center justify-center rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-[12px] font-semibold text-[#334155] transition-colors hover:border-[#CBD5E1] hover:bg-white sm:px-3"
-            >
-              Tautkan Google
-            </Link>
+            {canLinkGoogle === true ? (
+              <Link
+                href="/auth/link"
+                className="inline-flex h-[38px] items-center justify-center rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-[12px] font-semibold text-[#334155] transition-colors hover:border-[#CBD5E1] hover:bg-white sm:px-3"
+              >
+                Tautkan Google
+              </Link>
+            ) : null}
             <LogoutButton onError={(msg) => setLogoutError(msg)} />
           </div>
         </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AuthAlert } from "@/components/auth/auth-alert";
@@ -13,7 +13,7 @@ import { resolveSafeNextPath } from "@/lib/auth-types";
 
 function LinkGoogleContent() {
   const searchParams = useSearchParams();
-  const { user } = useAuth();
+  const { user, canLinkGoogle, refreshUser } = useAuth();
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -24,6 +24,12 @@ function LinkGoogleContent() {
   const oauthBanner = authErrorParam
     ? OAUTH_ERROR_MESSAGES[authErrorParam] ?? OAUTH_ERROR_MESSAGES.OAUTH_FAILED
     : null;
+
+  useEffect(() => {
+    if (statusParam === "linked") {
+      void refreshUser();
+    }
+  }, [statusParam, refreshUser]);
 
   const backHref = user ? user.nextPath || resolveSafeNextPath(user) : "/dashboard";
 
@@ -115,58 +121,65 @@ function LinkGoogleContent() {
 
       {errorMessage ? <AuthAlert variant="error">{errorMessage}</AuthAlert> : null}
 
-      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-[16px]">
-        <div className="flex flex-col gap-[6px]">
-          <label
-            htmlFor="link-password"
-            className="text-[12px] font-semibold text-[#334155]"
-          >
-            Konfirmasi Kata Sandi Lokal
-          </label>
-          <div className="relative">
-            <input
-              id="link-password"
-              type={showPassword ? "text" : "password"}
-              autoComplete="current-password"
-              placeholder="Masukkan kata sandi Anda"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              disabled={isSubmitting}
-              className="h-[44px] w-full rounded-[8px] border border-[#CBD5E1] bg-white pl-[14px] pr-[44px] text-[13px] text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#C8102E] focus:outline-none focus:ring-2 focus:ring-[#C8102E]/20 disabled:opacity-70"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((prev) => !prev)}
-              disabled={isSubmitting}
-              aria-label={
-                showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"
-              }
-              className="absolute right-2 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-[#64748B] hover:bg-[#F1F5F9] cursor-pointer"
+      {canLinkGoogle === false && statusParam !== "linked" ? (
+        <AuthAlert variant="info" title="Penautan Google Tidak Diperlukan">
+          Akun ini sudah terhubung dengan Google atau dibuat langsung melalui
+          Google OAuth.
+        </AuthAlert>
+      ) : (
+        <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-[16px]">
+          <div className="flex flex-col gap-[6px]">
+            <label
+              htmlFor="link-password"
+              className="text-[12px] font-semibold text-[#334155]"
             >
-              {showPassword ? (
-                <EyeOffIcon className="size-4" />
-              ) : (
-                <EyeIcon className="size-4" />
-              )}
-            </button>
+              Konfirmasi Kata Sandi Lokal
+            </label>
+            <div className="relative">
+              <input
+                id="link-password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                placeholder="Masukkan kata sandi Anda"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                disabled={isSubmitting}
+                className="h-[44px] w-full rounded-[8px] border border-[#CBD5E1] bg-white pl-[14px] pr-[44px] text-[13px] text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#C8102E] focus:outline-none focus:ring-2 focus:ring-[#C8102E]/20 disabled:opacity-70"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                disabled={isSubmitting}
+                aria-label={
+                  showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"
+                }
+                className="absolute right-2 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-[#64748B] hover:bg-[#F1F5F9] cursor-pointer"
+              >
+                {showPassword ? (
+                  <EyeOffIcon className="size-4" />
+                ) : (
+                  <EyeIcon className="size-4" />
+                )}
+              </button>
+            </div>
           </div>
-        </div>
 
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="flex h-[46px] w-full items-center justify-center gap-2 rounded-[8px] bg-[#C8102E] px-[20px] text-[14px] font-bold text-white transition-colors hover:bg-[#A60D26] disabled:opacity-60 cursor-pointer"
-        >
-          {isSubmitting ? (
-            <>
-              <LoaderIcon className="size-4 animate-spin" />
-              <span>Memverifikasi...</span>
-            </>
-          ) : (
-            <span>Verifikasi &amp; Lanjutkan ke Google</span>
-          )}
-        </button>
-      </form>
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="flex h-[46px] w-full items-center justify-center gap-2 rounded-[8px] bg-[#C8102E] px-[20px] text-[14px] font-bold text-white transition-colors hover:bg-[#A60D26] disabled:opacity-60 cursor-pointer"
+          >
+            {isSubmitting ? (
+              <>
+                <LoaderIcon className="size-4 animate-spin" />
+                <span>Memverifikasi...</span>
+              </>
+            ) : (
+              <span>Verifikasi &amp; Lanjutkan ke Google</span>
+            )}
+          </button>
+        </form>
+      )}
 
       <Link
         href={backHref}

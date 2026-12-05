@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   ChevronDownIcon as ChevronDown,
@@ -9,7 +9,8 @@ import {
 import { AuthAlert } from "@/components/auth/auth-alert";
 import { useAuth } from "@/components/auth/auth-provider";
 import { LogoutButton } from "@/components/auth/logout-button";
-import { STUDY_PROGRAMS } from "@/lib/auth-constants";
+import { fetchStudyPrograms } from "@/lib/auth-client";
+import type { StudyProgramOption } from "@/lib/auth-constants";
 import { resolveSafeNextPath, type CurrentUser } from "@/lib/auth-types";
 
 interface OnboardingFormProps {
@@ -24,14 +25,58 @@ interface FieldErrors {
 
 export function OnboardingForm({ initialName = "" }: OnboardingFormProps) {
   const router = useRouter();
-  const { user, setAuthenticatedUser } = useAuth();
+  const { user, setAuthenticatedUser, clearAuth, refreshUser } = useAuth();
   const [name, setName] = useState(initialName || user?.name || "");
   const [nim, setNim] = useState("");
   const [studyProgramCode, setStudyProgramCode] = useState("");
+  const [studyPrograms, setStudyPrograms] = useState<StudyProgramOption[]>([]);
+  const [isLoadingPrograms, setIsLoadingPrograms] = useState(true);
+  const [programsError, setProgramsError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  const loadStudyPrograms = useCallback(async () => {
+    setIsLoadingPrograms(true);
+    setProgramsError(null);
+    try {
+      const options = await fetchStudyPrograms();
+      setStudyPrograms(options);
+    } catch (error) {
+      setProgramsError(
+        error instanceof Error
+          ? error.message
+          : "Gagal memuat daftar Program Studi."
+      );
+    } finally {
+      setIsLoadingPrograms(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetchStudyPrograms()
+      .then((options) => {
+        if (!active) return;
+        setStudyPrograms(options);
+        setProgramsError(null);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setProgramsError(
+          error instanceof Error
+            ? error.message
+            : "Gagal memuat daftar Program Studi."
+        );
+      })
+      .finally(() => {
+        if (active) setIsLoadingPrograms(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   function validate(): FieldErrors {
     const errors: FieldErrors = {};
@@ -99,7 +144,8 @@ export function OnboardingForm({ initialName = "" }: OnboardingFormProps) {
           setSuccessMessage(
             "Profil Anda sudah lengkap. Mengarahkan ke Portal Mahasiswa..."
           );
-          router.push("/dashboard/mahasiswa");
+          await refreshUser();
+          router.replace("/dashboard/mahasiswa");
           return;
         } else if (
           code === "VALIDATION_ERROR" &&
@@ -118,7 +164,8 @@ export function OnboardingForm({ initialName = "" }: OnboardingFormProps) {
             payload.error.message || "Data profil tidak valid. Periksa kembali."
           );
         } else if (response.status === 401) {
-          router.push("/sign-in");
+          clearAuth();
+          router.replace("/sign-in");
           return;
         } else if (response.status === 404) {
           setFormError(
@@ -282,7 +329,7 @@ export function OnboardingForm({ initialName = "" }: OnboardingFormProps) {
                   }));
                 }
               }}
-              disabled={isSubmitting}
+              disabled={isSubmitting || isLoadingPrograms || Boolean(programsError)}
               aria-invalid={Boolean(fieldErrors.studyProgramCode)}
               className={`h-[44px] w-full appearance-none rounded-[8px] border bg-white pl-[14px] pr-[40px] text-[13px] transition-colors focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:opacity-70 ${
                 studyProgramCode ? "text-[#0F172A]" : "text-[#94A3B8]"
@@ -293,15 +340,19 @@ export function OnboardingForm({ initialName = "" }: OnboardingFormProps) {
               }`}
             >
               <option value="" disabled>
-                Pilih Program Studi UISI
+                {isLoadingPrograms
+                  ? "Memuat daftar Program Studi..."
+                  : "Pilih Program Studi UISI"}
               </option>
-              {STUDY_PROGRAMS.map((program) => (
+              {studyPrograms.map((program) => (
                 <option
                   key={program.code}
                   value={program.code}
                   className="text-[#0F172A]"
                 >
-                  {program.name} ({program.code})
+                  {program.name !== program.code
+                    ? `${program.name} (${program.code})`
+                    : program.code}
                 </option>
               ))}
             </select>
@@ -310,6 +361,18 @@ export function OnboardingForm({ initialName = "" }: OnboardingFormProps) {
               aria-hidden="true"
             />
           </div>
+          {programsError ? (
+            <div className="flex items-center justify-between text-[12px] text-[#DC2626]">
+              <span>{programsError}</span>
+              <button
+                type="button"
+                onClick={() => void loadStudyPrograms()}
+                className="font-semibold underline underline-offset-2 cursor-pointer"
+              >
+                Muat Ulang
+              </button>
+            </div>
+          ) : null}
           {fieldErrors.studyProgramCode ? (
             <p className="text-[12px] font-medium text-[#DC2626]">
               {fieldErrors.studyProgramCode}

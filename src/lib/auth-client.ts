@@ -1,4 +1,57 @@
+import { mapStudyProgramCodes, type StudyProgramOption } from "@/lib/auth-constants";
 import { resolveSafeNextPath, type CurrentUser } from "@/lib/auth-types";
+
+export interface GoogleLinkStatus {
+  canLinkGoogle: boolean;
+  hasLocalPassword: boolean;
+  googleLinked: boolean;
+}
+
+export async function fetchGoogleLinkStatus(): Promise<GoogleLinkStatus | null> {
+  try {
+    const response = await fetch("/api/auth/google/link-status", {
+      method: "GET",
+      cache: "no-store",
+      credentials: "same-origin",
+      headers: {
+        Accept: "application/json",
+      },
+    });
+    if (!response.ok) return null;
+    const payload = await response.json().catch(() => null);
+    const data = payload?.data;
+    if (typeof data?.canLinkGoogle !== "boolean") return null;
+    return {
+      canLinkGoogle: data.canLinkGoogle,
+      hasLocalPassword: Boolean(data.hasLocalPassword),
+      googleLinked: Boolean(data.googleLinked),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchStudyPrograms(): Promise<StudyProgramOption[]> {
+  const response = await fetch("/api/students/study-programs", {
+    method: "GET",
+    cache: "no-store",
+    credentials: "same-origin",
+    headers: {
+      Accept: "application/json",
+    },
+  });
+  if (!response.ok) {
+    throw new Error("Gagal memuat daftar Program Studi.");
+  }
+  const payload = await response.json().catch(() => null);
+  const codes: unknown = payload?.data?.codes;
+  if (!Array.isArray(codes)) {
+    throw new Error("Format daftar Program Studi tidak valid.");
+  }
+  return mapStudyProgramCodes(
+    codes.filter((code): code is string => typeof code === "string" && code.length > 0)
+  );
+}
 
 export type FetchCurrentUserResult =
   | { status: "authenticated"; user: CurrentUser }

@@ -7,7 +7,8 @@ Dokumen ini menjelaskan implementasi pengelolaan status autentikasi, *Role-Based
 ## 1. Pengelolaan Status Autentikasi
 
 - **Provider**: `AuthProvider` ([`src/components/auth/auth-provider.tsx`](../../src/components/auth/auth-provider.tsx)) membungkus seluruh aplikasi di [`src/app/layout.tsx`](../../src/app/layout.tsx).
-- **Sumber Kebenaran**: `fetchCurrentUser()` ([`src/lib/auth-client.ts`](../../src/lib/auth-client.ts)) memanggil `GET /api/auth/me` (`cache: "no-store"`, `credentials: "same-origin"`) untuk memperoleh objek `CurrentUser` (`id`, `name`, `email`, `role`, `verifierUnit`, `profileComplete`, `nextPath`).
+- **Sumber Kebenaran**: `fetchCurrentUser()` ([`src/lib/auth-client.ts`](../../src/lib/auth-client.ts)) memanggil `GET /api/auth/me` (`cache: "no-store"`, `credentials: "same-origin"`) untuk memperoleh objek `CurrentUser` (`id`, `name`, `email`, `role`, `verifierUnit`, `profileComplete`, `nextPath`), serta `fetchGoogleLinkStatus()` (`GET /api/auth/google/link-status`) untuk menentukan `canLinkGoogle`.
+- **Katalog Program Studi**: `OnboardingForm` mengambil daftar kode program studi yang diizinkan dari `GET /api/students/study-programs` (`fetchStudyPrograms()`).
 - **State yang Dikelola**:
   - `loading`: sedang memverifikasi sesi ke server.
   - `authenticated`: sesi aktif dan objek `CurrentUser` tersedia.

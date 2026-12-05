@@ -26,7 +26,7 @@ flowchart TD
 
     RoleRedirect{"Cek role & status profil dari server (nextPath)"}
     RoleRedirect -- "Mahasiswa & profileComplete = false" --> Onboarding["/onboarding (Isi Nama, NIM, Program Studi)"]
-    Onboarding --> OnboardingPut{"PUT /api/student/profile"}
+    Onboarding --> OnboardingPut{"PUT /api/students/me/profile"}
     OnboardingPut -- "409 NIM_ALREADY_USED" --> OnboardingErr["Tampilkan error NIM sudah digunakan"]
     OnboardingPut -- "200 OK" --> DashMhs["/dashboard/mahasiswa"]
 
@@ -99,7 +99,7 @@ Halaman `/onboarding` diisi **satu kali** oleh Mahasiswa yang berstatus `profile
    - **Nomor Induk Mahasiswa (NIM)** (wajib, mempertahankan angka nol di depan)
    - **Program Studi** (wajib dipilih dari daftar program studi UISI)
 3. Saat tombol **Simpan & Lanjutkan ke Portal** ditekan:
-   - Frontend mengirim `PUT /api/student/profile`.
+   - Frontend mengirim `PUT /api/students/me/profile`.
    - **Sukses (`200`)**: Profil tersimpan atomik, `profileComplete` menjadi `true`, dan Mahasiswa diarahkan ke `/dashboard/mahasiswa`.
    - **NIM sudah digunakan (`409 NIM_ALREADY_USED`)**: Menampilkan error inline pada field NIM dan banner peringatan.
    - **Profil sudah lengkap (`409 PROFILE_ALREADY_COMPLETED`)**: Menampilkan info dan mengarahkan langsung ke `/dashboard/mahasiswa` (perubahan mandiri setelah profil lengkap tidak diizinkan).

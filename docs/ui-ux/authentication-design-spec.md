@@ -121,8 +121,8 @@ Komponen pembungkus: `AuthShell` ([`src/components/auth/auth-shell.tsx`](../../s
 |---|---|---|---|
 | `POST /api/auth/sign-in` | `INVALID_CREDENTIALS` | `error` | Pesan umum: email/kata sandi tidak sesuai atau sarankan login Google |
 | `POST /api/auth/sign-up` | `EMAIL_ALREADY_REGISTERED` | `warning` + field error | Banner *Email Sudah Digunakan* dengan tautan langsung ke `/sign-in` |
-| `PUT /api/student/profile` | `NIM_ALREADY_USED` | `error` + field error | Sorot field NIM & tampilkan pesan bahwa NIM sudah dipakai akun lain |
-| `PUT /api/student/profile` | `PROFILE_ALREADY_COMPLETED` | `success` | Tampilkan pesan profil sudah lengkap dan arahkan ke `/dashboard/mahasiswa` |
+| `PUT /api/students/me/profile` | `NIM_ALREADY_USED` | `error` + field error | Sorot field NIM & tampilkan pesan bahwa NIM sudah dipakai akun lain |
+| `PUT /api/students/me/profile` | `PROFILE_ALREADY_COMPLETED` | `success` | Perbarui status sesi (`refreshUser`) dan arahkan ke `/dashboard/mahasiswa` |
 | Semua endpoint mutasi | `VALIDATION_ERROR` | field error + `error` | Petakan `error.fields[]` ke masing-masing input |
 | Semua endpoint | `RATE_LIMITED` (`429`) | `error` | Minta pengguna menunggu beberapa saat sebelum mencoba lagi |
 | Callback Google (`?authError=`) | `ACCOUNT_LINK_REQUIRED` | `warning` | Jelaskan agar masuk dengan Email & Kata Sandi dulu lalu tautkan Google |

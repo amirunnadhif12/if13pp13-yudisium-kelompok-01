@@ -84,3 +84,35 @@ export function createAuthRoutes(db: Database, config: AuthConfig, provider?: Go
 }
 
 export type AuthRoutes = ReturnType<typeof createAuthRoutes>;
+
+export function createAuthMetaRoutes(db: Database, config: AuthConfig) {
+  const auth = createSessionService(db, config);
+  return {
+    googleLinkStatus: endpoint(async (request) => {
+      const { principal } = await requireSession(auth, request.headers);
+      const accounts = await db
+        .select({
+          providerId: authAccounts.providerId,
+          password: authAccounts.password,
+        })
+        .from(authAccounts)
+        .where(eq(authAccounts.userId, principal.id));
+      const hasLocalPassword = accounts.some(
+        (account) => account.providerId === "credential" && Boolean(account.password)
+      );
+      const googleLinked = accounts.some(
+        (account) => account.providerId === "google"
+      );
+      return ok({
+        canLinkGoogle: hasLocalPassword && !googleLinked,
+        hasLocalPassword,
+        googleLinked,
+      });
+    }),
+    studyPrograms: endpoint(async () => {
+      return ok({ codes: [...config.studyProgramCodes] });
+    }),
+  };
+}
+
+export type AuthMetaRoutes = ReturnType<typeof createAuthMetaRoutes>;
