@@ -33,6 +33,7 @@ export function OnboardingForm({ initialName = "" }: OnboardingFormProps) {
   const [isLoadingPrograms, setIsLoadingPrograms] = useState(true);
   const [programsError, setProgramsError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [profileAlreadyCompleted, setProfileAlreadyCompleted] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -108,6 +109,7 @@ export function OnboardingForm({ initialName = "" }: OnboardingFormProps) {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (profileAlreadyCompleted || isSubmitting) return;
     setFormError(null);
     setSuccessMessage(null);
 
@@ -143,7 +145,8 @@ export function OnboardingForm({ initialName = "" }: OnboardingFormProps) {
             "NIM sudah terdaftar pada akun lain. Periksa kembali NIM Anda atau hubungi admin akademik."
           );
         } else if (code === "PROFILE_ALREADY_COMPLETED") {
-          await refreshUser();
+          setProfileAlreadyCompleted(true);
+          setFormError("Profil sudah dilengkapi di tab lain. Perubahan dari tab ini tidak disimpan.");
           setIsSubmitting(false);
           return;
         } else if (
@@ -251,7 +254,7 @@ export function OnboardingForm({ initialName = "" }: OnboardingFormProps) {
                 setFieldErrors((prev) => ({ ...prev, name: undefined }));
               }
             }}
-            disabled={isSubmitting}
+            disabled={isSubmitting || profileAlreadyCompleted}
             aria-invalid={Boolean(fieldErrors.name)}
             className={`h-[44px] w-full rounded-[8px] border bg-white px-[14px] text-[13px] text-[#0F172A] placeholder:text-[#94A3B8] transition-colors focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:opacity-70 ${
               fieldErrors.name
@@ -287,7 +290,7 @@ export function OnboardingForm({ initialName = "" }: OnboardingFormProps) {
                 setFieldErrors((prev) => ({ ...prev, nim: undefined }));
               }
             }}
-            disabled={isSubmitting}
+            disabled={isSubmitting || profileAlreadyCompleted}
             aria-invalid={Boolean(fieldErrors.nim)}
             aria-describedby="onboarding-nim-hint"
             className={`h-[44px] w-full rounded-[8px] border bg-white px-[14px] text-[13px] text-[#0F172A] placeholder:text-[#94A3B8] transition-colors focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:opacity-70 ${
@@ -328,7 +331,7 @@ export function OnboardingForm({ initialName = "" }: OnboardingFormProps) {
                   }));
                 }
               }}
-              disabled={isSubmitting || isLoadingPrograms || Boolean(programsError)}
+              disabled={isSubmitting || profileAlreadyCompleted || isLoadingPrograms || Boolean(programsError)}
               aria-invalid={Boolean(fieldErrors.studyProgramCode)}
               className={`h-[44px] w-full appearance-none rounded-[8px] border bg-white pl-[14px] pr-[40px] text-[13px] transition-colors focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:opacity-70 ${
                 studyProgramCode ? "text-[#0F172A]" : "text-[#94A3B8]"
@@ -380,8 +383,9 @@ export function OnboardingForm({ initialName = "" }: OnboardingFormProps) {
         </div>
 
         <button
-          type="submit"
-          disabled={isSubmitting || isLoadingPrograms || Boolean(programsError) || studyPrograms.length === 0}
+          type={profileAlreadyCompleted ? "button" : "submit"}
+          onClick={profileAlreadyCompleted ? () => void refreshUser() : undefined}
+          disabled={isSubmitting || (!profileAlreadyCompleted && (isLoadingPrograms || Boolean(programsError) || studyPrograms.length === 0))}
           className="mt-1 flex h-[46px] w-full items-center justify-center gap-2 rounded-[8px] bg-[#C8102E] px-[20px] text-[14px] font-bold text-white transition-colors hover:bg-[#A60D26] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/35 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
         >
           {isSubmitting ? (
@@ -390,7 +394,7 @@ export function OnboardingForm({ initialName = "" }: OnboardingFormProps) {
               <span>Menyimpan Profil...</span>
             </>
           ) : (
-            <span>Simpan &amp; Lanjutkan ke Portal</span>
+            <span>{profileAlreadyCompleted ? "Lanjutkan ke Portal" : "Simpan & Lanjutkan ke Portal"}</span>
           )}
         </button>
       </form>

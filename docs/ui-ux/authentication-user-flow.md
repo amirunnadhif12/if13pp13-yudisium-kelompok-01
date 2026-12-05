@@ -102,7 +102,7 @@ Halaman `/onboarding` diisi **satu kali** oleh Mahasiswa yang berstatus `profile
    - Frontend mengirim `PUT /api/students/me/profile`.
    - **Sukses (`200`)**: Profil tersimpan atomik, `profileComplete` menjadi `true`, dan Mahasiswa diarahkan ke `/dashboard/mahasiswa`.
    - **NIM sudah digunakan (`409 NIM_ALREADY_USED`)**: Menampilkan error inline pada field NIM dan banner peringatan.
-   - **Profil sudah lengkap (`409 PROFILE_ALREADY_COMPLETED`)**: Menampilkan info dan mengarahkan langsung ke `/dashboard/mahasiswa` (perubahan mandiri setelah profil lengkap tidak diizinkan).
+   - **Profil sudah lengkap (`409 PROFILE_ALREADY_COMPLETED`)**: Menampilkan penolakan di form dan menonaktifkan pengeditan. Tombol **Lanjutkan ke Portal** memuat ulang status pengguna sebelum navigasi.
    - **Belum login (`401`)**: Diarahkan kembali ke `/sign-in`.
 
 ---
