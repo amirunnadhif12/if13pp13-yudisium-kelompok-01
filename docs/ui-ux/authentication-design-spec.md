@@ -80,7 +80,7 @@ Komponen pembungkus: `AuthShell` ([`src/components/auth/auth-shell.tsx`](../../s
   2. Judul `Daftar Akun Mahasiswa` + keterangan bahwa akun Verifikator/Admin disediakan oleh kampus
   3. Input **Nama Lengkap** (maks. 120 karakter)
   4. Input **Email**
-  5. Input **Kata Sandi** + toggle tampil/sembunyikan + indikator progres karakter `0/8` (berubah hijau `#15803D` saat `>= 8` karakter dan tidak hanya spasi)
+  5. Input **Kata Sandi** dengan tombol tampil/sembunyikan dan meter saran **Weak**, **Medium**, atau **Strong**. Meter menghitung jenis karakter (huruf kapital, huruf kecil, angka, simbol). Empat jenis menjadi **Strong** mulai 8 karakter dan tiga jenis mulai 12 karakter. Skor meter tidak menentukan apakah formulir dapat dikirim. Validasi pendaftaran mensyaratkan 8–128 karakter tanpa spasi atau emoji. Simbol diperbolehkan.
   6. Input **Konfirmasi Kata Sandi** + toggle tampil/sembunyikan
   7. Tombol primary **Daftar Akun Mahasiswa**
   8. Pemisah `atau` + `GoogleAuthButton` (`Daftar / Lanjutkan dengan Google`)

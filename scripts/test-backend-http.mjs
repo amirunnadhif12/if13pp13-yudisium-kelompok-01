@@ -40,7 +40,7 @@ try {
   }
   assert.ok(available, "Next.js did not return HTTP 200 at /");
   const email = "http-smoke@example.test";
-  const password = "unique http smoke fixture";
+  const password = "Unique-HTTP-Smoke-Fixture!";
   const expect = async (method, path, status, body, cookie) => {
     const headers = new Headers({ Origin: origin, "Content-Type": "application/json" });
     if (cookie) headers.set("Cookie", cookie);
