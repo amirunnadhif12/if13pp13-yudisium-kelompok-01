@@ -82,7 +82,7 @@ Jalankan **Lengkapi profil Mahasiswa yang sedang masuk** melalui `PUT /api/stude
 
 1. Sebelum menyimpan data valid, ganti kode prodi menjadi `TIDAK_TERDAFTAR`. Harapkan `422 VALIDATION_ERROR` pada `studyProgramCode`. Kode prodi peka huruf besar dan kecil.
 2. Gunakan kembali `IF`. Harapkan `200`, `profileComplete: true`, dan `nextPath: "/dashboard/mahasiswa"`. Cek hasil yang sama lewat `GET /api/auth/me`.
-3. Ulangi payload identik dan harapkan `200`. Ulangi dengan NIM berbeda dan harapkan `409 PROFILE_ALREADY_COMPLETED`.
+3. Ulangi dengan payload identik, lalu dengan data yang berbeda. Keduanya harus menghasilkan `409 PROFILE_ALREADY_COMPLETED`. Periksa `GET /api/auth/me` untuk memastikan nama dan status profil sesuai penyimpanan pertama.
 4. Untuk uji keunikan NIM, buat Mahasiswa B dengan email baru, login sebagai B, lalu kirim NIM Mahasiswa A saat B masih belum onboarding. Harapkan `409 NIM_ALREADY_USED`. Untuk memeriksa penetapan pemilik dari sesi, coba tambah field `userId` pada body B dan harapkan `422 VALIDATION_ERROR`.
 5. Jalankan **Cabut sesi aktif** melalui `POST /api/auth/logout` dengan body `{}`. Harapkan `204` dengan body kosong. Cek `GET /api/auth/me` kembali dan harapkan `401 UNAUTHENTICATED`. Panggil logout sekali lagi. Kontrak mengembalikan `204` juga untuk sesi yang sudah dicabut. `GET /api/auth/me` harus tetap `401`.
 
@@ -112,7 +112,7 @@ Catat hasil perbandingan ID sebagai **sama** atau **berbeda**. Jumlah baris akun
 
 ## 6. Akun Admin, Verifikator, dan pembatasan akses
 
-Untuk akun staf, minta operator menyiapkan file provisioning uji di luar repository. Di `.env.local`, isi `AUTH_STAFF_SECRET_FILE` dengan path file tersebut sebelum mengaktifkan runner `-GoogleLive`. File berisi satu Admin dan enam Verifikator sesuai [format provisioning](implementation.md#provisioning). Untuk uji linking sungguhan, email staf yang dipilih harus cocok dengan akun Google uji yang tersedia. Tandai uji linking staf sebagai **Terblokir** jika akun Google uji staf belum tersedia.
+Untuk pengujian Google live staf di kemudian hari, minta operator menyiapkan file provisioning uji di luar repository. Di `.env.local`, isi `AUTH_STAFF_SECRET_FILE` dengan path file tersebut sebelum mengaktifkan runner `-GoogleLive`. File berisi satu Admin dan enam Verifikator sesuai [format provisioning](implementation.md#provisioning). Email staf yang dipilih harus cocok dengan akun Google uji. Untuk review #107, gunakan fixture Google bertanda tangan sebagai bukti penautan staf sesuai [laporan integrasi](auth-integration-107.md).
 
 1. Login memakai akun staf yang diprovisioning. Cek `GET /api/auth/me` untuk setiap akun. Admin harus memiliki `role: "admin"`, `verifierUnit: null`, dan `nextPath: "/dashboard/admin"`. Verifikator harus memiliki `role: "verifikator"`, unit sesuai provisioning, dan `nextPath: "/dashboard/verifikator/{verifierUnit}"`. `profileComplete` bernilai `null` untuk staf.
 2. Uji keenam unit sesuai akun provisioning: `perpustakaan`, `akademik`, `kaprodi`, `keuangan`, `laboratorium`, dan `kemahasiswaan`.

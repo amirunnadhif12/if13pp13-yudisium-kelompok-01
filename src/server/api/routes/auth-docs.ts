@@ -172,7 +172,7 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
     createRoute({
       method: "put", path: "/students/me/profile", operationId: "completeStudentProfile", tags: ["Profil Mahasiswa"],
       summary: "Lengkapi profil Mahasiswa yang sedang masuk",
-      description: "Hanya role mahasiswa. Profil dipilih dari sesi. Payload kanonis yang sama bisa diulang, perubahan mandiri setelah profil lengkap ditolak.",
+      description: "Hanya role mahasiswa. Profil dipilih dari sesi. Pengiriman ulang setelah profil lengkap menghasilkan 409 PROFILE_ALREADY_COMPLETED, termasuk jika datanya sama.",
       parameters: [originParameter], security: [session], request: request(studentProfileInput),
       responses: {
         ...writeErrors,

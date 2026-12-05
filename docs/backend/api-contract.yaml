@@ -432,7 +432,7 @@ paths:
       summary: Lengkapi profil Mahasiswa
       description: >-
         Khusus Mahasiswa dan selalu memakai pemilik dari sesi. Lengkapi name, nim, dan studyProgramCode
-        sekaligus. Ulangi payload kanonis yang sama untuk memperoleh 200. Koreksi mandiri atas profil yang
+        sekaligus. Pengiriman ulang setelah profil lengkap menghasilkan 409. Koreksi mandiri atas profil yang
         sudah lengkap ditolak.
       security:
         - sessionCookie: []

@@ -10,6 +10,7 @@ Status: rancangan disetujui untuk didokumentasikan. Dokumen ini menjadi bahan re
 | [Desain database](database-design.md) | ERD, kamus data, relasi, constraint, indeks, dan batas transaksi |
 | [Kontrak API](api-contract.yaml) | OpenAPI 3.1, skema request/response, dan kode error |
 | [Walkthrough pengujian Scalar](scalar-testing-walkthrough.md) | Setup lokal, langkah uji untuk System Analyst, hasil yang diharapkan, dan format bukti |
+| [Integrasi autentikasi #107](auth-integration-107.md) | Test case, bukti regresi, dan matriks akses tiga role serta enam unit |
 | [Autentikasi](authentication.md) | Kredensial, Google OIDC, linking, onboarding, provisioning, dan sesi |
 | [Matriks RBAC](rbac-matrix.md) | Permission, unit, pemilik, prasyarat, dan tujuan navigasi |
 | [Desain keamanan](security-design.md) | Risiko, mitigasi, penanggung jawab, dan skenario penerimaan |

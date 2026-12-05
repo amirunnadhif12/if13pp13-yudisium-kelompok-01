@@ -14,7 +14,7 @@
 | Akun aktif / baca DTO | Akun sendiri | Akun sendiri | Akun sendiri |
 | Identitas Google / mulai linking | Akun sendiri, pembuktian ulang | Akun sendiri, pembuktian ulang | Akun sendiri, pembuktian ulang |
 | Sesi / Logout | Sesi pemanggil | Sesi pemanggil | Sesi pemanggil |
-| Profil Mahasiswa / isi | Profil sendiri, satu kali, repetisi identik diizinkan | Ditolak | Ditolak |
+| Profil Mahasiswa / isi | Profil sendiri, satu kali. Pengiriman ulang setelah lengkap ditolak dengan `409`. | Ditolak | Ditolak |
 | Pengajuan dan berkas / lihat milik sendiri | Pemilik dari sesi | Ditolak sebagai izin kepemilikan | Ditolak sebagai izin kepemilikan |
 | Berkas / ajukan | Milik sendiri, profil lengkap | Ditolak | Ditolak |
 | Berkas / tinjau, verifikasi, setujui, tolak | Ditolak | Berkas yang ditugaskan ke unit, dengan batas Program Studi untuk Kaprodi dan status yang mengizinkan transisi | Ditolak sampai ada aturan eksplisit |

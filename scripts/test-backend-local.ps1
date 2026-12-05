@@ -57,7 +57,7 @@ try {
     & npm.cmd run test:backend
     Check-Native 'run backend test suite'
     if ($HttpSmoke) {
-      & node scripts/test-backend-http.mjs
+      & node --import tsx scripts/test-backend-http.mjs
       Check-Native 'run HTTP smoke test'
     }
   }
