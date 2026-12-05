@@ -14,8 +14,8 @@ import { GoogleAuthButton } from "@/components/auth/google-auth-button";
 import {
   isValidEmail,
   OAUTH_ERROR_MESSAGES,
-  PASSWORD_MAX_LENGTH,
 } from "@/lib/auth-constants";
+import { passwordLength, PASSWORD_MAX_LENGTH } from "@/lib/password-rules";
 import { resolveSafeNextPath, type CurrentUser } from "@/lib/auth-types";
 
 interface SignInFormProps {
@@ -57,7 +57,7 @@ export function SignInForm({
 
     if (!password) {
       errors.password = "Kata sandi wajib diisi.";
-    } else if (password.length > PASSWORD_MAX_LENGTH) {
+    } else if (passwordLength(password) > PASSWORD_MAX_LENGTH) {
       errors.password = `Kata sandi maksimal ${PASSWORD_MAX_LENGTH} karakter.`;
     }
     return errors;

@@ -629,8 +629,8 @@ components:
           maxLength: 128
           writeOnly: true
           description: >-
-            Password tidak di-trim, tidak diubah, dan tidak dipotong. Tidak boleh hanya berisi spasi; kebijakan panjang berlaku saat
-            registrasi.
+            Password baru menggunakan 8 sampai 128 Unicode code point. Simbol diperbolehkan. Spasi dan emoji
+            ditolak. Server menyimpan hash dari nilai persis yang lolos validasi.
     SignInInput:
       type: object
       additionalProperties: false

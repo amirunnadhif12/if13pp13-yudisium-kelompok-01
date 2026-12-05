@@ -3,6 +3,8 @@ import type { TestContext } from "node:test";
 import { eq } from "drizzle-orm";
 import { authAccounts, sessions, users } from "../../src/server/db/schema";
 import type { Database } from "../../src/server/db";
+import { createLocalUser } from "../../src/server/auth/credentials";
+import { passwordPolicy } from "../../src/server/auth/password";
 import { provisionStaff, ProvisioningError } from "../../src/server/auth/provision";
 import { password, signIn, staff, students, userByEmail, type Client } from "./fixture";
 
@@ -20,7 +22,13 @@ export async function localCases(t: TestContext, db: Database, client: Client) {
     await client("signUp", 422, { input: { ...input, role: "admin" } });
     await client("signUp", 422, { input: { ...input, unit_verifikator: "keuangan" } });
     await client("signUp", 422, { input: { ...input, password: "short" } });
-    await client("signUp", 422, { input: { ...input, password: "        " } });
+    for (const invalidPassword of [
+      "        ", " leading!", "inside space!", "trailing! ", "with\u00a0space!", "with\tspace!",
+      "Password!\u{1F600}", "Password!\u2764\uFE0F", "Password!1\uFE0F\u20E3",
+    ]) {
+      const rejected = await client("signUp", 422, { input: { ...input, password: invalidPassword } });
+      assert.equal((await rejected.json()).error.fields[0].field, "password");
+    }
     assert.equal(await userByEmail(db, students.first), undefined);
     const created = await client("signUp", 201, { input });
     assert.deepEqual(await created.json(), { data: { nextAction: "signIn" } });
@@ -44,6 +52,22 @@ export async function localCases(t: TestContext, db: Database, client: Client) {
     assert.equal((await failed.json()).error.code, "EMAIL_ALREADY_REGISTERED");
     const user = await userByEmail(db, email);
     assert.equal((await db.select().from(authAccounts).where(eq(authAccounts.userId, user.id))).length, 1);
+  });
+  await t.test("new password allows eight characters with symbols and legacy passwords still sign in", async () => {
+    const name = "Password Uji";
+    const email = "password-symbols@example.test";
+    const newPassword = "A7!@#*$?";
+    await client("signUp", 201, { input: { name, email, password: newPassword } });
+    await signIn(client, email, newPassword);
+
+    const legacyEmail = "password-legacy@example.test";
+    const legacyPassword = " Legacy!\u{1F600} ";
+    await createLocalUser(db, {
+      name, email: legacyEmail, role: "mahasiswa", verifierUnit: null,
+      passwordHash: await passwordPolicy.hash(legacyPassword),
+    });
+    await signIn(client, legacyEmail, legacyPassword);
+    await client("signIn", 401, { input: { email: legacyEmail, password: legacyPassword.trim() } });
   });
   await t.test("fixed sessions rotate, distinguish devices, expire, and are revoked by logout", async () => {
     await client("me", 401);

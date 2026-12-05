@@ -5,6 +5,7 @@ import { createAuthEndpoint } from "better-auth/api";
 import { expireCookie, setSessionCookie } from "better-auth/cookies";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "../../lib/password-rules";
 import type { Database } from "../db";
 import { authSchema, sessions, users } from "../db/schema";
 import type { AuthConfig } from "./config";
@@ -18,7 +19,12 @@ export function createSessionService(db: Database, config: AuthConfig) {
     secret: config.secret,
     baseURL: config.origin,
     database: drizzleAdapter(db, { provider: "pg", schema: authSchema, transaction: true }),
-    emailAndPassword: { enabled: true, password: passwordPolicy, minPasswordLength: 8, maxPasswordLength: 128 },
+    emailAndPassword: {
+      enabled: true,
+      password: passwordPolicy,
+      minPasswordLength: PASSWORD_MIN_LENGTH,
+      maxPasswordLength: PASSWORD_MAX_LENGTH,
+    },
     session: { expiresIn: sessionSeconds, disableSessionRefresh: true, cookieCache: { enabled: false } },
     advanced: {
       // Configure the complete cookie name ourselves because the default prefix is __Secure-.

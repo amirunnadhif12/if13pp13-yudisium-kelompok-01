@@ -8,7 +8,7 @@ import type { Database } from "../../src/server/db";
 import { assertContract } from "./api-contract";
 
 export const origin = "http://localhost:3000";
-export const password = "a long exact password é";
+export const password = "Fixture!ExactPasswordé";
 export const students = { first: "one@example.test", second: "two@example.test" };
 export const staff = [
   { name: "Admin", email: "admin@example.test", role: "admin", verifierUnit: null, password: randomPassword() },

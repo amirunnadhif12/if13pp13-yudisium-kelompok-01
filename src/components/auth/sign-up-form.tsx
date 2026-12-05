@@ -1,21 +1,22 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  CheckIcon as Check,
   EyeIcon as Eye,
   EyeOffIcon as EyeOff,
   LoaderIcon as Loader2,
 } from "@/components/auth/auth-icons";
 import { AuthAlert } from "@/components/auth/auth-alert";
 import { GoogleAuthButton } from "@/components/auth/google-auth-button";
+import { isValidEmail } from "@/lib/auth-constants";
 import {
-  isValidEmail,
-  PASSWORD_MAX_LENGTH,
+  hasPasswordEmoji,
+  hasPasswordSpacing,
+  newPasswordError,
   PASSWORD_MIN_LENGTH,
-} from "@/lib/auth-constants";
+} from "@/lib/password-rules";
 
 interface FieldErrors {
   name?: string;
@@ -24,12 +25,32 @@ interface FieldErrors {
   confirmPassword?: string;
 }
 
+const passwordStrengthStates = [
+  { label: "", color: "text-[#64748B]" },
+  { label: "Weak", color: "text-[#B91C1C]" },
+  { label: "Medium", color: "text-[#92400E]" },
+  { label: "Strong", color: "text-[#15803D]" },
+];
+
+function passwordStrengthLevel(password: string): number {
+  if (!password) return 0;
+
+  const characters = [...password].filter((character) => !hasPasswordSpacing(character) && !hasPasswordEmoji(character));
+  const sample = characters.join("");
+  const groups = [/\p{Lu}/u, /\p{Ll}/u, /\p{Nd}/u, /[\p{P}\p{S}]/u];
+  const diversity = groups.filter((group) => group.test(sample)).length;
+
+  if ((diversity === 4 && characters.length >= 8) || (diversity === 3 && characters.length >= 12)) return 3;
+  return diversity >= 2 ? 2 : 1;
+}
+
 export function SignUpForm() {
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showConfirmationMismatch, setShowConfirmationMismatch] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -37,10 +58,22 @@ export function SignUpForm() {
   const [formError, setFormError] = useState<string | null>(null);
   const [emailAlreadyRegistered, setEmailAlreadyRegistered] = useState(false);
 
-  const isPasswordLengthValid =
-    password.length >= PASSWORD_MIN_LENGTH &&
-    password.length <= PASSWORD_MAX_LENGTH &&
-    /\S/.test(password);
+  const passwordError = newPasswordError(password);
+  const passwordFeedback = fieldErrors.password ?? (password ? passwordError : undefined);
+  const strengthLevel = passwordStrengthLevel(password);
+  const strength = passwordStrengthStates[strengthLevel];
+  const passwordStatus = passwordFeedback ?? (password ? "" : `Minimal ${PASSWORD_MIN_LENGTH} karakter.`);
+  const confirmationMismatch = "Konfirmasi kata sandi tidak cocok.";
+  const confirmationError = fieldErrors.confirmPassword ?? (
+    showConfirmationMismatch && confirmPassword && confirmPassword !== password ? confirmationMismatch : undefined
+  );
+
+  useEffect(() => {
+    if (!confirmPassword || confirmPassword === password) return;
+
+    const timeout = window.setTimeout(() => setShowConfirmationMismatch(true), 500);
+    return () => window.clearTimeout(timeout);
+  }, [confirmPassword, password]);
 
   function validate(): FieldErrors {
     const errors: FieldErrors = {};
@@ -57,20 +90,12 @@ export function SignUpForm() {
       errors.email = "Format email tidak valid.";
     }
 
-    if (!password) {
-      errors.password = "Kata sandi wajib diisi.";
-    } else if (!/\S/.test(password)) {
-      errors.password = "Kata sandi tidak boleh hanya berisi spasi.";
-    } else if (password.length < PASSWORD_MIN_LENGTH) {
-      errors.password = `Kata sandi minimal ${PASSWORD_MIN_LENGTH} karakter.`;
-    } else if (password.length > PASSWORD_MAX_LENGTH) {
-      errors.password = `Kata sandi maksimal ${PASSWORD_MAX_LENGTH} karakter.`;
-    }
+    if (passwordError) errors.password = passwordError;
 
     if (!confirmPassword) {
       errors.confirmPassword = "Konfirmasi kata sandi wajib diisi.";
     } else if (confirmPassword !== password) {
-      errors.confirmPassword = "Konfirmasi kata sandi tidak cocok.";
+      errors.confirmPassword = confirmationMismatch;
     }
 
     return errors;
@@ -284,19 +309,19 @@ export function SignUpForm() {
               name="password"
               type={showPassword ? "text" : "password"}
               autoComplete="new-password"
-              placeholder={`Minimal ${PASSWORD_MIN_LENGTH} karakter`}
               value={password}
               onChange={(e) => {
                 setPassword(e.target.value);
-                if (fieldErrors.password) {
-                  setFieldErrors((prev) => ({ ...prev, password: undefined }));
+                setShowConfirmationMismatch(false);
+                if (fieldErrors.password || fieldErrors.confirmPassword) {
+                  setFieldErrors((prev) => ({ ...prev, password: undefined, confirmPassword: undefined }));
                 }
               }}
               disabled={isSubmitting}
-              aria-invalid={Boolean(fieldErrors.password)}
-              aria-describedby="sign-up-password-hint"
+              aria-invalid={Boolean(passwordFeedback)}
+              aria-describedby="sign-up-password-status"
               className={`h-[44px] w-full rounded-[8px] border bg-white pl-[14px] pr-[44px] text-[13px] text-[#0F172A] placeholder:text-[#94A3B8] transition-colors focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:opacity-70 ${
-                fieldErrors.password
+                passwordFeedback
                   ? "border-[#DC2626] focus:border-[#DC2626] focus:ring-[#DC2626]/20"
                   : "border-[#CBD5E1] focus:border-[#C8102E] focus:ring-[#C8102E]/20"
               }`}
@@ -318,32 +343,32 @@ export function SignUpForm() {
             </button>
           </div>
           <div
-            id="sign-up-password-hint"
-            className="flex items-center justify-between text-[11px]"
+            role="meter"
+            aria-label="Perkiraan kekuatan kata sandi"
+            aria-valuemin={0}
+            aria-valuemax={3}
+            aria-valuenow={strengthLevel}
+            aria-valuetext={strength.label || "Belum diisi"}
+            className={`h-1.5 overflow-hidden rounded-full bg-[#E2E8F0] ${strength.color}`}
           >
-            <span
-              className={`inline-flex items-center gap-1 font-medium ${
-                isPasswordLengthValid ? "text-[#15803D]" : "text-[#64748B]"
-              }`}
+            <div
+              aria-hidden="true"
+              className="h-full rounded-full bg-current motion-safe:transition-[width,color] motion-safe:duration-150"
+              style={{ width: `${(strengthLevel / 3) * 100}%` }}
+            />
+          </div>
+          <div className="flex min-h-4 items-baseline justify-between gap-3 text-[11px] font-medium">
+            <p
+              id="sign-up-password-status"
+              aria-live="polite"
+              className={passwordFeedback ? "text-[#B91C1C]" : "text-[#64748B]"}
             >
-              {isPasswordLengthValid ? (
-                <Check className="size-3.5" aria-hidden="true" />
-              ) : null}
-              Minimal {PASSWORD_MIN_LENGTH} karakter
-            </span>
-            <span
-              className={`tabular-nums font-semibold ${
-                isPasswordLengthValid ? "text-[#15803D]" : "text-[#64748B]"
-              }`}
-            >
-              {password.length}/{PASSWORD_MIN_LENGTH}
+              {passwordStatus}
+            </p>
+            <span aria-live="polite" className={`shrink-0 ${strength.color}`}>
+              {strength.label ? <><span className="sr-only">Kekuatan kata sandi: </span>{strength.label}</> : null}
             </span>
           </div>
-          {fieldErrors.password ? (
-            <p className="text-[12px] font-medium text-[#DC2626]">
-              {fieldErrors.password}
-            </p>
-          ) : null}
         </div>
 
         {/* Konfirmasi Kata Sandi */}
@@ -364,6 +389,7 @@ export function SignUpForm() {
               value={confirmPassword}
               onChange={(e) => {
                 setConfirmPassword(e.target.value);
+                setShowConfirmationMismatch(false);
                 if (fieldErrors.confirmPassword) {
                   setFieldErrors((prev) => ({
                     ...prev,
@@ -371,10 +397,12 @@ export function SignUpForm() {
                   }));
                 }
               }}
+              onBlur={() => setShowConfirmationMismatch(true)}
               disabled={isSubmitting}
-              aria-invalid={Boolean(fieldErrors.confirmPassword)}
+              aria-invalid={Boolean(confirmationError)}
+              aria-describedby="sign-up-confirm-password-error"
               className={`h-[44px] w-full rounded-[8px] border bg-white pl-[14px] pr-[44px] text-[13px] text-[#0F172A] placeholder:text-[#94A3B8] transition-colors focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:opacity-70 ${
-                fieldErrors.confirmPassword
+                confirmationError
                   ? "border-[#DC2626] focus:border-[#DC2626] focus:ring-[#DC2626]/20"
                   : "border-[#CBD5E1] focus:border-[#C8102E] focus:ring-[#C8102E]/20"
               }`}
@@ -397,11 +425,9 @@ export function SignUpForm() {
               )}
             </button>
           </div>
-          {fieldErrors.confirmPassword ? (
-            <p className="text-[12px] font-medium text-[#DC2626]">
-              {fieldErrors.confirmPassword}
-            </p>
-          ) : null}
+          <p id="sign-up-confirm-password-error" aria-live="polite" className="text-[12px] font-medium text-[#B91C1C] empty:absolute">
+            {confirmationError}
+          </p>
         </div>
 
         <button
