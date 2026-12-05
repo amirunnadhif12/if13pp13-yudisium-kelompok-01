@@ -1,0 +1,106 @@
+import { randomUUID } from "node:crypto";
+import type { z } from "zod";
+
+export const errors = {
+  BAD_REQUEST: [400, "Permintaan tidak dapat dibaca."],
+  CSRF_ORIGIN_REJECTED: [403, "Origin permintaan ditolak."],
+  UNSUPPORTED_MEDIA_TYPE: [415, "Gunakan Content-Type application/json."],
+  VALIDATION_ERROR: [422, "Periksa kembali data yang dikirim."],
+  RATE_LIMITED: [429, "Terlalu banyak percobaan. Coba lagi nanti."],
+  SERVICE_UNAVAILABLE: [503, "Layanan sementara tidak tersedia."],
+  EMAIL_ALREADY_REGISTERED: [409, "Email sudah terdaftar."],
+  INVALID_CREDENTIALS: [401, "Email atau password tidak valid."],
+  UNAUTHENTICATED: [401, "Sesi tidak tersedia atau sudah berakhir."],
+  REAUTHENTICATION_FAILED: [403, "Kredensial akun tidak dapat dikonfirmasi."],
+  GOOGLE_ACCOUNT_CONFLICT: [409, "Identitas Google tidak dapat ditautkan."],
+  FORBIDDEN: [403, "Anda tidak memiliki izin untuk tindakan ini."],
+  NIM_ALREADY_USED: [409, "NIM sudah digunakan."],
+  PROFILE_ALREADY_COMPLETED: [409, "Profil sudah dilengkapi."],
+  INVALID_OAUTH_STATE: [400, "Transaksi Google tidak valid atau sudah berakhir."],
+} as const;
+
+type ErrorCode = keyof typeof errors;
+type FieldError = { field: string; message: string };
+export class HttpError extends Error {
+  constructor(readonly code: ErrorCode, readonly fields?: FieldError[], readonly retryAfter?: number) { super(code); }
+}
+
+export function audit(event: string, requestId: string, userId?: string, diagnostic?: { stage: string; reason: string; status?: number }) {
+  const fields = diagnostic ? { stage: diagnostic.stage, reason: diagnostic.reason, status: diagnostic.status } : {};
+  console.info(JSON.stringify({ event, requestId, ...(userId ? { userId } : {}), ...fields }));
+}
+
+export function responseHeaders(cookies?: Headers): Headers {
+  const headers = new Headers({ "Cache-Control": "no-store" });
+  for (const cookie of cookies?.getSetCookie() ?? []) headers.append("Set-Cookie", cookie);
+  return headers;
+}
+
+export function ok(data: unknown, status = 200, cookies?: Headers) {
+  return Response.json({ data }, { status, headers: responseHeaders(cookies) });
+}
+
+export function redirect(location: string, cookies: Headers) {
+  const headers = responseHeaders(cookies);
+  headers.set("Location", location);
+  headers.set("Referrer-Policy", "no-referrer");
+  return new Response(null, { status: 303, headers });
+}
+
+export function errorResponse(error: unknown, requestId: string, callback = false) {
+  const failure = error instanceof HttpError ? error : new HttpError("SERVICE_UNAVAILABLE");
+  const [status, message] = errors[failure.code];
+  const headers = responseHeaders();
+  if (callback) headers.set("Referrer-Policy", "no-referrer");
+  if (failure.retryAfter) headers.set("Retry-After", String(failure.retryAfter));
+  audit(failure.code, requestId);
+  return Response.json({
+    error: { code: failure.code, message, requestId, ...(failure.fields ? { fields: failure.fields } : {}) },
+  }, { status, headers });
+}
+
+export function endpoint(handler: (request: Request, requestId: string) => Promise<Response>, callback = false) {
+  return async (request: Request) => {
+    const id = randomUUID();
+    try { return await handler(request, id); }
+    catch (error) { return errorResponse(error, id, callback); }
+  };
+}
+
+export async function readInput<T>(request: Request, origin: string, schema: z.ZodType<T>): Promise<T> {
+  if (request.headers.get("origin") !== origin) throw new HttpError("CSRF_ORIGIN_REJECTED");
+  if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+    throw new HttpError("UNSUPPORTED_MEDIA_TYPE");
+  }
+  const reader = request.body?.getReader();
+  if (!reader) throw new HttpError("BAD_REQUEST");
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let bytes = 0;
+  let json = "";
+  let input: unknown;
+  try {
+    for (;;) {
+      const result = await reader.read();
+      if (result.done) break;
+      bytes += result.value.byteLength;
+      if (bytes > 8192) {
+        void reader.cancel().catch(() => undefined);
+        throw new HttpError("BAD_REQUEST");
+      }
+      json += decoder.decode(result.value, { stream: true });
+    }
+    input = JSON.parse(json + decoder.decode());
+  } catch {
+    throw new HttpError("BAD_REQUEST");
+  } finally {
+    reader.releaseLock();
+  }
+  const result = schema.safeParse(input);
+  if (!result.success) {
+    throw new HttpError("VALIDATION_ERROR", result.error.issues.map((issue) => ({
+      field: issue.path.join(".") || "$",
+      message: issue.code === "unrecognized_keys" ? "Payload berisi field yang tidak diizinkan." : "Nilai atau format field tidak valid.",
+    })));
+  }
+  return result.data;
+}

@@ -1,0 +1,163 @@
+import { createRoute, type OpenAPIHono, type RouteConfig, z } from "@hono/zod-openapi";
+import { errors } from "../../auth/http";
+import { emptyInput, linkInput, signInInput, signUpInput, studentProfileInput } from "../../auth/validation";
+import { authorizationStart, callbackQuery, currentUser, errorBody, signUpResult } from "../schemas/auth";
+
+const noStore = { "Cache-Control": { required: true, schema: { type: "string" as const, const: "no-store" } } };
+const cookie = {
+  "Set-Cookie": { schema: { type: "string" as const }, description: "Cookie sesi atau state OAuth sesuai hasil operasi." },
+};
+
+const originParameter = {
+  name: "Origin", in: "header" as const, required: true, schema: { type: "string" as const, format: "uri" },
+  description: "Origin dikirim oleh browser dan harus sama dengan origin aplikasi.",
+};
+const session = { sessionCookie: [] };
+
+function json<T extends z.ZodType>(body: T) {
+  return { "application/json": { schema: body } };
+}
+
+function request(body: z.ZodType): RouteConfig["request"] {
+  return { body: { required: true, content: json(body) } };
+}
+
+function success(description: string, body: z.ZodType, setCookie = false) {
+  return {
+    description, headers: { ...noStore, ...(setCookie ? cookie : {}) },
+    content: json(z.strictObject({ data: body })),
+  };
+}
+
+function failure(first: keyof typeof errors, ...more: (keyof typeof errors)[]) {
+  return {
+    description: [first, ...more].map((code) => errors[code][1]).join(" "),
+    headers: {
+      ...noStore,
+      ...(first === "RATE_LIMITED" ? {
+        "Retry-After": { required: true, schema: { type: "integer" as const, minimum: 1 }, description: "Detik sebelum percobaan berikutnya." },
+      } : {}),
+    },
+    content: json(errorBody(first, ...more)),
+  };
+}
+
+const throttled = failure("RATE_LIMITED");
+const unavailable = failure("SERVICE_UNAVAILABLE");
+const missingSession = failure("UNAUTHENTICATED");
+const writeErrors = {
+  400: failure("BAD_REQUEST"),
+  403: failure("CSRF_ORIGIN_REJECTED"),
+  415: failure("UNSUPPORTED_MEDIA_TYPE"),
+  422: failure("VALIDATION_ERROR"),
+  429: throttled,
+  503: unavailable,
+};
+
+export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
+  registry.registerComponent("securitySchemes", "sessionCookie", {
+    type: "apiKey",
+    in: "cookie",
+    name: "__Host-yudisium_session",
+    description: "Cookie sesi HTTPS. Nama cookie di HTTP lokal adalah yudisium_session.",
+  });
+
+  // The registry generates docs without registering competing HTTP handlers in Hono.
+  const operations = [
+    createRoute({
+      method: "post", path: "/auth/sign-up", operationId: "signUpStudent", tags: ["Autentikasi"],
+      summary: "Daftar akun Mahasiswa",
+      description: "Role ditetapkan server. Payload dengan role atau unit ditolak. Lanjutkan dengan Sign In setelah akun dibuat.",
+      parameters: [originParameter], security: [], request: request(signUpInput),
+      responses: {
+        ...writeErrors,
+        201: success("Akun dibuat.", signUpResult),
+        409: failure("EMAIL_ALREADY_REGISTERED"),
+      },
+    }),
+    createRoute({
+      method: "post", path: "/auth/sign-in", operationId: "signIn", tags: ["Autentikasi"],
+      summary: "Masuk dengan email dan password",
+      description: "Gunakan nextPath untuk navigasi. Email tak dikenal, password salah, dan akun tanpa password menerima pesan yang sama.",
+      parameters: [originParameter], security: [], request: request(signInInput),
+      responses: {
+        ...writeErrors,
+        200: success("Sesi dibuat dan akun aktif dikembalikan.", currentUser, true),
+        401: failure("INVALID_CREDENTIALS"),
+      },
+    }),
+    createRoute({
+      method: "get", path: "/auth/me", operationId: "getCurrentUser", tags: ["Autentikasi"],
+      summary: "Ambil identitas dan tujuan navigasi akun aktif",
+      security: [session],
+      responses: { 200: success("Akun aktif.", currentUser), 401: missingSession, 503: unavailable },
+    }),
+    createRoute({
+      method: "post", path: "/auth/logout", operationId: "logout", tags: ["Autentikasi"],
+      summary: "Cabut sesi aktif",
+      description: "Sesi aktif dicabut dan cookie dibersihkan. Sesi hilang, habis, atau sudah dicabut juga menghasilkan 204.",
+      parameters: [originParameter], security: [{}, session], request: request(emptyInput),
+      responses: { ...writeErrors, 204: { description: "Sesi berakhir.", headers: { ...noStore, ...cookie } } },
+    }),
+    createRoute({
+      method: "post", path: "/auth/google/authorize", operationId: "startGoogleSignIn", tags: ["Google OAuth"],
+      summary: "Mulai autentikasi Google",
+      description: "Buka authorizationUrl di browser yang sama agar cookie transaksi tersedia saat callback.",
+      parameters: [originParameter], security: [], request: request(emptyInput),
+      responses: { ...writeErrors, 200: success("URL otorisasi dan cookie transaksi.", authorizationStart, true) },
+    }),
+    createRoute({
+      method: "get", path: "/auth/callback/google", operationId: "handleGoogleCallback", tags: ["Google OAuth"],
+      summary: "Selesaikan autentikasi atau penautan Google",
+      description: [
+        "Callback browser dari Google. Kirim state dan tepat satu dari code atau error. HEAD ditolak.",
+        "Login sukses memakai nextPath. Linking sukses menuju /auth/link?status=linked.",
+        "Transaksi valid yang gagal menuju /sign-in atau /auth/link dengan query authError.",
+        "Kode yang mungkin: ACCOUNT_LINK_REQUIRED, GOOGLE_EMAIL_UNVERIFIED, GOOGLE_ACCOUNT_CONFLICT, OAUTH_CANCELLED, OAUTH_FAILED, LINK_SESSION_EXPIRED.",
+        "Seluruh callback linking, termasuk pembatalan, memerlukan cookie sesi pemrakarsa yang sama dan masih aktif.",
+      ].join(" "),
+      security: [{}, session], request: { query: callbackQuery },
+      responses: {
+        303: {
+          description: "Alihkan browser ke path lokal aplikasi.",
+          headers: {
+            ...noStore, ...cookie,
+            "Location": { required: true, schema: { type: "string" as const, pattern: "^/(?!/)" } },
+            "Referrer-Policy": { schema: { type: "string" as const, const: "no-referrer" } },
+          },
+        },
+        400: failure("INVALID_OAUTH_STATE", "BAD_REQUEST"),
+        429: throttled,
+        503: unavailable,
+      },
+    }),
+    createRoute({
+      method: "post", path: "/auth/google/link", operationId: "startGoogleLink", tags: ["Google OAuth"],
+      summary: "Mulai penautan akun Google",
+      description: "Verifikasi ulang password akun aktif. Callback harus membawa sesi yang memulai penautan.",
+      parameters: [originParameter], security: [session], request: request(linkInput),
+      responses: {
+        ...writeErrors,
+        200: success("URL otorisasi penautan dan cookie transaksi.", authorizationStart, true),
+        401: missingSession,
+        403: failure("CSRF_ORIGIN_REJECTED", "REAUTHENTICATION_FAILED"),
+        409: failure("GOOGLE_ACCOUNT_CONFLICT"),
+      },
+    }),
+    createRoute({
+      method: "put", path: "/students/me/profile", operationId: "completeStudentProfile", tags: ["Profil Mahasiswa"],
+      summary: "Lengkapi profil Mahasiswa yang sedang masuk",
+      description: "Hanya role mahasiswa. Profil dipilih dari sesi. Payload kanonis yang sama bisa diulang, perubahan mandiri setelah profil lengkap ditolak.",
+      parameters: [originParameter], security: [session], request: request(studentProfileInput),
+      responses: {
+        ...writeErrors,
+        200: success("Profil lengkap.", currentUser),
+        401: missingSession,
+        403: failure("CSRF_ORIGIN_REJECTED", "FORBIDDEN"),
+        409: failure("NIM_ALREADY_USED", "PROFILE_ALREADY_COMPLETED"),
+      },
+    }),
+  ];
+
+  for (const operation of operations) registry.registerPath(operation);
+}
