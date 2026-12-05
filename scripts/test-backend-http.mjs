@@ -63,7 +63,12 @@ try {
   assert.equal((await invalidProgram.json()).error.fields[0].field, "studyProgramCode");
   const profile = await expect("PUT", "/api/students/me/profile", 200, profileInput, cookie);
   assert.equal((await profile.json()).data.nextPath, "/dashboard/mahasiswa");
-  await expect("GET", "/api/auth/me", 200, undefined, cookie);
+  for (const submitted of [profileInput, { ...profileInput, name: "Unchanged in database" }]) {
+    const repeat = await expect("PUT", "/api/students/me/profile", 409, submitted, cookie);
+    assert.equal((await repeat.json()).error.code, "PROFILE_ALREADY_COMPLETED");
+  }
+  const current = await expect("GET", "/api/auth/me", 200, undefined, cookie);
+  assert.equal((await current.json()).data.name, profileInput.name);
   await expect("POST", "/api/auth/logout", 204, {}, cookie);
   await expect("GET", "/api/auth/me", 401, undefined, cookie);
   await expect("PUT", "/api/students/me/profile", 401, profileInput, cookie);
@@ -88,12 +93,19 @@ try {
     ["/api/auth/me", "get"], ["/api/auth/logout", "post"],
     ["/api/auth/google/link-status", "get"], ["/api/students/study-programs", "get"],
   ]) assert.ok(spec.paths[path][method]);
+  const onboardingSpec = spec.paths["/api/students/me/profile"].put;
+  assert.match(onboardingSpec.description, /409 PROFILE_ALREADY_COMPLETED/);
+  assert.ok(onboardingSpec.responses[409]);
   const scalar = await fetch(origin + "/api/docs");
   assert.equal(scalar.status, 200);
   assert.ok((await scalar.text()).includes("/api/doc"));
   const raw = await fetch(origin + "/api/auth/internal/application-session", { method: "POST" });
   assert.equal(raw.status, 404);
   console.log("PASS: Next.js HTTP, auth and link status, onboarding catalog, OAuth without credentials, OpenAPI and Scalar");
+  if (process.env.YUDISIUM_PLAYWRIGHT_MODULE) {
+    const { runAuthBrowserSmoke } = await import("./test-auth-browser.mjs");
+    await runAuthBrowserSmoke(origin, testUrl.toString());
+  }
 } catch (error) {
   console.error(output);
   throw error;
