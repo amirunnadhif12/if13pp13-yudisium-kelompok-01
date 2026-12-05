@@ -17,6 +17,7 @@ Dokumentasi perancangan antarmuka, user flow, dan spesifikasi komponen untuk sis
 |---|---|
 | [User Flow Autentikasi](authentication-user-flow.md) | Diagram alur Sign In, Sign Up Mahasiswa, Google OAuth (pengguna baru & lama), Onboarding, dan pengalihan berbasis role |
 | [Spesifikasi Desain & Komponen](authentication-design-spec.md) | Token Design System, spesifikasi komponen UI, state interaktif, responsivitas desktop/mobile, dan mapping kode error API |
+| [Implementasi Frontend & Route Guard (#105)](frontend-auth-implementation.md) | Pengelolaan status autentikasi (`GET /api/auth/me`), Role-Based Navigation, Route Guard, Logout, dan shell dashboard |
 
 ## Cakupan Halaman
 

@@ -7,7 +7,10 @@ import {
   LoaderIcon as Loader2,
 } from "@/components/auth/auth-icons";
 import { AuthAlert } from "@/components/auth/auth-alert";
+import { useAuth } from "@/components/auth/auth-provider";
+import { LogoutButton } from "@/components/auth/logout-button";
 import { STUDY_PROGRAMS } from "@/lib/auth-constants";
+import { resolveSafeNextPath, type CurrentUser } from "@/lib/auth-types";
 
 interface OnboardingFormProps {
   initialName?: string;
@@ -21,7 +24,8 @@ interface FieldErrors {
 
 export function OnboardingForm({ initialName = "" }: OnboardingFormProps) {
   const router = useRouter();
-  const [name, setName] = useState(initialName);
+  const { user, setAuthenticatedUser } = useAuth();
+  const [name, setName] = useState(initialName || user?.name || "");
   const [nim, setNim] = useState("");
   const [studyProgramCode, setStudyProgramCode] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -66,8 +70,9 @@ export function OnboardingForm({ initialName = "" }: OnboardingFormProps) {
 
     setIsSubmitting(true);
     try {
-      const response = await fetch("/api/student/profile", {
+      const response = await fetch("/api/students/me/profile", {
         method: "PUT",
+        credentials: "same-origin",
         headers: {
           "Content-Type": "application/json",
         },
@@ -129,7 +134,13 @@ export function OnboardingForm({ initialName = "" }: OnboardingFormProps) {
         return;
       }
 
-      const nextPath: string = payload?.data?.nextPath || "/dashboard/mahasiswa";
+      const updatedUser: CurrentUser | undefined = payload?.data;
+      const nextPath: string = updatedUser
+        ? updatedUser.nextPath || resolveSafeNextPath(updatedUser)
+        : "/dashboard/mahasiswa";
+      if (updatedUser) {
+        setAuthenticatedUser({ ...updatedUser, nextPath });
+      }
       setSuccessMessage(
         "Profil Mahasiswa berhasil disimpan. Mengarahkan ke Portal Mahasiswa..."
       );
@@ -329,6 +340,16 @@ export function OnboardingForm({ initialName = "" }: OnboardingFormProps) {
           diisi satu kali dan digunakan untuk penugasan verifikasi ke Kaprodi
           terkait.
         </p>
+      </div>
+
+      <div className="flex items-center justify-between border-t border-[#E2E8F0] pt-3">
+        <span className="text-[12px] text-[#64748B]">
+          Ingin masuk dengan akun lain?
+        </span>
+        <LogoutButton
+          className="h-[34px] px-3 text-[12px]"
+          onError={(msg) => setFormError(msg)}
+        />
       </div>
     </div>
   );

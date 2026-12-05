@@ -9,12 +9,14 @@ import {
   LoaderIcon as Loader2,
 } from "@/components/auth/auth-icons";
 import { AuthAlert } from "@/components/auth/auth-alert";
+import { useAuth } from "@/components/auth/auth-provider";
 import { GoogleAuthButton } from "@/components/auth/google-auth-button";
 import {
   isValidEmail,
   OAUTH_ERROR_MESSAGES,
   PASSWORD_MAX_LENGTH,
 } from "@/lib/auth-constants";
+import { resolveSafeNextPath, type CurrentUser } from "@/lib/auth-types";
 
 interface SignInFormProps {
   initialAuthError?: string;
@@ -31,6 +33,7 @@ export function SignInForm({
   justRegistered = false,
 }: SignInFormProps) {
   const router = useRouter();
+  const { setAuthenticatedUser } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -116,7 +119,13 @@ export function SignInForm({
         return;
       }
 
-      const nextPath: string = payload?.data?.nextPath || "/dashboard/mahasiswa";
+      const currentUser: CurrentUser | undefined = payload?.data;
+      const nextPath: string = currentUser
+        ? currentUser.nextPath || resolveSafeNextPath(currentUser)
+        : "/dashboard/mahasiswa";
+      if (currentUser) {
+        setAuthenticatedUser({ ...currentUser, nextPath });
+      }
       setSuccessMessage("Berhasil masuk. Mengarahkan ke halaman tujuan...");
       router.push(nextPath);
       router.refresh();

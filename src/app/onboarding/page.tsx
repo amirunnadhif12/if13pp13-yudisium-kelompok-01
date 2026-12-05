@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { OnboardingForm } from "@/components/auth/onboarding-form";
+import { ProtectedRouteGuard } from "@/components/auth/route-guard";
 
 export const metadata: Metadata = {
   title: "Lengkapi Profil Mahasiswa — SIYudisium UISI",
@@ -26,13 +27,15 @@ export default function OnboardingPage({
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   return (
-    <AuthShell
-      periodTitle="Langkah Akhir Pendaftaran"
-      periodSubtitle="Lengkapi NIM dan Program Studi Anda agar sistem dapat menugaskan verifikasi ke Kaprodi yang sesuai."
-    >
-      <Suspense fallback={<OnboardingForm />}>
-        <OnboardingContent searchParams={searchParams} />
-      </Suspense>
-    </AuthShell>
+    <ProtectedRouteGuard allowedRoles={["mahasiswa"]} requireIncompleteProfile>
+      <AuthShell
+        periodTitle="Langkah Akhir Pendaftaran"
+        periodSubtitle="Lengkapi NIM dan Program Studi Anda agar sistem dapat menugaskan verifikasi ke Kaprodi yang sesuai."
+      >
+        <Suspense fallback={<OnboardingForm />}>
+          <OnboardingContent searchParams={searchParams} />
+        </Suspense>
+      </AuthShell>
+    </ProtectedRouteGuard>
   );
 }
