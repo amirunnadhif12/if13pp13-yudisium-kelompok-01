@@ -14,7 +14,6 @@ export async function completeStudentProfile(
       const [current] = await tx.select().from(users).where(and(eq(users.id, userId), eq(users.role, "mahasiswa"))).for("update");
       if (!current) throw new HttpError("FORBIDDEN");
       if (current.nim !== null) {
-        if (current.name === input.name && current.nim === input.nim && current.studyProgramCode === input.studyProgramCode) return current;
         throw new HttpError("PROFILE_ALREADY_COMPLETED");
       }
       if (!isStudyProgramCode(input.studyProgramCode)) {

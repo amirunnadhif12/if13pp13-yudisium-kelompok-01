@@ -625,11 +625,11 @@ components:
           description: Trim dan huruf kecil untuk bentuk kanonis.
         password:
           type: string
-          minLength: 15
+          minLength: 8
           maxLength: 128
           writeOnly: true
           description: >-
-            Password tidak di-trim, tidak diubah, dan tidak dipotong. Kebijakan panjang berlaku saat
+            Password tidak di-trim, tidak diubah, dan tidak dipotong. Tidak boleh hanya berisi spasi; kebijakan panjang berlaku saat
             registrasi.
     SignInInput:
       type: object

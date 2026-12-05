@@ -39,7 +39,8 @@ export function SignUpForm() {
 
   const isPasswordLengthValid =
     password.length >= PASSWORD_MIN_LENGTH &&
-    password.length <= PASSWORD_MAX_LENGTH;
+    password.length <= PASSWORD_MAX_LENGTH &&
+    /\S/.test(password);
 
   function validate(): FieldErrors {
     const errors: FieldErrors = {};
@@ -58,6 +59,8 @@ export function SignUpForm() {
 
     if (!password) {
       errors.password = "Kata sandi wajib diisi.";
+    } else if (!/\S/.test(password)) {
+      errors.password = "Kata sandi tidak boleh hanya berisi spasi.";
     } else if (password.length < PASSWORD_MIN_LENGTH) {
       errors.password = `Kata sandi minimal ${PASSWORD_MIN_LENGTH} karakter.`;
     } else if (password.length > PASSWORD_MAX_LENGTH) {

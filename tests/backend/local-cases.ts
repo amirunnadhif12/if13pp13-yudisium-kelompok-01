@@ -20,6 +20,7 @@ export async function localCases(t: TestContext, db: Database, client: Client) {
     await client("signUp", 422, { input: { ...input, role: "admin" } });
     await client("signUp", 422, { input: { ...input, unit_verifikator: "keuangan" } });
     await client("signUp", 422, { input: { ...input, password: "short" } });
+    await client("signUp", 422, { input: { ...input, password: "        " } });
     assert.equal(await userByEmail(db, students.first), undefined);
     const created = await client("signUp", 201, { input });
     assert.deepEqual(await created.json(), { data: { nextAction: "signIn" } });
@@ -96,7 +97,7 @@ export async function localCases(t: TestContext, db: Database, client: Client) {
     const updated = await userByEmail(db, students.first);
     assert.equal(updated.name, "Nama Profil");
     assert.equal(updated.nim, "0001");
-    await client("profile", 200, { cookies: a.session, input: profile });
+    await client("profile", 409, { cookies: a.session, input: profile });
     await client("profile", 409, { cookies: a.session, input: { ...profile, name: "Ubah" } });
     const conflict = await client("profile", 409, { cookies: b.session, input: profile });
     assert.equal((await conflict.json()).error.code, "NIM_ALREADY_USED");
