@@ -50,7 +50,7 @@ export function createAuthRoutes(db: Database, config: AuthConfig, provider?: Go
       const input = await readInput(request, config.origin, studentProfileInput);
       const { principal } = await requireSession(auth, request.headers, "mahasiswa");
       await limit(request, "student-profile", principal.id);
-      const user = await completeStudentProfile(db, principal.id, input, config.studyProgramCodes);
+      const user = await completeStudentProfile(db, principal.id, input);
       audit("STUDENT_PROFILE_SAVED", id, principal.id);
       return ok(authUser(user));
     }),
@@ -108,9 +108,6 @@ export function createAuthMetaRoutes(db: Database, config: AuthConfig) {
         hasLocalPassword,
         googleLinked,
       });
-    }),
-    studyPrograms: endpoint(async () => {
-      return ok({ codes: [...config.studyProgramCodes] });
     }),
   };
 }

@@ -1,4 +1,4 @@
-import { mapStudyProgramCodes, type StudyProgramOption } from "@/lib/auth-constants";
+import { mapStudyProgramCodes, type StudyProgramOption } from "@/lib/study-programs";
 import { resolveSafeNextPath, type CurrentUser } from "@/lib/auth-types";
 
 export interface GoogleLinkStatus {
@@ -48,9 +48,13 @@ export async function fetchStudyPrograms(): Promise<StudyProgramOption[]> {
   if (!Array.isArray(codes)) {
     throw new Error("Format daftar Program Studi tidak valid.");
   }
-  return mapStudyProgramCodes(
+  const programs = mapStudyProgramCodes(
     codes.filter((code): code is string => typeof code === "string" && code.length > 0)
   );
+  if (!programs.length) {
+    throw new Error("Belum ada Program Studi yang tersedia di lingkungan ini.");
+  }
+  return programs;
 }
 
 export type FetchCurrentUserResult =

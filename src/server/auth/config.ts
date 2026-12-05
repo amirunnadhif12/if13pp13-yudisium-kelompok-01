@@ -2,7 +2,6 @@ export type AuthConfig = {
   origin: string;
   secret: string;
   secureCookies: boolean;
-  studyProgramCodes: ReadonlySet<string>;
   clientIpHeader?: string;
   google?: { clientId: string; clientSecret: string };
 };
@@ -24,7 +23,6 @@ export function readAuthConfig(env: NodeJS.ProcessEnv): AuthConfig {
     origin,
     secret,
     secureCookies,
-    studyProgramCodes: new Set(env.STUDY_PROGRAM_CODES?.split(",").map((code) => code.trim()).filter(Boolean) ?? []),
     clientIpHeader,
     google: loadGoogle ? { clientId: env.GOOGLE_CLIENT_ID!, clientSecret: env.GOOGLE_CLIENT_SECRET! } : undefined,
   };

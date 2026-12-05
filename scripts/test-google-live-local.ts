@@ -71,7 +71,6 @@ async function run() {
       GOOGLE_CLIENT_ID: env.GOOGLE_CLIENT_ID,
       GOOGLE_CLIENT_SECRET: env.GOOGLE_CLIENT_SECRET,
       DATABASE_URL: database.toString(),
-      STUDY_PROGRAM_CODES: env.STUDY_PROGRAM_CODES?.trim() || "TEST",
       NEXT_TELEMETRY_DISABLED: "1",
     },
   });

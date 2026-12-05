@@ -9,6 +9,7 @@ Dokumen ini menjelaskan implementasi pengelolaan status autentikasi, *Role-Based
 - **Provider**: `AuthProvider` ([`src/components/auth/auth-provider.tsx`](../../src/components/auth/auth-provider.tsx)) membungkus seluruh aplikasi di [`src/app/layout.tsx`](../../src/app/layout.tsx).
 - **Sumber Kebenaran**: `fetchCurrentUser()` ([`src/lib/auth-client.ts`](../../src/lib/auth-client.ts)) memanggil `GET /api/auth/me` (`cache: "no-store"`, `credentials: "same-origin"`) untuk memperoleh objek `CurrentUser` (`id`, `name`, `email`, `role`, `verifierUnit`, `profileComplete`, `nextPath`), serta `fetchGoogleLinkStatus()` (`GET /api/auth/google/link-status`) untuk menentukan `canLinkGoogle`.
 - **Katalog Program Studi**: `OnboardingForm` mengambil daftar kode program studi yang diizinkan dari `GET /api/students/study-programs` (`fetchStudyPrograms()`).
+- **Penautan Google**: Dashboard menampilkan tombol penautan untuk akun yang memenuhi syarat. Halaman callback menampilkan konfirmasi sukses setelah backend mengonfirmasi `googleLinked` pada sesi aktif.
 - **State yang Dikelola**:
   - `loading`: sedang memverifikasi sesi ke server.
   - `authenticated`: sesi aktif dan objek `CurrentUser` tersedia.
@@ -51,3 +52,4 @@ npm run build
 ```
 
 - Saat backend `US-01` aktif, pengujian dapat dilakukan untuk seluruh kombinasi role (`mahasiswa` belum lengkap → `/onboarding`, `mahasiswa` lengkap → `/dashboard/mahasiswa`, `verifikator` 6 unit → `/dashboard/verifikator/{unit}`, `admin` → `/dashboard/admin`) serta skenario akses silang antar role/unit dan Logout.
+- Uji browser dengan respons API fixture memverifikasi callback linking, visibilitas tombol untuk akun lokal dan akun Google, penyimpanan profil dengan katalog, katalog kosong, penanganan `401` dan profil yang sudah lengkap, serta pemulihan dashboard setelah `503`. Suite PostgreSQL memeriksa status penautan pada akun Google baru serta akun lokal sebelum dan sesudah linking. Verifikasi Google sungguhan dicatat di [hasil uji OAuth](../backend/google-oauth-verification.md).

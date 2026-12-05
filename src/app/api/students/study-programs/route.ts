@@ -1,7 +1,8 @@
 import { connection } from "next/server";
-import { runAuthMetaRoute } from "@/server/auth/runtime";
+import { studyProgramCodes } from "@/lib/study-programs";
+import { ok } from "@/server/auth/http";
 
-export async function GET(request: Request) {
+export async function GET() {
   await connection();
-  return runAuthMetaRoute("studyPrograms", request);
+  return ok({ codes: studyProgramCodes });
 }

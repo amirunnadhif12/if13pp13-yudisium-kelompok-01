@@ -18,7 +18,8 @@ const child = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start
   windowsHide: true,
   env: {
     ...process.env, AUTH_ORIGIN: origin, DATABASE_URL: testUrl.toString(),
-    AUTH_SECRET: randomBytes(32).toString("base64url"), STUDY_PROGRAM_CODES: "TEST",
+    AUTH_SECRET: randomBytes(32).toString("base64url"),
+    STUDY_PROGRAM_CODES: "TEST",
     GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "", NEXT_TELEMETRY_DISABLED: "1",
   },
   stdio: ["ignore", "pipe", "pipe"],
@@ -49,14 +50,23 @@ try {
     return res;
   };
   await expect("GET", "/api/auth/me", 401);
+  await expect("GET", "/api/auth/google/link-status", 401);
+  const catalog = await expect("GET", "/api/students/study-programs", 200);
+  assert.deepEqual((await catalog.json()).data.codes, ["IF", "SI", "DKV", "MN", "AK", "ES", "TK", "TL", "TIP", "MR"]);
   await expect("POST", "/api/auth/sign-up", 201, { name: "HTTP Smoke", email, password });
   const login = await expect("POST", "/api/auth/sign-in", 200, { email, password });
   const cookie = login.headers.getSetCookie().find((value) => value.startsWith("yudisium_session=")).split(";")[0];
-  const profile = await expect("PUT", "/api/students/me/profile", 200, { name: "HTTP Smoke", nim: "0009", studyProgramCode: "TEST" }, cookie);
+  const linkStatus = await expect("GET", "/api/auth/google/link-status", 200, undefined, cookie);
+  assert.deepEqual((await linkStatus.json()).data, { canLinkGoogle: true, hasLocalPassword: true, googleLinked: false });
+  const profileInput = { name: "HTTP Smoke", nim: "0009", studyProgramCode: "SI" };
+  const invalidProgram = await expect("PUT", "/api/students/me/profile", 422, { ...profileInput, studyProgramCode: "UNKNOWN" }, cookie);
+  assert.equal((await invalidProgram.json()).error.fields[0].field, "studyProgramCode");
+  const profile = await expect("PUT", "/api/students/me/profile", 200, profileInput, cookie);
   assert.equal((await profile.json()).data.nextPath, "/dashboard/mahasiswa");
   await expect("GET", "/api/auth/me", 200, undefined, cookie);
   await expect("POST", "/api/auth/logout", 204, {}, cookie);
   await expect("GET", "/api/auth/me", 401, undefined, cookie);
+  await expect("PUT", "/api/students/me/profile", 401, profileInput, cookie);
   const disabledAuthorize = await expect("POST", "/api/auth/google/authorize", 503, {});
   assert.equal((await disabledAuthorize.json()).error.code, "SERVICE_UNAVAILABLE");
   const linkingSession = await expect("POST", "/api/auth/sign-in", 200, { email, password });
@@ -71,18 +81,19 @@ try {
   assert.equal(specResponse.status, 200);
   const spec = await specResponse.json();
   assert.equal(spec.openapi, "3.1.0");
-  assert.equal(Object.keys(spec.paths).length, 9);
+  assert.equal(Object.keys(spec.paths).length, 11);
   for (const [path, method] of [
     ["/api/auth/google/authorize", "post"], ["/api/auth/google/link", "post"],
     ["/api/auth/callback/google", "get"], ["/api/auth/sign-in", "post"],
     ["/api/auth/me", "get"], ["/api/auth/logout", "post"],
+    ["/api/auth/google/link-status", "get"], ["/api/students/study-programs", "get"],
   ]) assert.ok(spec.paths[path][method]);
   const scalar = await fetch(origin + "/api/docs");
   assert.equal(scalar.status, 200);
   assert.ok((await scalar.text()).includes("/api/doc"));
   const raw = await fetch(origin + "/api/auth/internal/application-session", { method: "POST" });
   assert.equal(raw.status, 404);
-  console.log("PASS: Next.js HTTP, local auth, OAuth without credentials, callback guard, OpenAPI and Scalar");
+  console.log("PASS: Next.js HTTP, auth and link status, onboarding catalog, OAuth without credentials, OpenAPI and Scalar");
 } catch (error) {
   console.error(output);
   throw error;

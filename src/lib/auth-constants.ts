@@ -1,31 +1,6 @@
 export const PASSWORD_MIN_LENGTH = 15;
 export const PASSWORD_MAX_LENGTH = 128;
 
-export interface StudyProgramOption {
-  code: string;
-  name: string;
-}
-
-export const STUDY_PROGRAM_NAMES: Record<string, string> = {
-  IF: "Informatika",
-  SI: "Sistem Informasi",
-  DKV: "Desain Komunikasi Visual",
-  MN: "Manajemen",
-  AK: "Akuntansi",
-  ES: "Ekonomi Syariah",
-  TK: "Teknik Kimia",
-  TL: "Teknik Logistik",
-  TIP: "Teknologi Industri Pertanian",
-  MR: "Manajemen Rekayasa",
-};
-
-export function mapStudyProgramCodes(codes: string[]): StudyProgramOption[] {
-  return codes.map((code) => ({
-    code,
-    name: STUDY_PROGRAM_NAMES[code] ?? code,
-  }));
-}
-
 export type AuthAlertVariant = "error" | "warning" | "success" | "info";
 
 export interface OAuthErrorDisplay {

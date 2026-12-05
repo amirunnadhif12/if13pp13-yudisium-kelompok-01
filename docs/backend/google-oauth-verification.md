@@ -13,7 +13,7 @@ Callback membawa state dan cookie transaksi dari browser yang memulai OAuth. Bac
 1. Buat OAuth client jenis **Web application** khusus pengujian di Google Auth Platform. Di pengaturan audience, tambahkan akun Google khusus uji ke daftar test users bila aplikasi memakai mode Testing.
 2. Daftarkan redirect URI tepat `http://localhost:3000/api/auth/callback/google`.
 3. Isi `.env.local` dengan `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `AUTH_ORIGIN=http://localhost:3000`, dan `AUTH_SECRET` acak minimal 32 byte. File ini diabaikan Git. Simpan rahasia di file lokal atau pengelola rahasia.
-4. Untuk skenario Admin dan Verifikator, isi `AUTH_STAFF_SECRET_FILE` dengan path file provisioning khusus uji seperti dijelaskan di [panduan implementasi](implementation.md#provisioning). Email akun staf yang diuji harus sama dengan email akun Google khusus uji. Katalog Program Studi dalam mode ini memakai `TEST` jika `STUDY_PROGRAM_CODES` kosong.
+4. Untuk skenario Admin dan Verifikator, isi `AUTH_STAFF_SECRET_FILE` dengan path file provisioning khusus uji seperti dijelaskan di [panduan implementasi](implementation.md#provisioning). Email akun staf yang diuji harus sama dengan email akun Google khusus uji. Untuk onboarding, pilih kode dari `GET /api/students/study-programs`, misalnya `IF`.
 5. Pada Windows, jalankan perintah berikut. Mode ini membuat cluster PostgreSQL baru di loopback, memvalidasi database kosong, menerapkan migration, dan menjalankan hasil build Next.js di port 3000. Runner mengabaikan `DATABASE_URL` dari konfigurasi aplikasi untuk mode uji ini. Gunakan `Ctrl+C` untuk menutup server dan membersihkan cluster.
 
    ```powershell

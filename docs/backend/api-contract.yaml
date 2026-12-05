@@ -362,6 +362,70 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /api/auth/google/link-status:
+    get:
+      operationId: getGoogleLinkStatus
+      summary: Periksa status penautan Google akun aktif
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Status penautan akun aktif.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [canLinkGoogle, hasLocalPassword, googleLinked]
+                    properties:
+                      canLinkGoogle:
+                        type: boolean
+                        description: Akun punya password lokal dan belum memiliki identitas Google.
+                      hasLocalPassword:
+                        type: boolean
+                      googleLinked:
+                        type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/students/study-programs:
+    get:
+      operationId: getStudyProgramCodes
+      summary: Ambil kode Program Studi yang tersedia
+      security: []
+      responses:
+        '200':
+          description: Katalog tetap berisi sepuluh kode Program Studi yang diterima saat onboarding.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [codes]
+                    properties:
+                      codes:
+                        type: array
+                        items:
+                          type: string
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /api/students/me/profile:
     put:
       operationId: completeStudentProfile

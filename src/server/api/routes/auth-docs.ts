@@ -93,6 +93,21 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
       responses: { 200: success("Akun aktif.", currentUser), 401: missingSession, 503: unavailable },
     }),
     createRoute({
+      method: "get", path: "/auth/google/link-status", operationId: "getGoogleLinkStatus", tags: ["Google OAuth"],
+      summary: "Periksa status penautan Google akun aktif",
+      description: "Penautan tersedia untuk akun dengan password lokal dan tanpa identitas Google.",
+      security: [session],
+      responses: {
+        200: success("Status penautan akun aktif.", z.strictObject({
+          canLinkGoogle: z.boolean(),
+          hasLocalPassword: z.boolean(),
+          googleLinked: z.boolean(),
+        })),
+        401: missingSession,
+        503: unavailable,
+      },
+    }),
+    createRoute({
       method: "post", path: "/auth/logout", operationId: "logout", tags: ["Autentikasi"],
       summary: "Cabut sesi aktif",
       description: "Sesi aktif dicabut dan cookie dibersihkan. Sesi hilang, habis, atau sudah dicabut juga menghasilkan 204.",
@@ -142,6 +157,16 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
         401: missingSession,
         403: failure("CSRF_ORIGIN_REJECTED", "REAUTHENTICATION_FAILED"),
         409: failure("GOOGLE_ACCOUNT_CONFLICT"),
+      },
+    }),
+    createRoute({
+      method: "get", path: "/students/study-programs", operationId: "getStudyProgramCodes", tags: ["Profil Mahasiswa"],
+      summary: "Ambil kode Program Studi yang tersedia",
+      description: "Sepuluh kode dalam katalog aplikasi yang diterima saat onboarding.",
+      security: [],
+      responses: {
+        200: success("Katalog kode Program Studi.", z.strictObject({ codes: z.array(z.string()) })),
+        503: unavailable,
       },
     }),
     createRoute({

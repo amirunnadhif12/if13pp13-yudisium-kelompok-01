@@ -10,7 +10,7 @@ import { AuthAlert } from "@/components/auth/auth-alert";
 import { useAuth } from "@/components/auth/auth-provider";
 import { LogoutButton } from "@/components/auth/logout-button";
 import { fetchStudyPrograms } from "@/lib/auth-client";
-import type { StudyProgramOption } from "@/lib/auth-constants";
+import type { StudyProgramOption } from "@/lib/study-programs";
 import { resolveSafeNextPath, type CurrentUser } from "@/lib/auth-types";
 
 interface OnboardingFormProps {
@@ -99,6 +99,8 @@ export function OnboardingForm({ initialName = "" }: OnboardingFormProps) {
 
     if (!studyProgramCode) {
       errors.studyProgramCode = "Silakan pilih Program Studi Anda.";
+    } else if (!studyPrograms.some((program) => program.code === studyProgramCode)) {
+      errors.studyProgramCode = "Program Studi tidak lagi tersedia. Pilih kembali.";
     }
 
     return errors;
@@ -141,11 +143,8 @@ export function OnboardingForm({ initialName = "" }: OnboardingFormProps) {
             "NIM sudah terdaftar pada akun lain. Periksa kembali NIM Anda atau hubungi admin akademik."
           );
         } else if (code === "PROFILE_ALREADY_COMPLETED") {
-          setSuccessMessage(
-            "Profil Anda sudah lengkap. Mengarahkan ke Portal Mahasiswa..."
-          );
           await refreshUser();
-          router.replace("/dashboard/mahasiswa");
+          setIsSubmitting(false);
           return;
         } else if (
           code === "VALIDATION_ERROR" &&
@@ -382,7 +381,7 @@ export function OnboardingForm({ initialName = "" }: OnboardingFormProps) {
 
         <button
           type="submit"
-          disabled={isSubmitting}
+          disabled={isSubmitting || isLoadingPrograms || Boolean(programsError) || studyPrograms.length === 0}
           className="mt-1 flex h-[46px] w-full items-center justify-center gap-2 rounded-[8px] bg-[#C8102E] px-[20px] text-[14px] font-bold text-white transition-colors hover:bg-[#A60D26] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/35 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
         >
           {isSubmitting ? (

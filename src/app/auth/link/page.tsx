@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState, type FormEvent } from "react";
+import { Suspense, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AuthAlert } from "@/components/auth/auth-alert";
@@ -13,7 +13,7 @@ import { resolveSafeNextPath } from "@/lib/auth-types";
 
 function LinkGoogleContent() {
   const searchParams = useSearchParams();
-  const { user, canLinkGoogle, refreshUser } = useAuth();
+  const { user, googleLinkStatus } = useAuth();
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -25,11 +25,7 @@ function LinkGoogleContent() {
     ? OAUTH_ERROR_MESSAGES[authErrorParam] ?? OAUTH_ERROR_MESSAGES.OAUTH_FAILED
     : null;
 
-  useEffect(() => {
-    if (statusParam === "linked") {
-      void refreshUser();
-    }
-  }, [statusParam, refreshUser]);
+  const linked = statusParam === "linked" && googleLinkStatus?.googleLinked;
 
   const backHref = user ? user.nextPath || resolveSafeNextPath(user) : "/dashboard";
 
@@ -106,7 +102,7 @@ function LinkGoogleContent() {
         </p>
       </div>
 
-      {statusParam === "linked" ? (
+      {linked ? (
         <AuthAlert variant="success" title="Akun Google Berhasil Ditautkan">
           Akun Google Anda kini terhubung. Anda dapat menggunakannya untuk masuk
           di sesi berikutnya.
@@ -121,12 +117,15 @@ function LinkGoogleContent() {
 
       {errorMessage ? <AuthAlert variant="error">{errorMessage}</AuthAlert> : null}
 
-      {canLinkGoogle === false && statusParam !== "linked" ? (
+      {!googleLinkStatus ? (
+        <AuthAlert variant="info">Status penautan Google belum dapat dipastikan.</AuthAlert>
+      ) : !googleLinkStatus.canLinkGoogle && !linked ? (
         <AuthAlert variant="info" title="Penautan Google Tidak Diperlukan">
-          Akun ini sudah terhubung dengan Google atau dibuat langsung melalui
-          Google OAuth.
+          {googleLinkStatus.googleLinked
+            ? "Akun ini sudah terhubung dengan Google."
+            : "Akun ini belum memiliki kata sandi lokal untuk penautan."}
         </AuthAlert>
-      ) : (
+      ) : googleLinkStatus.canLinkGoogle ? (
         <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-[16px]">
           <div className="flex flex-col gap-[6px]">
             <label
@@ -179,7 +178,7 @@ function LinkGoogleContent() {
             )}
           </button>
         </form>
-      )}
+      ) : null}
 
       <Link
         href={backHref}

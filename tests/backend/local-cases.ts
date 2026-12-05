@@ -82,15 +82,16 @@ export async function localCases(t: TestContext, db: Database, client: Client) {
     }
     const admin = await signIn(client, staff[0].email, staff[0].password);
     assert.equal(admin.data.nextPath, "/dashboard/admin");
-    await client("profile", 403, { cookies: admin.session, input: { name: "No", nim: "0008", studyProgramCode: "TEST" } });
+    await client("profile", 403, { cookies: admin.session, input: { name: "No", nim: "0008", studyProgramCode: "IF" } });
   });
   await t.test("onboarding updates only the logged-in student and rejects invalid catalog, NIM or repeats", async () => {
     const a = await signIn(client);
     const b = await signIn(client, students.second);
-    const profile = { name: " Nama Profil ", nim: "0001", studyProgramCode: "TEST" };
+    const profile = { name: " Nama Profil ", nim: "0001", studyProgramCode: "IF" };
     await client("profile", 401, { input: profile });
     await client("profile", 422, { cookies: a.session, input: { ...profile, userId: b.data.id } });
-    await client("profile", 422, { cookies: a.session, input: { ...profile, studyProgramCode: "test" } });
+    await client("profile", 422, { cookies: a.session, input: { ...profile, studyProgramCode: "if" } });
+    await client("profile", 422, { cookies: a.session, input: { ...profile, studyProgramCode: "constructor" } });
     assert.equal((await (await client("profile", 200, { cookies: a.session, input: profile })).json()).data.nextPath, "/dashboard/mahasiswa");
     const updated = await userByEmail(db, students.first);
     assert.equal(updated.name, "Nama Profil");
@@ -100,6 +101,20 @@ export async function localCases(t: TestContext, db: Database, client: Client) {
     const conflict = await client("profile", 409, { cookies: b.session, input: profile });
     assert.equal((await conflict.json()).error.code, "NIM_ALREADY_USED");
     assert.equal((await userByEmail(db, students.second)).nim, null);
+  });
+  await t.test("onboarding saves every catalog code with no environment override", async () => {
+    const codes = ["IF", "SI", "DKV", "MN", "AK", "ES", "TK", "TL", "TIP", "MR"];
+    for (const [index, code] of codes.entries()) {
+      const email = `catalog-${code.toLowerCase()}@example.test`;
+      const name = `Mahasiswa ${code}`;
+      await client("signUp", 201, { input: { name, email, password } });
+      const local = await signIn(client, email);
+      const profile = await client("profile", 200, { cookies: local.session, input: {
+        name, nim: `000070${index}`, studyProgramCode: code,
+      } });
+      assert.equal((await profile.json()).data.profileComplete, true);
+      assert.equal((await userByEmail(db, email)).studyProgramCode, code);
+    }
   });
   await t.test("database rate limit returns 429 and Retry-After across requests", async () => {
     const input = { email: "limited@example.test", password };
