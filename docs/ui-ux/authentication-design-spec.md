@@ -80,13 +80,13 @@ Komponen pembungkus: `AuthShell` ([`src/components/auth/auth-shell.tsx`](../../s
   2. Judul `Daftar Akun Mahasiswa` + keterangan bahwa akun Verifikator/Admin disediakan oleh kampus
   3. Input **Nama Lengkap** (maks. 120 karakter)
   4. Input **Email**
-  5. Input **Kata Sandi** + toggle tampil/sembunyikan + indikator progres karakter `0/8` (berubah hijau `#15803D` saat `>= 8` karakter)
+  5. Input **Kata Sandi** + toggle tampil/sembunyikan + indikator progres karakter `0/15` (berubah hijau `#15803D` saat `>= 15` karakter)
   6. Input **Konfirmasi Kata Sandi** + toggle tampil/sembunyikan
   7. Tombol primary **Daftar Akun Mahasiswa**
   8. Pemisah `atau` + `GoogleAuthButton` (`Daftar / Lanjutkan dengan Google`)
   9. Tautan kembali: *Sudah memiliki akun? Masuk di sini* → `/sign-in`
 
-> **Catatan sinkronisasi kontrak API**: Konstanta `PASSWORD_MIN_LENGTH` di [`src/lib/auth-constants.ts`](../../src/lib/auth-constants.ts) saat ini ditetapkan `8` karakter sesuai keputusan UI/UX terbaru. Pastikan skema `SignUpInput.password.minLength` pada [`docs/backend/api-contract.yaml`](../backend/api-contract.yaml) dan validasi backend diselaraskan sebelum integrasi produksi.
+> **Catatan sinkronisasi kontrak API**: Konstanta `PASSWORD_MIN_LENGTH` di [`src/lib/auth-constants.ts`](../../src/lib/auth-constants.ts) ditetapkan `15` karakter, selaras dengan skema `SignUpInput.password.minLength` pada [`docs/backend/api-contract.yaml`](../backend/api-contract.yaml) dan `src/server/auth/validation.ts`.
 
 ### C. Halaman Onboarding Mahasiswa (`/onboarding`)
 

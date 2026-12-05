@@ -56,9 +56,9 @@ flowchart TD
 Pendaftaran publik **hanya diperuntukkan bagi Mahasiswa**. Akun Verifikator dan Admin disediakan secara internal oleh kampus.
 
 1. Dari `/sign-in`, pengguna menekan tautan **Daftar sekarang** menuju `/sign-up`.
-2. Pengguna mengisi **Nama Lengkap**, **Email**, **Kata Sandi** (minimal 8 karakter dengan indikator panjang *live*), dan **Konfirmasi Kata Sandi**.
+2. Pengguna mengisi **Nama Lengkap**, **Email**, **Kata Sandi** (minimal 15 karakter dengan indikator panjang *live*), dan **Konfirmasi Kata Sandi**.
 3. Saat tombol **Daftar Akun Mahasiswa** ditekan:
-   - Validasi klien memeriksa nama tidak kosong, format email valid, panjang kata sandi minimal 8 karakter, dan kecocokan konfirmasi kata sandi.
+   - Validasi klien memeriksa nama tidak kosong, format email valid, panjang kata sandi minimal 15 karakter, dan kecocokan konfirmasi kata sandi.
    - Frontend mengirim `POST /api/auth/sign-up`.
 4. Respons server:
    - **Sukses (`201`)**: Server membuat akun dengan role `mahasiswa` (`profileComplete = false`). Pengguna diarahkan ke `/sign-in?registered=1` dengan banner konfirmasi pendaftaran berhasil.

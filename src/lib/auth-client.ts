@@ -16,7 +16,7 @@ export async function fetchCurrentUser(): Promise<FetchCurrentUserResult> {
       },
     });
 
-    if (response.status === 401 || response.status === 404) {
+    if (response.status === 401) {
       return { status: "unauthenticated" };
     }
 

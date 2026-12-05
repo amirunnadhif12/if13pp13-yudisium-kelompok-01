@@ -63,10 +63,10 @@ export function PortalShell({
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <Link
               href="/auth/link"
-              className="hidden rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-[12px] font-semibold text-[#334155] transition-colors hover:border-[#CBD5E1] hover:bg-white sm:inline-flex"
+              className="inline-flex h-[38px] items-center justify-center rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-[12px] font-semibold text-[#334155] transition-colors hover:border-[#CBD5E1] hover:bg-white sm:px-3"
             >
               Tautkan Google
             </Link>
