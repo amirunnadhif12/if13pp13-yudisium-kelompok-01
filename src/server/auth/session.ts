@@ -18,7 +18,7 @@ export function createSessionService(db: Database, config: AuthConfig) {
     secret: config.secret,
     baseURL: config.origin,
     database: drizzleAdapter(db, { provider: "pg", schema: authSchema, transaction: true }),
-    emailAndPassword: { enabled: true, password: passwordPolicy, minPasswordLength: 15, maxPasswordLength: 128 },
+    emailAndPassword: { enabled: true, password: passwordPolicy, minPasswordLength: 8, maxPasswordLength: 128 },
     session: { expiresIn: sessionSeconds, disableSessionRefresh: true, cookieCache: { enabled: false } },
     advanced: {
       // Configure the complete cookie name ourselves because the default prefix is __Secure-.

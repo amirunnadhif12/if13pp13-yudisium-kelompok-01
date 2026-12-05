@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AuthShell } from "@/components/auth/auth-shell";
+import { GuestOnlyGuard } from "@/components/auth/route-guard";
 import { SignUpForm } from "@/components/auth/sign-up-form";
 
 export const metadata: Metadata = {
@@ -10,11 +11,13 @@ export const metadata: Metadata = {
 
 export default function SignUpPage() {
   return (
-    <AuthShell
-      periodTitle="Periode Yudisium Gasal 2026/2027"
-      periodSubtitle="Pendaftaran akun mandiri khusus Mahasiswa. Setelah mendaftar, lengkapi NIM dan Program Studi."
-    >
-      <SignUpForm />
-    </AuthShell>
+    <GuestOnlyGuard>
+      <AuthShell
+        periodTitle="Periode Yudisium Gasal 2026/2027"
+        periodSubtitle="Pendaftaran akun mandiri khusus Mahasiswa. Setelah mendaftar, lengkapi NIM dan Program Studi."
+      >
+        <SignUpForm />
+      </AuthShell>
+    </GuestOnlyGuard>
   );
 }

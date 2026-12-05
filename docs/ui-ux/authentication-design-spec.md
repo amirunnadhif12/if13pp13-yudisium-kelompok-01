@@ -80,13 +80,13 @@ Komponen pembungkus: `AuthShell` ([`src/components/auth/auth-shell.tsx`](../../s
   2. Judul `Daftar Akun Mahasiswa` + keterangan bahwa akun Verifikator/Admin disediakan oleh kampus
   3. Input **Nama Lengkap** (maks. 120 karakter)
   4. Input **Email**
-  5. Input **Kata Sandi** + toggle tampil/sembunyikan + indikator progres karakter `0/8` (berubah hijau `#15803D` saat `>= 8` karakter)
+  5. Input **Kata Sandi** + toggle tampil/sembunyikan + indikator progres karakter `0/8` (berubah hijau `#15803D` saat `>= 8` karakter dan tidak hanya spasi)
   6. Input **Konfirmasi Kata Sandi** + toggle tampil/sembunyikan
   7. Tombol primary **Daftar Akun Mahasiswa**
   8. Pemisah `atau` + `GoogleAuthButton` (`Daftar / Lanjutkan dengan Google`)
   9. Tautan kembali: *Sudah memiliki akun? Masuk di sini* → `/sign-in`
 
-> **Catatan sinkronisasi kontrak API**: Konstanta `PASSWORD_MIN_LENGTH` di [`src/lib/auth-constants.ts`](../../src/lib/auth-constants.ts) saat ini ditetapkan `8` karakter sesuai keputusan UI/UX terbaru. Pastikan skema `SignUpInput.password.minLength` pada [`docs/backend/api-contract.yaml`](../backend/api-contract.yaml) dan validasi backend diselaraskan sebelum integrasi produksi.
+> **Catatan sinkronisasi kontrak API**: Konstanta `PASSWORD_MIN_LENGTH` di [`src/lib/auth-constants.ts`](../../src/lib/auth-constants.ts) ditetapkan `8` karakter (serta menolak sandi yang hanya berisi spasi), selaras dengan skema `SignUpInput.password.minLength` pada [`docs/backend/api-contract.yaml`](../backend/api-contract.yaml) dan `src/server/auth/validation.ts`.
 
 ### C. Halaman Onboarding Mahasiswa (`/onboarding`)
 
@@ -121,8 +121,8 @@ Komponen pembungkus: `AuthShell` ([`src/components/auth/auth-shell.tsx`](../../s
 |---|---|---|---|
 | `POST /api/auth/sign-in` | `INVALID_CREDENTIALS` | `error` | Pesan umum: email/kata sandi tidak sesuai atau sarankan login Google |
 | `POST /api/auth/sign-up` | `EMAIL_ALREADY_REGISTERED` | `warning` + field error | Banner *Email Sudah Digunakan* dengan tautan langsung ke `/sign-in` |
-| `PUT /api/student/profile` | `NIM_ALREADY_USED` | `error` + field error | Sorot field NIM & tampilkan pesan bahwa NIM sudah dipakai akun lain |
-| `PUT /api/student/profile` | `PROFILE_ALREADY_COMPLETED` | `success` | Tampilkan pesan profil sudah lengkap dan arahkan ke `/dashboard/mahasiswa` |
+| `PUT /api/students/me/profile` | `NIM_ALREADY_USED` | `error` + field error | Sorot field NIM & tampilkan pesan bahwa NIM sudah dipakai akun lain |
+| `PUT /api/students/me/profile` | `PROFILE_ALREADY_COMPLETED` | `success` | Perbarui status sesi (`refreshUser`) dan arahkan ke `/dashboard/mahasiswa` |
 | Semua endpoint mutasi | `VALIDATION_ERROR` | field error + `error` | Petakan `error.fields[]` ke masing-masing input |
 | Semua endpoint | `RATE_LIMITED` (`429`) | `error` | Minta pengguna menunggu beberapa saat sebelum mencoba lagi |
 | Callback Google (`?authError=`) | `ACCOUNT_LINK_REQUIRED` | `warning` | Jelaskan agar masuk dengan Email & Kata Sandi dulu lalu tautkan Google |

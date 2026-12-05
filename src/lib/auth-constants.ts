@@ -1,24 +1,6 @@
 export const PASSWORD_MIN_LENGTH = 8;
 export const PASSWORD_MAX_LENGTH = 128;
 
-export interface StudyProgramOption {
-  code: string;
-  name: string;
-}
-
-export const STUDY_PROGRAMS: StudyProgramOption[] = [
-  { code: "IF", name: "Informatika" },
-  { code: "SI", name: "Sistem Informasi" },
-  { code: "DKV", name: "Desain Komunikasi Visual" },
-  { code: "MN", name: "Manajemen" },
-  { code: "AK", name: "Akuntansi" },
-  { code: "ES", name: "Ekonomi Syariah" },
-  { code: "TK", name: "Teknik Kimia" },
-  { code: "TL", name: "Teknik Logistik" },
-  { code: "TIP", name: "Teknologi Industri Pertanian" },
-  { code: "MR", name: "Manajemen Rekayasa" },
-];
-
 export type AuthAlertVariant = "error" | "warning" | "success" | "info";
 
 export interface OAuthErrorDisplay {

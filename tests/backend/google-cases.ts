@@ -5,8 +5,10 @@ import { and, eq } from "drizzle-orm";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWTPayload } from "jose";
 import type { AuthConfig } from "../../src/server/auth/config";
 import { makeGoogleVerifier, type GoogleProvider } from "../../src/server/auth/google-provider";
+import type { AuthMetaRoutes } from "../../src/server/auth/routes";
 import type { Database } from "../../src/server/db";
 import { authAccounts, authVerifications, users } from "../../src/server/db/schema";
+import { assertContract } from "./api-contract";
 import { cookies, origin, password, signIn, staff, students, userByEmail, type Client } from "./fixture";
 
 type Flow = { url: URL; cookies: string[] };
@@ -60,8 +62,18 @@ export async function mockGoogle(config: AuthConfig) {
   };
 }
 
-export async function googleCases(t: TestContext, db: Database, client: Client, mock: Awaited<ReturnType<typeof mockGoogle>>) {
+export async function googleCases(
+  t: TestContext, db: Database, client: Client, mock: Awaited<ReturnType<typeof mockGoogle>>,
+  googleLinkStatus: AuthMetaRoutes["googleLinkStatus"],
+) {
   const newGoogle = { email: "google-only@example.test", sub: "new-google" };
+  async function linkStatus(session: string[]) {
+    const path = "/api/auth/google/link-status";
+    const response = await googleLinkStatus(new Request(origin + path, { headers: { Cookie: session.join("; ") } }));
+    assert.equal(response.status, 200);
+    await assertContract(path, "GET", response);
+    return (await response.json()).data;
+  }
   async function start(localCookies?: string[], localPassword?: string): Promise<Flow> {
     const response = localCookies
       ? await client("googleLink", 200, { cookies: localCookies, input: { password: localPassword } })
@@ -88,12 +100,13 @@ export async function googleCases(t: TestContext, db: Database, client: Client, 
     const succeeded = results.find((response) => response.status === 303)!;
     assert.equal(succeeded.headers.get("Location"), "/onboarding");
     const session = cookies(succeeded).filter((value) => value.startsWith("yudisium_session="));
+    assert.deepEqual(await linkStatus(session), { canLinkGoogle: false, hasLocalPassword: false, googleLinked: true });
     const me = await client("me", 200, { cookies: session });
     const account = (await me.json()).data;
     assert.equal(account.role, "mahasiswa");
     assert.equal(account.profileComplete, false);
     const onboarding = await client("profile", 200, { cookies: session, input: {
-      name: "Mahasiswa Google", nim: "0204", studyProgramCode: "TEST",
+      name: "Mahasiswa Google", nim: "0204", studyProgramCode: "SI",
     } });
     const profile = (await onboarding.json()).data;
     assert.equal(profile.id, account.id);
@@ -188,6 +201,7 @@ export async function googleCases(t: TestContext, db: Database, client: Client, 
       const implicitResponse = await callback(implicit, await mock.code(implicit, identity));
       assert.equal(implicitResponse.headers.get("location"), "/sign-in?authError=ACCOUNT_LINK_REQUIRED");
       const local = await signIn(client, user.email, user.password);
+      assert.deepEqual(await linkStatus(local.session), { canLinkGoogle: true, hasLocalPassword: true, googleLinked: false });
       await client("googleLink", 403, { cookies: local.session, input: { password: "incorrect" } });
       const explicit = await start(local.session, user.password);
       const differentSession = await signIn(client, user.email, user.password);
@@ -196,6 +210,7 @@ export async function googleCases(t: TestContext, db: Database, client: Client, 
       const retry = await start(local.session, user.password);
       const linked = await callback(retry, await mock.code(retry, identity), 303, local.session);
       assert.equal(linked.headers.get("location"), "/auth/link?status=linked");
+      assert.deepEqual(await linkStatus(local.session), { canLinkGoogle: false, hasLocalPassword: true, googleLinked: true });
       await client("me", 200, { cookies: local.session });
       const after = await userByEmail(db, user.email);
       assert.equal(after.role, user.role);

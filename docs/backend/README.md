@@ -9,6 +9,7 @@ Status: rancangan disetujui untuk didokumentasikan. Dokumen ini menjadi bahan re
 | [Arsitektur](architecture.md) | Struktur runtime, keputusan teknologi, dengan batas tanggung jawab setiap komponen |
 | [Desain database](database-design.md) | ERD, kamus data, relasi, constraint, indeks, dan batas transaksi |
 | [Kontrak API](api-contract.yaml) | OpenAPI 3.1, skema request/response, dan kode error |
+| [Walkthrough pengujian Scalar](scalar-testing-walkthrough.md) | Setup lokal, langkah uji untuk System Analyst, hasil yang diharapkan, dan format bukti |
 | [Autentikasi](authentication.md) | Kredensial, Google OIDC, linking, onboarding, provisioning, dan sesi |
 | [Matriks RBAC](rbac-matrix.md) | Permission, unit, pemilik, prasyarat, dan tujuan navigasi |
 | [Desain keamanan](security-design.md) | Risiko, mitigasi, penanggung jawab, dan skenario penerimaan |
@@ -31,7 +32,7 @@ Status: rancangan disetujui untuk didokumentasikan. Dokumen ini menjadi bahan re
 
 | Keputusan | Default untuk rancangan sekarang |
 |---|---|
-| Format NIM resmi, daftar Program Studi dan sumber yang membuktikan kepemilikan NIM | Kontrak menerima NIM sebagai teks dan kode dari daftar yang disetujui. Gunakan data sintetis sampai pemilik data menyetujui bukti identitas dan sumber resmi untuk data nyata. |
+| Format NIM resmi dan sumber yang membuktikan kepemilikan NIM | Kontrak menerima NIM sebagai teks. Gunakan data sintetis sampai pemilik data menyetujui bukti identitas dan sumber resmi NIM. Program Studi mengikuti [katalog bersama](../../src/lib/study-programs.ts). |
 | Verifikasi kepemilikan email lokal | Kredensial lokal dapat digunakan pada baseline. Verifikasi email lokal untuk data nyata memerlukan keputusan dan kanal pengiriman tersendiri. Klaim verified dari Google tunduk pada aturan OAuth. |
 | Koreksi nama, NIM atau Program Studi setelah onboarding | Perubahan mandiri ditolak setelah profil lengkap. Prosedur koreksi membutuhkan otorisasi dan sumber bukti yang ditetapkan tim. |
 | Cara penyerahan kredensial staf | Baseline memakai provisioning internal dan penyerahan kredensial melalui kanal aman. Pemilik operasional, masa berlaku kredensial awal, rotasi, dan recovery belum ditetapkan. |

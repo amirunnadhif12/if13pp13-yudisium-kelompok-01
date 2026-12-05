@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { createAuthRoutes } from "../../src/server/auth/routes";
+import { createAuthMetaRoutes, createAuthRoutes } from "../../src/server/auth/routes";
 import { connectDatabase } from "../../src/server/db";
 import { createClient, origin, password } from "./fixture";
 import { googleCases, mockGoogle } from "./google-cases";
@@ -21,11 +21,11 @@ test("US-01 API with migrations, isolated PostgreSQL, signed Google fixtures, an
     assert.equal(result.rows[0].fresh, true, "The integration suite requires a fresh database");
     await migrate(db, { migrationsFolder: "./drizzle" });
     await migrate(db, { migrationsFolder: "./drizzle" });
-    const config = { origin, secret: randomBytes(32).toString("base64url"), secureCookies: false, studyProgramCodes: new Set(["TEST"]) };
+    const config = { origin, secret: randomBytes(32).toString("base64url"), secureCookies: false };
     const google = await mockGoogle(config);
     const client = createClient(createAuthRoutes(db, config, google.provider));
     await localCases(t, db, client);
-    await googleCases(t, db, client, google);
+    await googleCases(t, db, client, google, createAuthMetaRoutes(db, config).googleLinkStatus);
     await t.test("HTTPS routes set and clear the host-only Secure cookie", async () => {
       const httpsOrigin = "https://yudisium.example.test";
       const https = createClient(createAuthRoutes(db, { ...config, origin: httpsOrigin, secureCookies: true }));
