@@ -106,12 +106,12 @@ export async function googleCases(
     assert.equal(account.role, "mahasiswa");
     assert.equal(account.profileComplete, false);
     const onboarding = await client("profile", 200, { cookies: session, input: {
-      name: "Mahasiswa Google", nim: "0204", studyProgramCode: "SI",
+      name: "Mahasiswa Google", nim: "3022510204", studyProgramCode: "SI",
     } });
     const profile = (await onboarding.json()).data;
     assert.equal(profile.id, account.id);
     assert.equal(profile.profileComplete, true);
-    assert.equal((await userByEmail(db, newGoogle.email)).nim, "0204");
+    assert.equal((await userByEmail(db, newGoogle.email)).nim, "3022510204");
     await client("me", 200, { cookies: session });
     await client("signUp", 409, { input: { name: "Duplicate", email: newGoogle.email, password } });
     await client("signIn", 401, { input: { email: newGoogle.email, password } });

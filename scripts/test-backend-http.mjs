@@ -99,7 +99,7 @@ try {
   const cookie = login.headers.getSetCookie().find((value) => value.startsWith("yudisium_session=")).split(";")[0];
   const linkStatus = await expect("GET", "/api/auth/google/link-status", 200, undefined, cookie);
   assert.deepEqual((await linkStatus.json()).data, { canLinkGoogle: true, hasLocalPassword: true, googleLinked: false });
-  const profileInput = { name: "HTTP Smoke", nim: "0009", studyProgramCode: "SI" };
+  const profileInput = { name: "HTTP Smoke", nim: "3022510009", studyProgramCode: "SI" };
   const invalidProgram = await expect("PUT", "/api/students/me/profile", 422, { ...profileInput, studyProgramCode: "UNKNOWN" }, cookie);
   assert.equal((await invalidProgram.json()).error.fields[0].field, "studyProgramCode");
   const profile = await expect("PUT", "/api/students/me/profile", 200, profileInput, cookie);

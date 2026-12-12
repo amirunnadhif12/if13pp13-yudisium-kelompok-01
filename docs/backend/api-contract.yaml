@@ -947,9 +947,10 @@ components:
           description: Nama yang dipakai setelah trim. Pertahankan Unicode, spasi internal, tanda baca, dan kapitalisasi.
         nim:
           type: string
-          minLength: 1
-          maxLength: 64
-          description: Teks kanonis setelah trim. Pertahankan nol di depan. Batas 64 merupakan batas teknis sementara.
+          minLength: 10
+          maxLength: 10
+          pattern: '^[0-9]{5}1[0-9]{4}$'
+          description: NIM UISI 10 digit. Digit keenam bernilai 1 dan tiga digit pertama harus sesuai dengan Program Studi.
         studyProgramCode:
           type: string
           minLength: 1

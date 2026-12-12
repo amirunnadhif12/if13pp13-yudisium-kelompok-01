@@ -42,6 +42,28 @@ npm run dev
 
 Jalankan `npm run db:generate` setelah perubahan skema untuk meninjau migration berikutnya. `npm run auth:cleanup` menghapus sesi, state OAuth, dan counter rate limit yang sudah kedaluwarsa. Jadwalkan cleanup sesuai operasi hosting.
 
+## Database development tim di Supabase
+
+Supabase menyediakan PostgreSQL untuk development tim. Next.js tetap mengakses database melalui `pg` dan Drizzle. Login, sesi, Google OAuth, verifikasi email, dan reset kata sandi memakai konfigurasi Better Auth dan SMTP yang sudah ada.
+
+1. Buka project Supabase development SIYudisium. Di **Integrations → Data API**, matikan **Enable Data API** sebelum menerapkan migration karena tabel autentikasi ada di schema `public`. Jika project juga melayani aplikasi lain yang bergantung pada Data API, gunakan project development khusus SIYudisium. [Pengaturan Data API Supabase](https://supabase.com/docs/guides/api/securing-your-api#disable-the-data-api)
+2. Di **Connect**, salin URI **Session pooler** port `5432`. Dari **Database → Settings → SSL Configuration**, unduh sertifikat CA dan simpan di luar repo. Untuk koneksi terenkripsi dari pooler ke PostgreSQL, aktifkan juga **Enforce SSL on incoming connections**. Koordinasikan pengaktifan jika project sedang dipakai karena koneksi yang aktif akan terputus. [Koneksi PostgreSQL Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres) · [Pengaturan SSL Supabase](https://supabase.com/docs/guides/platform/ssl-enforcement)
+3. Simpan hanya `DATABASE_URL` di `.env.supabase.local` di root repo untuk menjalankan migration. Pakai password database yang telah di-encode sebagai komponen URL bila memuat karakter khusus. Sesuaikan host, project ref, dan path sertifikat dengan nilai dari dashboard. Contoh berikut memakai path Windows yang sudah di-encode. Git mengabaikan `.env.supabase.local` dan `.env.local`.
+
+   ```dotenv
+   DATABASE_URL="postgresql://postgres.PROJECT_REF:PASSWORD@POOLER_HOST:5432/postgres?sslmode=verify-full&sslrootcert=C%3A%2FProjects%2Fcerts%2Fsupabase-dev.crt"
+   ```
+
+4. Satu anggota tim menjalankan migration saat skema siap dipasang. Gunakan terminal bersih karena `DATABASE_URL` yang sudah tersedia di environment terminal mengalahkan nilai dari file. Tunggu keluaran `AUTH_MIGRATION_APPLIED`. Simpan riwayat migration di `drizzle/` melalui Git untuk perubahan skema berikutnya.
+
+   ```powershell
+   node --import tsx --env-file=.env.supabase.local scripts/migrate-auth.ts --apply
+   ```
+
+5. Untuk menjalankan aplikasi dengan Supabase, simpan salinan `.env.local` lama di luar repo, lalu salin baris `DATABASE_URL` baru ke `.env.local` dan mulai ulang server development. Uji login atau onboarding dengan akun uji tim. Untuk kembali ke PostgreSQL lokal, pulihkan URL lama di `.env.local` dan mulai ulang server.
+
+Undang anggota yang memerlukan akses dashboard melalui **Organization → Team** dengan hak yang sesuai. Simpan kredensial database di pengelola rahasia tim dan gunakan akun serta NIM sintetis dalam database bersama. Jalankan suite backend di PostgreSQL sementara sebagaimana dijelaskan pada bagian [verifikasi](#verifikasi-yang-dapat-diulang). [Akses anggota Supabase](https://supabase.com/docs/guides/platform/access-control#manage-organization-members)
+
 ## Provisioning
 
 File JSON harus berupa array tujuh objek, satu Admin dan satu Verifikator untuk setiap unit. Setiap objek berisi `name`, `email`, `role`, `verifierUnit`, dan `password`. Admin memakai `verifierUnit: null`. Unit Verifikator mengikuti [matriks RBAC](rbac-matrix.md). Siapkan password berbeda untuk masing-masing akun dengan 32 byte acak yang dikodekan base64url. Serahkan kredensial melalui kanal yang disetujui.

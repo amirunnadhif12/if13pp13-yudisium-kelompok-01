@@ -75,7 +75,7 @@ Jalankan **Lengkapi profil Mahasiswa yang sedang masuk** melalui `PUT /api/stude
 ```json
 {
   "name": "Mahasiswa Uji A",
-  "nim": "00010001",
+  "nim": "3012510799",
   "studyProgramCode": "IF"
 }
 ```
@@ -91,7 +91,7 @@ Jalankan **Lengkapi profil Mahasiswa yang sedang masuk** melalui `PUT /api/stude
 1. Dalam sesi anonim, buka **Mulai autentikasi Google**. Kirim `POST /api/auth/google/authorize` dengan body `{}`. Harapkan `200` dengan `data.authorizationUrl`.
 2. Buka URL tersebut dan pilih akun Google uji yang belum pernah didaftarkan atau diprovisioning di database ini. Harapkan callback `303` ke `/onboarding`.
 3. Jalankan `GET /api/auth/me`. Harapkan `200`, `role: "mahasiswa"`, `verifierUnit: null`, dan `profileComplete: false`.
-4. Lengkapi profil dengan kode `SI` dan NIM sintetis baru, misalnya `00010003`. Harapkan `200`, `profileComplete: true`, dan `nextPath: "/dashboard/mahasiswa"`. Konfirmasi ulang lewat `GET /api/auth/me`.
+4. Lengkapi profil dengan kode `SI` dan NIM sintetis baru, misalnya `3022510799`. Harapkan `200`, `profileComplete: true`, dan `nextPath: "/dashboard/mahasiswa"`. Konfirmasi ulang lewat `GET /api/auth/me`.
 5. Logout sebelum berpindah skenario.
 
 ## 5. Penautan Google ke akun lokal dan login ulang

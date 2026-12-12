@@ -39,7 +39,9 @@ Penautan otomatis dimatikan. Opsi verifikasi email bawaan Better Auth dapat meno
 
 ## Onboarding Mahasiswa
 
-Mahasiswa dari kedua jalur mengisi dan mengonfirmasi **nama**, **NIM**, dan **Program Studi** sebelum mengajukan berkas. UI dapat mengisi awal nama dari akun aktif. Simpan nilai yang dikonfirmasi ke `users.name` bersama NIM dan Program Studi dalam satu perubahan atomik. Tolak nama kosong setelah trim. Pertahankan nol di depan NIM dan cek Program Studi terhadap katalog yang disetujui. Perubahan mandiri setelah profil lengkap ditolak. Status profil diturunkan menurut [desain database](database-design.md#transaksi-dan-derivasi).
+Mahasiswa dari kedua jalur mengisi **nama**, **NIM**, dan **Program Studi** sebelum mengajukan berkas. UI dapat mengisi awal nama dari akun aktif. Simpan ketiga nilai dalam satu perubahan atomik. Tolak nama kosong setelah trim dan periksa Program Studi terhadap katalog. Perubahan mandiri setelah profil lengkap ditolak. Status profil diturunkan menurut [desain database](database-design.md#transaksi-dan-derivasi).
+
+NIM disimpan sebagai teks dan harus berisi tepat 10 digit ASCII. Tiga digit pertama harus cocok dengan Program Studi dan digit keenam harus `1` untuk S1. Dua digit angkatan dan empat digit nomor urut tetap menerima angka sesuai posisi masing-masing. Aturan ini berlaku saat pengisian profil baru. [Pemetaan kode NIM](../../src/lib/student-nim.ts) · [Bukti prefiks Manajemen dari UISI](https://dirmawa.uisi.ac.id/wp-content/uploads/2024/02/Surat-Keterangan-Penerimaan-Mahasiswa-MAGENTA-MSIB-dan-Magang-Industri-Bersertifikat-Februari-2024.pdf#page=2)
 
 ## Lupa kata sandi
 

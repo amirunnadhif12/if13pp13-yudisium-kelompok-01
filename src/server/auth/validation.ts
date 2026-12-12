@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { newPasswordError, passwordLength, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "../../lib/password-rules";
+import { studentNimFormatError, STUDENT_NIM_LENGTH, STUDENT_NIM_PATTERN } from "../../lib/student-nim";
 
 function characters(min: number, max: number, options: { trim?: boolean; databaseText?: boolean } = {}) {
   const string = options.trim ? z.string().trim() : z.string();
@@ -30,6 +31,10 @@ export const resetPasswordInput = z.strictObject({
 });
 export const studentProfileInput = z.strictObject({
   name: nameInput,
-  nim: characters(1, 64, databaseText).describe("Teks NIM. Pertahankan nol di depan."),
+  nim: z.string().superRefine((value, ctx) => {
+    const message = studentNimFormatError(value);
+    if (message) ctx.addIssue({ code: "custom", message });
+  }).describe("NIM UISI 10 digit. Digit keenam bernilai 1 dan tiga digit pertama harus sesuai dengan Program Studi.")
+    .meta({ minLength: STUDENT_NIM_LENGTH, maxLength: STUDENT_NIM_LENGTH, pattern: STUDENT_NIM_PATTERN.source }),
   studyProgramCode: characters(1, 64, databaseText).describe("Kode dari katalog Program Studi yang diizinkan, peka huruf besar/kecil."),
 });

@@ -100,7 +100,7 @@ Halaman `/onboarding` diisi **satu kali** oleh Mahasiswa yang berstatus `profile
 1. Mahasiswa masuk ke `/onboarding` (field **Nama Lengkap** dapat terisi awal dari akun aktif).
 2. Mahasiswa mengisi/mengonfirmasi:
    - **Nama Lengkap** (wajib, maks. 120 karakter)
-   - **Nomor Induk Mahasiswa (NIM)** (wajib, mempertahankan angka nol di depan)
+   - **Nomor Induk Mahasiswa (NIM)** (10 digit, dengan tiga digit awal sesuai Program Studi dan digit keenam `1` untuk S1)
    - **Program Studi** (wajib dipilih dari katalog `GET /api/students/study-programs`)
 3. Saat tombol **Simpan & Lanjutkan ke Portal** ditekan:
    - Frontend mengirim `PUT /api/students/me/profile`.

@@ -97,7 +97,7 @@ Setelah pendaftaran, `/verify-email` menampilkan satu input numerik dengan enam 
   1. Pill badge `Onboarding Mahasiswa • Langkah 1 dari 1`
   2. Judul `Lengkapi Profil Mahasiswa` + subjudul
   3. Input **Nama Lengkap** (mendukung prefill dari `?name=...` atau sesi aktif)
-  4. Input **Nomor Induk Mahasiswa (NIM)** (`inputMode="numeric"`, teks kanonis mempertahankan angka nol di depan)
+  4. Input **Nomor Induk Mahasiswa (NIM)** (`inputMode="numeric"`, 10 digit, dengan validasi kode Program Studi dan jenjang S1)
   5. Dropdown **Program Studi** (daftar `STUDY_PROGRAMS` di `auth-constants.ts`)
   6. Tombol primary **Simpan & Lanjutkan ke Portal**
   7. Info box pengingat bahwa profil hanya diisi satu kali
