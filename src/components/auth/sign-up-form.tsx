@@ -225,7 +225,7 @@ function RegistrationForm({ onRegistered }: { onRegistered: (codeSent: boolean) 
             setFieldErrors((current) => ({ ...current, confirmPassword: undefined }));
           }}
         />
-        <AuthSubmitButton disabled={isSubmitting}>{isSubmitting ? "Membuat akun…" : "Daftar Akun Mahasiswa"}</AuthSubmitButton>
+        <AuthSubmitButton pending={isSubmitting}>{isSubmitting ? "Membuat akun…" : "Daftar Akun Mahasiswa"}</AuthSubmitButton>
       </form>
 
       <AuthDivider />

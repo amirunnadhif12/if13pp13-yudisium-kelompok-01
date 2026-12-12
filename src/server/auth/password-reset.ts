@@ -23,7 +23,7 @@ export function createPasswordReset(db: Database, config: AuthConfig) {
     async request(email: string, send: SendPasswordReset) {
       const [account] = await db.select({ userId: users.id }).from(users)
         .innerJoin(authAccounts, and(eq(authAccounts.userId, users.id), eq(authAccounts.providerId, "credential")))
-        .where(and(eq(users.email, email), eq(users.emailVerified, true)));
+        .where(and(eq(users.email, email), eq(users.emailVerified, true), eq(users.frozen, false)));
       if (!account) return;
 
       const token = randomBytes(32).toString("base64url");

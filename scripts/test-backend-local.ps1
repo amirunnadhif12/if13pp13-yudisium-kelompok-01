@@ -1,7 +1,9 @@
 param(
   [string]$PostgresBin = 'C:\Program Files\PostgreSQL\18\bin',
   [switch]$HttpSmoke,
-  [switch]$GoogleLive
+  [switch]$GoogleLive,
+  [switch]$SearchPerformance,
+  [switch]$DetailPerformance
 )
 
 $ErrorActionPreference = 'Stop'
@@ -53,6 +55,12 @@ try {
   if ($GoogleLive) {
     & node --import tsx scripts/test-google-live-local.ts
     Check-Native 'run live Google test server'
+  } elseif ($SearchPerformance) {
+    & node --import tsx scripts/benchmark-admin-search.ts
+    Check-Native 'benchmark admin search'
+  } elseif ($DetailPerformance) {
+    & node --import tsx scripts/benchmark-account-detail.mjs
+    Check-Native 'benchmark account detail'
   } else {
     & npm.cmd run test:backend
     Check-Native 'run backend test suite'

@@ -35,7 +35,7 @@ export function createEmailVerificationChallenge(db: Database, config: AuthConfi
         throw new HttpError("EMAIL_VERIFICATION_SESSION_EXPIRED");
       }
       const [user] = await db.select().from(users).where(eq(users.id, userId));
-      if (!user?.emailVerificationRequired || user.emailVerified) throw new HttpError("EMAIL_VERIFICATION_SESSION_EXPIRED");
+      if (!user?.emailVerificationRequired || user.frozen || user.emailVerified) throw new HttpError("EMAIL_VERIFICATION_SESSION_EXPIRED");
       return user;
     },
   };

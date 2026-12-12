@@ -1,7 +1,7 @@
 ---
 version: alpha
 name: SIYudisium UISI
-description: "Rancangan UI terang untuk pengajuan yudisium dan wisuda, dengan jalur navigasi merah dan area kerja putih hangat."
+description: "Ruang kerja Extra Compact untuk yudisium dan wisuda, dengan permukaan netral dan aksen merah SIYudisium."
 colors:
   primary: "#B52237"
   primary-hover: "#951C2E"
@@ -36,9 +36,9 @@ typography:
     letterSpacing: "-0.02em"
   workspace-heading:
     fontFamily: "Inter Variable, Inter, system-ui, sans-serif"
-    fontSize: "1.5rem"
-    lineHeight: "2rem"
-    fontWeight: 650
+    fontSize: "1.25rem"
+    lineHeight: "1.75rem"
+    fontWeight: 600
     letterSpacing: "-0.015em"
   section-heading:
     fontFamily: "Inter Variable, Inter, system-ui, sans-serif"
@@ -50,6 +50,11 @@ typography:
     fontSize: "1rem"
     lineHeight: "1.5rem"
     fontWeight: 600
+  workspace-body:
+    fontFamily: "Inter Variable, Inter, system-ui, sans-serif"
+    fontSize: "0.8125rem"
+    lineHeight: "1.25rem"
+    fontWeight: 400
   form-body:
     fontFamily: "Inter Variable, Inter, system-ui, sans-serif"
     fontSize: "1rem"
@@ -114,14 +119,14 @@ components:
     rounded: "{rounded.control}"
     padding: "8px 12px"
   navigation-rail:
-    backgroundColor: "{colors.primary}"
-    textColor: "{colors.on-primary}"
-    width: "64px"
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.text}"
+    width: "52px"
   table-row:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.text}"
-    typography: "{typography.body}"
-    padding: "12px 16px"
+    typography: "{typography.workspace-body}"
+    padding: "4px 12px"
   table-row-selected:
     backgroundColor: "{colors.selection-surface}"
   priority-notice:
@@ -138,19 +143,21 @@ components:
 
 Dokumen ini menetapkan arah rombak UI SIYudisium UISI. Token di atas menjadi acuan implementasi visual. Kontrak aplikasi dan matriks RBAC menentukan alur serta hak akses.
 
-SIYudisium memakai **light mode** dengan kanvas putih hangat dan tipografi tajam. Di dalam portal, jalur navigasi merah yang ramping memberi identitas pada seluruh ruang kerja. Form Mahasiswa memakai header ringan dan satu kolom, sedangkan ruang kerja Verifikator mendukung pemindaian antrean dan pembacaan detail secara berdampingan.
+Portal SIYudisium memakai kepadatan **Extra Compact** dengan tema terang dan gelap. Permukaan netral membantu pemindaian tabel. Merah SIYudisium menandai navigasi aktif dan aksi utama. Halaman autentikasi dan onboarding memakai skala form yang terpisah dari skala portal.
 
 Prinsip ketelitian spasi, garis pemisah, dan penggunaan aksen diadaptasi dari [referensi Linear](public/assets/linear-reference/design-linear.md). Gunakan [aset identitas SIYudisium](public/assets/logo-siyudisium.svg) sebagai rujukan logo. Akses dan cakupan data mengikuti [matriks RBAC](docs/backend/rbac-matrix.md).
 
 ## Colors
 
-- **Primary.** Gunakan merah untuk jalur navigasi portal dan satu tindakan utama per konteks, seperti **Simpan profil** atau **Verifikasi berkas**. Tombol merah dengan teks putih memiliki kontras **6,46:1**.
+- **Primary.** Gunakan merah untuk navigasi aktif dan aksi utama per konteks, seperti **Simpan penugasan**. Pada tema gelap, merah memakai tint yang lebih terang agar terbaca di atas permukaan gelap.
 - **Secondary.** Gunakan permukaan netral hangat dan teks cokelat gelap untuk tindakan pendamping, seperti **Filter**, **Kembali**, atau **Minta revisi**.
 - **Accent.** Gunakan teal untuk informasi yang perlu cepat terlihat, seperti tenggat verifikasi atau konsekuensi bahwa profil hanya bisa disimpan sekali. Hue teal berjarak sekitar 179° dari merah pada roda HSL. Kontras teks teal terhadap tint-nya **5,51:1**.
 - **Neutral.** Kanvas hangat mengisi latar, permukaan terang menampung konten, dan warna sekunder memberi pembeda pada toolbar atau header tabel.
-- **Fokus keyboard.** Gunakan `focus-ring-rail` (putih, **6,46:1** terhadap merah) untuk semua elemen interaktif di rail navigasi. Pada permukaan terang, gunakan `focus-ring-light` (slate, **6,00:1** terhadap `surface`).
+- **Fokus keyboard.** Gunakan outline dari token `control-focus`. Workspace menyesuaikan warnanya dengan permukaan dan tema aktif.
 
-Gunakan **90% netral, 8% merah, dan 2% teal** sebagai perkiraan komposisi pada viewport desktop `1440px`. Sesuaikan luas tiap warna pada layar yang lebih sempit. Nilai kepatuhan berdasarkan peran tiap warna. Merah menandai rail navigasi dan aksi utama, teal muncul saat ada informasi prioritas, dan label status memakai warna semantiknya sendiri.
+Gunakan prinsip **60/30/10** pada workspace. Pada tema terang, `#FFFEFB` menjadi permukaan konten dan kontrol. `#F5F5F5` dipakai untuk sidebar dan header tabel. Merah `#B81935` menandai tindakan utama dan navigasi aktif. Proporsi dinilai berdasarkan fungsi warna pada layar, tanpa menghitung piksel. Status memakai token semantik masing-masing.
+
+Pada tema gelap, sidebar memakai `#0D0E10`, panel utama `#141518`, dan header tabel serta input `#1B1C20`. Menu, dialog, dan tooltip memakai `#202125` agar terbaca sebagai permukaan di atas panel. Hairline `#2A2C31` membagi area, sementara batas input memakai `#686B73`. Aksi utama memakai merah `#BD2441` dengan teks putih. Merah `#F18A9A` dipakai untuk teks aktif, indikator pilihan, dan fokus keyboard.
 
 | Status | Token teks dan latar | Penggunaan |
 |---|---|---|
@@ -171,11 +178,53 @@ Gunakan **Geist Mono** khusus untuk tampilan NIM dan ID pengajuan. Naikkan ukura
 
 - **Ritme.** Gunakan skala spasi berbasis `4px`. Letakkan label dan kontrol berdekatan. Gunakan jarak yang lebih lebar untuk membedakan bagian form, toolbar, dan detail.
 - **Auth dan onboarding.** Gunakan kolom form maksimal `440px` dengan judul tugas sebagai `h1`. Untuk Masuk dan Daftar mulai `1024px`, bagi kanvas `40/60` antara panel identitas dengan satu foto wisuda `4:5` dan panel form. Di bawah `1024px`, gunakan satu kolom dengan header ringkas. Onboarding tetap satu kolom dan menjelaskan konsekuensi penyimpanan tepat sebelum tombol simpan.
-- **Portal desktop.** Pakai jalur navigasi merah selebar `64px` di sisi kiri. Header menampilkan identitas dan konteks peran atau unit sekali. Gunakan indikator pilihan pada item aktif yang terbaca terpisah dari warnanya.
+- **Portal desktop.** Sidebar terbuka sekitar `232px`, dapat disetel antara `224–240px`, dan menciut ke `52px`. Sidebar memakai wordmark saat terbuka dan ikon persegi saat diciutkan. Simpan kondisi dan lebar terakhir melalui preferensi browser.
 - **Verifikator.** Tempatkan antrean di kiri dan detail berkas terpilih di kanan. Titik awal pembagian ruang adalah sekitar `60/40`, dengan garis tipis di antaranya. Tampilkan toolbar dan antrean sebagai satu area kerja. Nama, NIM, dan status menjadi kolom inti.
 - **Admin dan Mahasiswa.** Pilih komposisi sesuai tugas utama. Portal Mahasiswa mengutamakan status pengajuan milik pengguna. Admin mengutamakan ringkasan pendaftar sesuai cakupan akses. Gunakan dua panel jika pengguna mendapat manfaat dari membandingkan daftar dengan detail.
 - **Layar sempit.** Ganti rail dengan header atas ringkas berisi tombol berlabel **Menu** dan tautan navigasi berlabel teks. Saat daftar dan detail tidak dapat terbaca berdampingan, tampilkan antrean sebagai satu kolom dan buka detail pada tampilan tersendiri. Tampilkan nama atau NIM, status, dan akses ke detail. Gunakan target sentuh minimal `44 × 44px`.
 - **Kembali ke antrean.** Saat Verifikator kembali dari detail, pulihkan filter dan posisi gulir. Kembalikan fokus keyboard ke kontrol pembuka detail pada baris asal. Jika baris sudah hilang dari hasil, arahkan fokus ke judul antrean.
+
+## Skala Extra Compact untuk workspace
+
+| Elemen | Ukuran dan tinggi garis | Bobot |
+| --- | --- | --- |
+| Judul halaman | 20/28 px | 600 |
+| Judul bagian dan dialog | 16/24 px | 600 |
+| Judul panel kecil | 14/20 px | 600 |
+| Teks utama | 13/20 px | 400 |
+| Navigasi, tombol, dan data utama tabel | 13/18 px | 500 |
+| Input, combobox, dan pencarian | 13/18 px | 400 |
+| Label, judul kolom, dan paginasi | 12/16 px | 500 |
+| Breadcrumb dan tooltip | 12/16 px | 400 |
+| Petunjuk dialog dan validasi | 12/18 px | 400 |
+| Metadata dan badge | 11/16 px | 400–500 |
+
+Token workspace didefinisikan di `src/app/globals.css` dan mengikuti tema sistem hingga pengguna memilih tema dari header. Gunakan spasi `8px` antar kontrol yang berkaitan, `20px` antarbagian, dan `16px` untuk panel ringkas. Pertahankan font input yang nyaman pada ponsel dan indikator fokus yang terlihat.
+
+Pada Manajemen Pengguna, kolom **Nama pengguna** menampilkan avatar `36px`, nama `15/20px` semibold, dan email `13/18px` dalam dua tingkat. Kotak pencarian putih pada tema terang. Pencarian, filter Role, dan filter Unit menggunakan kontrol `40px` di desktop dan `44px` pada perangkat sentuh. Animasi pembuka berlaku pada panel dropdown. Teks opsi tampil tajam pada posisi akhirnya sejak panel mulai terbuka. Sidebar menampilkan logo horizontal selebar `140px` saat terbuka.
+
+Tabel menampilkan identitas, verifikasi email, role, dan unit. Menu akun menampilkan **Lihat detail akun**, **Ubah penugasan**, **Nonaktifkan akses** atau **Aktifkan kembali**, dan **Hapus akun**. Konfirmasi tindakan akses melalui dialog, dengan fokus awal pada **Batal** dan alasan wajib saat menonaktifkan akses. Status akses ditampilkan terpisah dari verifikasi email. Detail memuat status profil, pelaku, waktu dalam WIB, dan riwayat perubahan akses.
+
+### Komponen dan perilaku workspace
+
+Pada Manajemen Pengguna, pencarian nama, email, atau NIM memakai Command Base UI. Ketikan langsung tampil. Pencarian otomatis berjalan 350 ms setelah pengguna berhenti mengetik, mulai dari tiga karakter. Tekan Enter untuk mengirim pencarian yang lebih pendek. Mengosongkan kolom langsung meminta atau memulihkan daftar tanpa pencarian.
+
+Tabel memakai Skeleton saat pertama dimuat. Pencarian, filter, pengurutan, dan perpindahan halaman mempertahankan hasil sebelumnya sembari menampilkan spinner di samping judul. Tindakan yang sedang diproses menampilkan spinner di tombol yang menjalankannya. Nama dan email membungkus utuh. Animate UI Pagination muncul saat hasil yang cocok melebihi 20 akun.
+
+Dialog Detail akun menampilkan snapshot dari baris yang dipilih saat dibuka. Skeleton hanya berada di bagian Riwayat perubahan akses. Pesan gagal dan tombol Coba lagi muncul di bagian yang sama, sehingga identitas akun tetap bisa dibaca saat koneksi terganggu.
+
+| Komponen | Sumber dan penggunaan |
+| --- | --- |
+| Sidebar dan lebar panel | [Animate UI Sidebar](https://animate-ui.com/docs/primitives/base-ui/sidebar) dan [shadcn/ui Resizable](https://ui.shadcn.com/docs/components/base/resizable). Sidebar dapat diciutkan. Pada layar sempit, gunakan dialog **Menu**. |
+| Pilihan, dialog, dan aksi | [Animate UI Combobox](https://animate-ui.com/docs/primitives/base-ui/combobox), [Dialog](https://animate-ui.com/docs/primitives/base-ui/dialog), dan [Ripple Button](https://animate-ui.com/docs/primitives/animate-ui/ripple-button). Pertahankan aksi berbasis tombol dan cegah penutupan dialog saat menyimpan. |
+| Teks terpotong | [Animate UI Tooltip](https://animate-ui.com/docs/primitives/base-ui/tooltip) pada kontrol berikon dan teks yang benar-benar terpotong. Ukur ulang saat ukuran kolom, konten, atau font berubah. Tampilkan nama dan alamat email utuh dengan pembungkusan kata. |
+| Tabel dan pencarian | [shadcn/ui Data Table](https://ui.shadcn.com/docs/components/base/data-table) dengan TanStack Table. Gunakan [Command](https://ui.shadcn.com/docs/components/base/command) untuk pencarian inline dan [Input](https://ui.shadcn.com/docs/components/base/input) pada form teks. Server menerapkan pencarian, filter, dan urutan sebelum paginasi. Lebar kolom bisa diubah dengan drag atau panah keyboard. |
+| Paginasi | [Animate UI Pagination](https://animate-ui.com/docs/primitives/base-ui/pagination). Tampilkan kontrol mulai 21 hasil pada ukuran halaman 20. Reset halaman ketika filter, pencarian, atau urutan berubah. |
+| Identitas dan status | [Breadcrumb](https://ui.shadcn.com/docs/components/base/breadcrumb), [Badge](https://ui.shadcn.com/docs/components/base/badge), dan avatar tunggal Base UI. Gunakan [Animate UI Avatar Group](https://animate-ui.com/docs/primitives/animate-ui/avatar-group) apabila sebuah data mewakili beberapa orang. |
+| Memuat data | [Skeleton](https://ui.shadcn.com/docs/components/base/skeleton) untuk data biasa. Pertahankan isi saat pemuatan ulang. Gunakan status lokal saat menyimpan dan simpan overlay berlogo untuk operasi autentikasi yang menahan navigasi. |
+
+Pakai label Indonesia yang menyebut tindakan atau hasil, seperti **Cari nama atau email**, **Simpan penugasan**, dan **Tidak ada akun yang cocok**. Gunakan durasi singkat dan hormati preferensi pengurangan gerak.
+
 
 ## Elevation & Depth
 
@@ -187,13 +236,13 @@ Gunakan radius `6px` untuk tombol dan kontrol, `4px` untuk label status, serta h
 
 ## Components
 
-Terapkan `min-height: 44px` pada seluruh kontrol interaktif dan baris tabel. Biarkan tingginya bertambah sesuai isi agar label, nama Mahasiswa, dan teks status dapat membungkus tanpa terpotong, termasuk pada zoom browser `200%`.
+Target desktop workspace adalah kontrol standar `32px`, kontrol kecil `28px`, header tabel `32px`, dan baris tabel `36px` atau lebih bila isi membungkus. Target kontrol sentuh `44px`. Form autentikasi dan onboarding mempertahankan kontrol minimum `44px`. Konten dapat membungkus pada zoom `200%`.
 
 | Komponen | Perilaku visual |
 |---|---|
 | Tombol utama dan sekunder | Utamakan label berbentuk tindakan. Beri umpan balik saat submit dan cegah pengiriman ulang selama permintaan berjalan. |
 | Field form | Tautkan label, hint, dan pesan error ke kontrol. Gunakan outline fokus `2px` dengan offset `2px` sesuai permukaannya. Setelah submit gagal, arahkan fokus ke ringkasan error atau field invalid pertama. |
-| Navigasi portal | Gunakan ikon dengan nama yang dapat diakses. Pada desktop, tampilkan label saat ikon menerima fokus atau hover. Tandai menu aktif lewat garis pendek di dalam item dan `aria-current="page"`. Untuk fokus pada rail, gambar outline putih `2px` di sekeliling item dengan offset `2px` yang memperlihatkan latar merah. Sisakan ruang agar outline terlihat utuh pada item aktif maupun nonaktif. |
+| Navigasi portal | Gunakan ikon dengan nama yang dapat diakses dan tautan sesuai role. Saat sidebar diciutkan, tampilkan label melalui tooltip saat fokus atau hover. Tandai menu aktif melalui tint, warna teks, dan `aria-current="page"`. |
 | Baris antrean | Tandai pilihan dengan latar `selection-surface` yang netral hangat dan garis vertikal `primary` di kiri. Sediakan kontrol pembuka detail yang bisa difokuskan. Gunakan `aria-selected` pada baris jika memakai pola grid yang mendukungnya. Pada tabel native, gunakan `aria-current="true"` pada kontrol pembuka detail untuk menandai pengajuan yang sedang ditampilkan. Gunakan outline fokus yang terpisah dari garis seleksi. |
 | Detail berkas | Tampilkan ID, mahasiswa, status dalam cakupannya, dan daftar berkas. Kelompokkan tindakan di bawah isi. Tampilkan tindakan sesuai izin dan status pengajuan. |
 | Status dan pesan prioritas | Status berada di dekat entitas yang dijelaskannya. Teal menyampaikan informasi prioritas dengan copy singkat. Permintaan revisi atau penolakan menangkap alasan sesuai kontrak fitur. |
@@ -226,7 +275,7 @@ Gunakan sekitar `100ms` untuk respons hover atau tekan dan `150–200ms` untuk t
 ## Do's and Don'ts
 
 - Mulai setiap halaman dari tindakan atau informasi yang dibutuhkan pengguna. Tempatkan identitas institusi sekali pada header atau jalur navigasi.
-- Pakai merah solid untuk tindakan utama dan navigasi portal. Tampilkan **Ditolak** sebagai label semantik dengan tint pucat, dan **Perlu Revisi** sebagai label amber.
+- Pakai merah untuk tindakan utama dan aksen navigasi aktif. Tampilkan **Ditolak** dan **Perlu Revisi** memakai token semantik masing-masing.
 - Cadangkan teal untuk informasi yang pantas mendapat perhatian ekstra. Tulis konsekuensi dan langkah lanjut dekat kontrol yang relevan.
 - Gunakan garis, jarak, dan perbedaan permukaan untuk mengelompokkan isi. Hindari kartu bertumpuk, gradien dekoratif, strip promosi, dan badge pengulang judul.
 - Gunakan status yang berasal dari data aplikasi. Tampilkan periode, tenggat, dan fitur hanya jika informasinya tersedia dan sesuai konteks layar. Jauhkan nilai internal seperti `nextPath` dari antarmuka pengguna.

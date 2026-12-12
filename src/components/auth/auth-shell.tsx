@@ -35,8 +35,10 @@ export function AuthShell({
                 src="/assets/auth/LogoSIYudisium1.png"
                 width={709}
                 height={354}
+                sizes="132px"
+                loading="eager"
                 alt="SIYudisium UISI"
-                className="absolute -top-[12.78px] -left-[5.93px] h-[65.56px] w-[131.3px] max-w-none"
+                className="absolute top-[-12.78px] left-[-5.93px] h-[65.56px] w-[131.3px] max-w-none"
               />
             </div>
           </div>
@@ -61,7 +63,7 @@ export function AuthShell({
         {animateParticles && <AuthParticles variant="form" />}
         <ToastSlot className="absolute inset-x-0 top-0 z-30" />
         <div className={cn(
-          "relative z-10 w-full max-w-[440px] justify-self-center self-center",
+          "relative z-10 w-full max-w-110 justify-self-center self-center",
           withPhoto && "max-lg:self-start lg:py-6 xl:py-8",
           contentClassName,
         )}>{children}</div>

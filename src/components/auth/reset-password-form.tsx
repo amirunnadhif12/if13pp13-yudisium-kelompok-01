@@ -129,7 +129,7 @@ export function ResetPasswordForm() {
                 setErrors((current) => ({ ...current, confirmation: undefined }));
               }}
             />
-            <AuthSubmitButton disabled={saving}>{saving ? "Menyimpan…" : "Simpan kata sandi"}</AuthSubmitButton>
+            <AuthSubmitButton pending={saving}>{saving ? "Menyimpan…" : "Simpan kata sandi"}</AuthSubmitButton>
           </form>
           <p className="text-center text-sm"><AuthSwitchLink href="/sign-in">Kembali ke halaman masuk</AuthSwitchLink></p>
         </>

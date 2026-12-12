@@ -12,20 +12,19 @@ export async function verifyLocalPassword(db: Database, auth: SessionService, us
   return Boolean(userId && account?.hash && matches);
 }
 
-export async function createLocalUser(db: Database, input: {
-  name: string; email: string; passwordHash: string; emailVerificationRequired?: boolean;
-} & ({ role: "mahasiswa" | "admin"; verifierUnit: null } | {
-  role: "verifikator"; verifierUnit: NonNullable<typeof users.$inferSelect.verifierUnit>;
-})) {
+type LocalUserInput = Pick<typeof users.$inferInsert, "name" | "email" | "role" | "verifierUnit" | "verifierStudyProgramCode" | "emailVerificationRequired"> & {
+  passwordHash: string;
+};
+
+export async function insertLocalUser(tx: Parameters<Parameters<Database["transaction"]>[0]>[0], { passwordHash, ...input }: LocalUserInput) {
   const id = randomUUID();
-  return db.transaction(async (tx) => {
-    const [user] = await tx.insert(users).values({
-      id, name: input.name, email: input.email, role: input.role, verifierUnit: input.verifierUnit,
-      emailVerificationRequired: input.emailVerificationRequired,
-    }).returning();
-    await tx.insert(authAccounts).values({
-      id: randomUUID(), accountId: id, userId: id, providerId: "credential", password: input.passwordHash,
-    });
-    return user;
+  const [user] = await tx.insert(users).values({ id, ...input }).returning();
+  await tx.insert(authAccounts).values({
+    id: randomUUID(), accountId: id, userId: id, providerId: "credential", password: passwordHash,
   });
+  return user;
+}
+
+export function createLocalUser(db: Database, input: LocalUserInput) {
+  return db.transaction((tx) => insertLocalUser(tx, input));
 }

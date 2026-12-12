@@ -117,6 +117,19 @@ export async function googleCases(
     await client("signIn", 401, { input: { email: newGoogle.email, password } });
   });
 
+  await t.test("frozen Google accounts cannot create a new session", async () => {
+    const account = await userByEmail(db, newGoogle.email);
+    await db.update(users).set({ frozen: true }).where(eq(users.id, account.id));
+    try {
+      const flow = await start();
+      const result = await callback(flow, await mock.code(flow, newGoogle));
+      assert.equal(result.headers.get("location"), "/sign-in?authError=ACCOUNT_FROZEN");
+      assert.ok(!cookies(result).some((cookie) => cookie.startsWith("yudisium_session=")));
+    } finally {
+      await db.update(users).set({ frozen: false }).where(eq(users.id, account.id));
+    }
+  });
+
   await t.test("invalid token claims, unverified email, cancellation and expired state leave users untouched", async () => {
     for (const invalid of ["nonce", "signature", "issuer", "audience", "expiry", "azp"] as const) {
       const identity = { email: invalid + "@example.test", sub: invalid };

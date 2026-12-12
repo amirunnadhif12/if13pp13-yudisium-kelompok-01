@@ -22,7 +22,7 @@ export function AuthAlert({ variant, title, children, className, role }: AuthAle
   const { tone, Icon } = styles[variant];
   return (
     <div role={role ?? (variant === "error" ? "alert" : "status")} className={cn(
-      "flex items-start gap-3 rounded-md border px-3 py-3 text-sm break-words",
+      "flex items-start gap-3 rounded-md border px-3 py-3 text-sm wrap-break-word",
       tone,
       className,
     )}>

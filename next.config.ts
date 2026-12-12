@@ -2,8 +2,10 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   logging: {
-    // Callback URLs carry a Google authorization code and OAuth state.
-    incomingRequests: { ignore: [/^\/api\/auth\/callback\/google\/?(?:\?|$)/] },
+    // OAuth callbacks and account search URLs can contain sensitive query values.
+    incomingRequests: {
+      ignore: [/^\/api\/auth\/callback\/google\/?(?:\?|$)/, /^\/api\/admin\/users\/?\?.*\bq=/],
+    },
   },
   cacheComponents: true,
   partialPrefetching: true,

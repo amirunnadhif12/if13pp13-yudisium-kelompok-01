@@ -19,7 +19,7 @@ type Link = z.infer<typeof linkSchema>;
 const stateSchema = z.object({ nonce: z.string(), verifier: z.string(), link: linkSchema.nullable() });
 type OAuthError =
   "ACCOUNT_LINK_REQUIRED" | "GOOGLE_EMAIL_UNVERIFIED" | "GOOGLE_ACCOUNT_CONFLICT" |
-  "OAUTH_CANCELLED" | "OAUTH_FAILED" | "LINK_SESSION_EXPIRED";
+  "OAUTH_CANCELLED" | "OAUTH_FAILED" | "LINK_SESSION_EXPIRED" | "ACCOUNT_FROZEN";
 
 async function userFromGoogle(db: Database, identity: GoogleIdentity): Promise<{ userId: string } | { error: OAuthError }> {
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -166,7 +166,11 @@ export function createGoogleFlow(db: Database, config: AuthConfig, auth: Session
 
       const result = await userFromGoogle(db, identity);
       if ("error" in result) return failure(result.error);
-      const issued = await auth.issue(request.headers, result.userId);
+      const issued = await auth.issue(request.headers, result.userId).catch((error: unknown) => {
+        if (error instanceof HttpError && error.code === "ACCOUNT_FROZEN") return null;
+        throw error;
+      });
+      if (!issued) return failure("ACCOUNT_FROZEN");
       audit("GOOGLE_SIGNED_IN", requestId, result.userId);
       const headers = responseHeaders(issued.headers);
       for (const value of cookies.getSetCookie()) headers.append("Set-Cookie", value);

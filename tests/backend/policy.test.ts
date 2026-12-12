@@ -32,8 +32,11 @@ test("all verifier units are isolated and Kaprodi also checks the trusted progra
   }
 });
 
-test("admin may monitor applicants without implicit document rights", () => {
+test("admin may operate across document and applicant scopes", () => {
   const admin = authUser({ id: "admin", role: "admin", verifierUnit: null, nim: null, studyProgramCode: null, name: "Admin", email: "admin@example.test" });
   assert.equal(canMonitorApplicants(admin), true);
-  assert.equal(canAccessDocument(admin, { ownerId: "1", unit: "akademik" }), false);
+  const resource = { ownerId: "1", unit: "akademik" } as const;
+  assert.equal(canAccessDocument(admin, resource), true);
+  assert.equal(canReviewDocument(admin, resource), true);
+  assert.equal(canSubmitApplication(admin, resource.ownerId), true);
 });

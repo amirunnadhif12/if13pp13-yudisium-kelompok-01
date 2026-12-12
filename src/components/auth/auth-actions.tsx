@@ -6,17 +6,20 @@ import { RippleButton, RippleButtonRipples } from "@animate-ui/react/primitives/
 import { HighlightText } from "@animate-ui/react/primitives/texts/highlight";
 import { motion, useReducedMotion } from "motion/react";
 import { buttonVariants } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 
 const MotionLink = motion.create(Link);
 
-export function AuthSubmitButton({ children, disabled }: { children: ReactNode; disabled: boolean }) {
+export function AuthSubmitButton({ children, disabled, pending }: { children: ReactNode; disabled?: boolean; pending?: boolean }) {
   return (
     <RippleButton
       type="submit"
-      disabled={disabled}
+      disabled={disabled || pending}
+      aria-busy={pending}
       tapScale={0.985}
       className={buttonVariants({ className: "active:bg-primary-hover" })}
     >
+      {pending && <Spinner aria-hidden />}
       {children}
       <RippleButtonRipples
         aria-hidden

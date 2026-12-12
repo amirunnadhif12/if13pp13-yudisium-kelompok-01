@@ -1,13 +1,14 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
+import { Spinner } from "@/components/ui/spinner"
 
 const buttonVariants = cva(
   "control-focus group/button inline-flex min-h-[var(--control-min-height)] min-w-0 items-center justify-center rounded-md border border-transparent bg-clip-padding py-2 text-center text-sm font-semibold whitespace-normal motion-safe:transition-[background-color,border-color,color] select-none disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary-hover",
+        default: "bg-primary-fill text-primary-foreground hover:bg-primary-fill-hover",
         outline:
           "border-input bg-surface hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
         secondary:
@@ -38,14 +39,21 @@ function Button({
   className,
   variant = "default",
   size = "default",
+  pending,
+  disabled,
+  children,
   ...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants> & { pending?: boolean }) {
   return (
     <ButtonPrimitive
       data-slot="button"
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
-    />
+      disabled={disabled || pending}
+      aria-busy={pending || props["aria-busy"]}
+    >
+      {pending ? <><Spinner aria-hidden />{children}</> : children}
+    </ButtonPrimitive>
   )
 }
 

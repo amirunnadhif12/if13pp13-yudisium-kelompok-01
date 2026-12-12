@@ -7,10 +7,15 @@ export interface OAuthErrorDisplay {
 }
 
 export const OAUTH_ERROR_MESSAGES: Record<string, OAuthErrorDisplay> = {
+  ACCOUNT_FROZEN: {
+    title: "Akses akun dinonaktifkan",
+    description: "Hubungi Admin SIYudisium untuk mengaktifkan kembali akun Anda.",
+    variant: "error",
+  },
   ACCOUNT_LINK_REQUIRED: {
-    title: "Email Sudah Terdaftar Secara Lokal",
+    title: "Akun Google belum ditautkan",
     description:
-      "Akun dengan email ini sudah terdaftar menggunakan kata sandi. Silakan masuk dengan Email & Kata Sandi terlebih dahulu, lalu tautkan akun Google melalui pengaturan akun.",
+      "Masuk dengan email dan kata sandi terlebih dahulu. Setelah masuk, pilih Tautkan Google.",
     variant: "warning",
   },
   OAUTH_CANCELLED: {

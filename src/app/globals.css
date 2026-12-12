@@ -11,9 +11,11 @@
   --color-surface: var(--surface);
   --color-card: var(--surface);
   --color-card-foreground: var(--foreground);
-  --color-popover: var(--surface);
+  --color-popover: var(--popover-surface, var(--surface));
   --color-popover-foreground: var(--foreground);
   --color-primary: var(--primary);
+  --color-primary-fill: var(--primary-fill, var(--primary));
+  --color-primary-fill-hover: var(--primary-fill-hover, var(--primary-hover));
   --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
@@ -25,6 +27,7 @@
   --color-destructive: var(--rejected-text);
   --color-border: var(--hairline);
   --color-input: var(--input);
+  --color-control-surface: var(--control-surface, var(--surface));
   --color-ring: var(--control-focus);
   --color-selection-surface: var(--selection-surface);
   --color-waiting-text: var(--waiting-text);
@@ -78,6 +81,74 @@
   --panel-radius: 12px;
   --control-min-height: 44px;
 }
+
+  html:has([data-workspace-theme]) {
+    --workspace-text: 0.8125rem;
+    --workspace-account-name: 0.9375rem;
+    --workspace-search-surface: light-dark(#ffffff, #1b1c20);
+    --workspace-title: 1.25rem;
+    --workspace-section: 1rem;
+    --workspace-label: 0.75rem;
+    --workspace-meta: 0.6875rem;
+    --workspace-gap: 0.5rem;
+    --workspace-padding: 1.25rem;
+    --workspace-control: 2rem;
+    --workspace-small-control: 1.75rem;
+    --background: light-dark(#f5f5f5, #0d0e10);
+    --surface: light-dark(#fffefb, #141518);
+    --foreground: light-dark(#231f1c, #e7e9ed);
+    --secondary: light-dark(#f5f5f5, #1b1c20);
+    --secondary-foreground: light-dark(#4a3f35, #d3d5da);
+    --control-surface: light-dark(#fffefb, #1b1c20);
+    --popover-surface: light-dark(#fffefb, #202125);
+    --selection-surface: light-dark(#ebebeb, #24262a);
+    --muted-foreground: light-dark(#5d554d, #a4a7ae);
+    --hairline: light-dark(#e2e2e2, #2a2c31);
+    --input: light-dark(#81776c, #686b73);
+    --primary: light-dark(#b81935, #f18a9a);
+    --primary-fill: light-dark(#b81935, #bd2441);
+    --primary-hover: light-dark(#951c2e, #ff9fae);
+    --primary-fill-hover: light-dark(#951c2e, #ce304b);
+    --control-focus: light-dark(#52647b, #f18a9a);
+    --verified-text: light-dark(#166534, #a8dfb9);
+    --verified-surface: light-dark(#eaf6ee, #203b2a);
+    --revision-text: light-dark(#92400e, #ffd0a2);
+    --revision-surface: light-dark(#fff4df, #402d1c);
+    --rejected-text: light-dark(#8f1d2c, #ffc1c8);
+    --rejected-surface: light-dark(#fdeff1, #43242b);
+    --waiting-text: light-dark(#374151, #cbd5e1);
+    --waiting-surface: light-dark(#f1f3f5, #29303a);
+    --accent: light-dark(#096c60, #93dbcf);
+    --accent-surface: light-dark(#e3f3ef, #203832);
+  }
+
+  html:has([data-workspace-theme="dark"]) {
+    color-scheme: dark;
+  }
+
+  html:has([data-workspace-theme]) ::selection {
+    color: light-dark(HighlightText, #ffffff);
+    background-color: light-dark(Highlight, #702537);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    html:has([data-workspace-theme="system"]) {
+      color-scheme: dark;
+    }
+  }
+
+  @media (pointer: coarse) {
+    html:has([data-workspace-theme]) {
+      --workspace-control: 2.75rem;
+      --workspace-small-control: 2.75rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) and (min-width: 48rem) {
+    [data-workspace-theme] [data-group]:not(:has([data-separator]:active)) > [data-panel] {
+      transition: flex-grow 160ms ease-out;
+    }
+  }
 
 @layer base {
   * {

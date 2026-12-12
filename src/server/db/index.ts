@@ -1,9 +1,10 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
+import { relationalSchema } from "./schema";
 
 export function connectDatabase(connectionString: string) {
   const pool = new Pool({ connectionString, max: 10, connectionTimeoutMillis: 5_000, statement_timeout: 10_000 });
-  return { db: drizzle(pool), close: () => pool.end() };
+  return { db: drizzle(pool, { schema: relationalSchema }), close: () => pool.end() };
 }
 
 export type Database = ReturnType<typeof connectDatabase>["db"];
