@@ -154,20 +154,25 @@ export async function localCases(t: TestContext, db: Database, client: Client, c
     }
     const admin = await signIn(client, staff[0].email, staff[0].password);
     assert.equal(admin.data.nextPath, "/dashboard/admin");
-    await client("profile", 403, { cookies: admin.session, input: { name: "No", nim: "0008", studyProgramCode: "IF" } });
+    await client("profile", 403, { cookies: admin.session, input: { name: "No", nim: "3012510008", studyProgramCode: "IF" } });
   });
   await t.test("onboarding updates only the logged-in student and rejects invalid catalog, NIM or repeats", async () => {
     const a = await signIn(client);
     const b = await signIn(client, students.second);
-    const profile = { name: " Nama Profil ", nim: "0001", studyProgramCode: "IF" };
+    const profile = { name: " Nama Profil ", nim: "3012510799", studyProgramCode: "IF" };
     await client("profile", 401, { input: profile });
     await client("profile", 422, { cookies: a.session, input: { ...profile, userId: b.data.id } });
     await client("profile", 422, { cookies: a.session, input: { ...profile, studyProgramCode: "if" } });
     await client("profile", 422, { cookies: a.session, input: { ...profile, studyProgramCode: "constructor" } });
+    for (const nim of ["301251079", "30125107999", "30125A0799", "30125-0799", "3012520799", " 3012510799", 3012510799, "3022510799", "9992510799"]) {
+      const invalid = await client("profile", 422, { cookies: a.session, input: { ...profile, nim } });
+      assert.equal((await invalid.json()).error.fields[0].field, "nim");
+    }
+    assert.equal((await userByEmail(db, students.first)).nim, null);
     assert.equal((await (await client("profile", 200, { cookies: a.session, input: profile })).json()).data.nextPath, "/dashboard/mahasiswa");
     const updated = await userByEmail(db, students.first);
     assert.equal(updated.name, "Nama Profil");
-    assert.equal(updated.nim, "0001");
+    assert.equal(updated.nim, profile.nim);
     await client("profile", 409, { cookies: a.session, input: profile });
     await client("profile", 409, { cookies: a.session, input: { ...profile, name: "Ubah" } });
     const conflict = await client("profile", 409, { cookies: b.session, input: profile });
@@ -175,14 +180,17 @@ export async function localCases(t: TestContext, db: Database, client: Client, c
     assert.equal((await userByEmail(db, students.second)).nim, null);
   });
   await t.test("onboarding saves every catalog code with no environment override", async () => {
-    const codes = ["IF", "SI", "DKV", "MN", "AK", "ES", "TK", "TL", "TIP", "MR"];
-    for (const [index, code] of codes.entries()) {
+    const catalog = {
+      IF: "3012211501", SI: "3022410501", DKV: "3032410701", MN: "1012510799", AK: "1022110501",
+      ES: "1032210001", TK: "2032310501", TL: "2022410001", TIP: "2042310701", MR: "2012311501",
+    };
+    for (const [code, nim] of Object.entries(catalog)) {
       const email = `catalog-${code.toLowerCase()}@example.test`;
       const name = `Mahasiswa ${code}`;
       await client("signUp", 201, { input: { name, email, password } });
       const local = await signIn(client, email);
       const profile = await client("profile", 200, { cookies: local.session, input: {
-        name, nim: `000070${index}`, studyProgramCode: code,
+        name, nim, studyProgramCode: code,
       } });
       assert.equal((await profile.json()).data.profileComplete, true);
       assert.equal((await userByEmail(db, email)).studyProgramCode, code);

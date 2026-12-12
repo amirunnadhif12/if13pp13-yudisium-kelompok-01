@@ -10,6 +10,7 @@ import { authAccounts } from "../src/server/db/schema.ts";
 const studentDashboard = "/dashboard/mahasiswa";
 const signInPath = "/sign-in";
 const saveProfileLabel = "Simpan & Lanjutkan ke Portal";
+const onboardingNim = "3022510799";
 
 function action(page, path, method, click) {
   return Promise.all([
@@ -28,7 +29,7 @@ async function fillSignIn(page, origin, { email, password }) {
 
 async function fillOnboarding(page, name) {
   await page.locator("#onboarding-name").fill(name);
-  await page.locator("#onboarding-nim").fill("107001");
+  await page.locator("#onboarding-nim").fill(onboardingNim);
   const studyProgram = page.getByRole("combobox", { name: "Program Studi" });
   if (!(await studyProgram.innerText()).includes("Sistem Informasi (SI)")) {
     await studyProgram.click();
@@ -346,7 +347,10 @@ async function verifyStudent(browser, origin, databaseUrl, readCode) {
     await guidance.waitFor();
     await page.setViewportSize({ width: 390, height: 844 });
     await guidance.waitFor({ state: "hidden" });
-    await page.locator("#onboarding-nim").fill("107001");
+    const nim = page.locator("#onboarding-nim");
+    await nim.fill("30a2-2510x799");
+    assert.equal(await nim.inputValue(), onboardingNim);
+    assert.equal(await nim.getAttribute("inputmode"), "numeric");
     await page.getByRole("button", { name: saveProfileLabel }).click();
     const program = page.getByRole("combobox", { name: "Program Studi" });
     await page.getByText("Silakan pilih Program Studi Anda.", { exact: true }).waitFor();
@@ -365,6 +369,11 @@ async function verifyStudent(browser, origin, databaseUrl, readCode) {
     await list.waitFor({ state: "hidden" });
     assert.match(await program.innerText(), /Sistem Informasi \(SI\)/);
     assert.equal(await program.getAttribute("aria-invalid"), "false");
+    await nim.fill("3012510799");
+    await page.getByRole("button", { name: saveProfileLabel }).click();
+    await page.getByText("NIM untuk Program Studi yang dipilih harus diawali 302.", { exact: true }).waitFor();
+    await page.waitForFunction(() => document.activeElement.id === "onboarding-nim");
+    await nim.fill(onboardingNim);
     await page.setViewportSize(layout);
 
     const expiredTab = await context.newPage();

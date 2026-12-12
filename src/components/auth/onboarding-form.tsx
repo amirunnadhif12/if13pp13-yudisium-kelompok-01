@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
 import { fetchStudyPrograms } from "@/lib/auth-client";
+import { studentNimFormatError, studentNimProgramError } from "@/lib/student-nim";
 import type { StudyProgramOption } from "@/lib/study-programs";
 import { resolveSafeNextPath, type CurrentUser } from "@/lib/auth-types";
 
@@ -66,7 +67,6 @@ export function OnboardingForm() {
   function validate(): FieldErrors {
     const errors: FieldErrors = {};
     const trimmedName = name.trim();
-    const trimmedNim = nim.trim();
 
     if (!trimmedName) {
       errors.name = "Nama lengkap wajib diisi.";
@@ -74,19 +74,14 @@ export function OnboardingForm() {
       errors.name = "Nama lengkap maksimal 120 karakter.";
     }
 
-    if (!trimmedNim) {
-      errors.nim = "NIM wajib diisi.";
-    } else if (!/^[0-9A-Za-z-]+$/.test(trimmedNim)) {
-      errors.nim = "NIM hanya boleh berisi angka, huruf, atau tanda hubung.";
-    } else if (trimmedNim.length > 64) {
-      errors.nim = "NIM maksimal 64 karakter.";
-    }
-
     if (!studyProgramCode) {
       errors.studyProgramCode = "Silakan pilih Program Studi Anda.";
     } else if (!studyPrograms.some((program) => program.code === studyProgramCode)) {
       errors.studyProgramCode = "Program Studi tidak lagi tersedia. Pilih kembali.";
     }
+
+    const nimError = studentNimFormatError(nim) ?? studentNimProgramError(nim, studyProgramCode);
+    if (nimError) errors.nim = nimError;
 
     return errors;
   }
@@ -111,7 +106,7 @@ export function OnboardingForm() {
         },
         body: JSON.stringify({
           name: name.trim(),
-          nim: nim.trim(),
+          nim,
           studyProgramCode,
         }),
       });
@@ -211,13 +206,15 @@ export function OnboardingForm() {
           <AuthField
             id="onboarding-nim" name="nim" label="Nomor Induk Mahasiswa (NIM)" className="font-mono"
             value={nim} disabled={locked} error={fieldErrors.nim}
-            autoCapitalize="none" spellCheck={false} aria-describedby="onboarding-nim-hint"
+            type="text" inputMode="numeric" spellCheck={false} aria-describedby="onboarding-nim-hint"
             onChange={(event) => {
-              setNim(event.currentTarget.value);
+              const digits = event.currentTarget.value.replace(/[^0-9]/g, "");
+              if (digits === nim) return;
+              setNim(digits);
               setFieldErrors((current) => ({ ...current, nim: undefined }));
             }}
           />
-          <p id="onboarding-nim-hint" className="text-sm text-muted-foreground">Sertakan angka nol di depan jika ada.</p>
+          <p id="onboarding-nim-hint" className="text-sm text-muted-foreground">Masukkan 10 digit NIM sesuai Program Studi Anda.</p>
         </div>
         <div className="grid gap-2">
           <Label id="onboarding-prodi-label" htmlFor="onboarding-prodi">Program Studi</Label>
@@ -241,7 +238,11 @@ export function OnboardingForm() {
               required disabled={locked || !programChoices.length} modal={false}
               onValueChange={(value) => {
                 setStudyProgramCode(value ?? "");
-                setFieldErrors((current) => ({ ...current, studyProgramCode: undefined }));
+                setFieldErrors((current) => ({
+                  ...current,
+                  nim: current.nim === studentNimProgramError(nim, studyProgramCode) ? undefined : current.nim,
+                  studyProgramCode: undefined,
+                }));
               }}
             >
               <Select.Trigger

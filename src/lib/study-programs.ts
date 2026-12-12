@@ -3,7 +3,7 @@ export interface StudyProgramOption {
   name: string;
 }
 
-export const STUDY_PROGRAM_NAMES: Readonly<Record<string, string>> = Object.freeze({
+export const STUDY_PROGRAM_NAMES = Object.freeze({
   IF: "Informatika",
   SI: "Sistem Informasi",
   DKV: "Desain Komunikasi Visual",
@@ -18,7 +18,9 @@ export const STUDY_PROGRAM_NAMES: Readonly<Record<string, string>> = Object.free
 
 export const studyProgramCodes = Object.freeze(Object.keys(STUDY_PROGRAM_NAMES));
 
-export function isStudyProgramCode(code: string): boolean {
+export type StudyProgramCode = keyof typeof STUDY_PROGRAM_NAMES;
+
+export function isStudyProgramCode(code: string): code is StudyProgramCode {
   return Object.hasOwn(STUDY_PROGRAM_NAMES, code);
 }
 

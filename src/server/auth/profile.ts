@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import type { z } from "zod";
+import { studentNimProgramError } from "../../lib/student-nim";
 import { isStudyProgramCode } from "../../lib/study-programs";
 import { uniqueConstraint, type Database } from "../db";
 import { users } from "../db/schema";
@@ -18,6 +19,10 @@ export async function completeStudentProfile(
       }
       if (!isStudyProgramCode(input.studyProgramCode)) {
         throw new HttpError("VALIDATION_ERROR", [{ field: "studyProgramCode", message: "Program Studi tidak terdaftar." }]);
+      }
+      const nimError = studentNimProgramError(input.nim, input.studyProgramCode);
+      if (nimError) {
+        throw new HttpError("VALIDATION_ERROR", [{ field: "nim", message: nimError }]);
       }
       const [updated] = await tx.update(users).set({ ...input, updatedAt: new Date() }).where(eq(users.id, userId)).returning();
       return updated;
