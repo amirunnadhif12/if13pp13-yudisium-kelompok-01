@@ -13,10 +13,12 @@ flowchart TD
     Choice -- "Daftar Mahasiswa baru" --> SignUp["/sign-up (Isi Nama, Email, Kata Sandi)"]
     SignUp --> SignUpSubmit{"POST /api/auth/sign-up"}
     SignUpSubmit -- "409 EMAIL_ALREADY_REGISTERED" --> SignUpErr["Tampilkan banner Email Sudah Digunakan + link ke /sign-in"]
-    SignUpSubmit -- "201 Created" --> SignInReg["Redirect ke /sign-in?registered=1"]
+    SignUpSubmit -- "201 Created" --> VerifyEmail["/verify-email (Masukkan kode dari email)"]
+    VerifyEmail -- "200 Email terverifikasi" --> SignInReg["Buka /sign-in, isi email dan tampilkan konfirmasi satu kali"]
 
     Choice -- "Email & Kata Sandi" --> SignIn["Submit POST /api/auth/sign-in"]
     SignIn -- "401 INVALID_CREDENTIALS" --> SignInErr["Tampilkan banner kredensial tidak valid"]
+    SignIn -- "403 EMAIL_VERIFICATION_REQUIRED" --> VerifyEmail
     SignIn -- "200 OK + nextPath" --> RoleRedirect
 
     Choice -- "Lanjutkan dengan Google" --> GoogleAuth["POST /api/auth/google/authorize -> Redirect Google"]
@@ -43,10 +45,11 @@ flowchart TD
 2. Pengguna mengisi **Email** dan **Kata Sandi** (tersedia tombol ikon mata untuk menampilkan/menyembunyikan kata sandi).
 3. Saat tombol **Masuk** ditekan:
    - Validasi sisi klien memeriksa format email dan kelengkapan kata sandi.
-   - Tombol berubah ke state *loading* (`Memproses...`) dan seluruh input dinonaktifkan sementara.
+   - Tombol berubah ke state *loading* (`Sedang masuk…`) dan seluruh input dinonaktifkan sementara.
 4. Frontend mengirim `POST /api/auth/sign-in`:
-   - **Sukses (`200`)**: Server menerbitkan cookie sesi dan mengembalikan objek `CurrentUser` berisi `nextPath`. Frontend menampilkan pesan singkat dan mengarahkan ke `nextPath`.
+   - **Sukses (`200`)**: Server menerbitkan cookie sesi dan mengembalikan objek `CurrentUser` berisi `nextPath`. Frontend mengarahkan ke `nextPath`.
    - **Gagal (`401 INVALID_CREDENTIALS`)**: Menampilkan pesan error umum tanpa membocorkan apakah email terdaftar atau kata sandi salah.
+   - **Email belum terverifikasi (`403 EMAIL_VERIFICATION_REQUIRED`)**: Membuka `/verify-email`. Pengguna dapat meminta kode baru.
    - **Rate limited (`429 RATE_LIMITED`)**: Menampilkan peringatan agar pengguna menunggu beberapa saat.
 
 ---
@@ -56,13 +59,14 @@ flowchart TD
 Pendaftaran publik **hanya diperuntukkan bagi Mahasiswa**. Akun Verifikator dan Admin disediakan secara internal oleh kampus.
 
 1. Dari `/sign-in`, pengguna menekan tautan **Daftar sekarang** menuju `/sign-up`.
-2. Pengguna mengisi **Nama Lengkap**, **Email**, **Kata Sandi** (8–128 karakter, simbol boleh, spasi dan emoji ditolak), dan **Konfirmasi Kata Sandi**.
+2. Pengguna mengisi **Nama Lengkap**, **Email**, **Kata Sandi** (8–128 karakter, simbol boleh, spasi biasa hanya boleh di tengah, emoji ditolak), dan **Konfirmasi Kata Sandi**.
 3. Saat tombol **Daftar Akun Mahasiswa** ditekan:
    - Form memakai aturan kata sandi yang sama dengan backend, menghitung karakter Unicode, dan menampilkan pesan pada field yang perlu diperbaiki. Konfirmasi harus persis sama dengan kata sandi.
    - Frontend mengirim `POST /api/auth/sign-up`.
 4. Respons server:
-   - **Sukses (`201`)**: Server membuat akun dengan role `mahasiswa` (`profileComplete = false`). Pengguna diarahkan ke `/sign-in?registered=1` dengan banner konfirmasi pendaftaran berhasil.
+   - **Sukses (`201`)**: Server membuat akun Mahasiswa yang menunggu verifikasi. Frontend membuka `/verify-email`. Pengguna memasukkan kode enam digit dari email atau memilih **Kirim ulang kode** jika perlu.
    - **Konflik (`409 EMAIL_ALREADY_REGISTERED`)**: Menampilkan banner peringatan *Email Sudah Digunakan* beserta tautan langsung ke `/sign-in` (berlaku juga jika email tersebut awalnya dibuat melalui Google).
+5. Setelah email terverifikasi, frontend membuka `/sign-in`, mengisi email pendaftar, dan menampilkan konfirmasi satu kali melalui state dalam memori.
 
 ---
 
@@ -71,7 +75,7 @@ Pendaftaran publik **hanya diperuntukkan bagi Mahasiswa**. Akun Verifikator dan 
 ### A. Pengguna Baru (Google `sub` dan email belum terdaftar)
 
 1. Pengguna menekan tombol **Lanjutkan dengan Google** di `/sign-in` atau `/sign-up`.
-2. Tombol menampilkan state *loading* (`Menghubungkan ke Google...`) sambil memanggil `POST /api/auth/google/authorize`.
+2. Tombol menampilkan state *loading* (`Membuka Google…`) sambil memanggil `POST /api/auth/google/authorize`.
 3. Browser diarahkan ke `authorizationUrl` milik Google.
 4. Setelah pengguna menyetujui (*consent*), Google kembali ke `/api/auth/callback/google`.
 5. Backend membuat akun `mahasiswa` baru (`profileComplete = false`), menerbitkan sesi, dan mengarahkan (`303`) ke `/onboarding`.
@@ -97,7 +101,7 @@ Halaman `/onboarding` diisi **satu kali** oleh Mahasiswa yang berstatus `profile
 2. Mahasiswa mengisi/mengonfirmasi:
    - **Nama Lengkap** (wajib, maks. 120 karakter)
    - **Nomor Induk Mahasiswa (NIM)** (wajib, mempertahankan angka nol di depan)
-   - **Program Studi** (wajib dipilih dari daftar program studi UISI)
+   - **Program Studi** (wajib dipilih dari katalog `GET /api/students/study-programs`)
 3. Saat tombol **Simpan & Lanjutkan ke Portal** ditekan:
    - Frontend mengirim `PUT /api/students/me/profile`.
    - **Sukses (`200`)**: Profil tersimpan atomik, `profileComplete` menjadi `true`, dan Mahasiswa diarahkan ke `/dashboard/mahasiswa`.
