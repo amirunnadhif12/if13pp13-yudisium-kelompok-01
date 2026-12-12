@@ -23,8 +23,15 @@ test("US-01 API with migrations, isolated PostgreSQL, signed Google fixtures, an
     await migrate(db, { migrationsFolder: "./drizzle" });
     const config = { origin, secret: randomBytes(32).toString("base64url"), secureCookies: false };
     const google = await mockGoogle(config);
-    const client = createClient(createAuthRoutes(db, config, google.provider));
-    await localCases(t, db, client);
+    const codes = new Map<string, string>();
+    const client = createClient(createAuthRoutes(db, config, google.provider, async (email, code) => {
+      if (email === "mail-failure@example.test" && !codes.has(email)) {
+        codes.set(email, "");
+        throw new Error("Test SMTP unavailable");
+      }
+      codes.set(email, code);
+    }), codes);
+    await localCases(t, db, client, codes);
     await googleCases(t, db, client, google, createAuthMetaRoutes(db, config).googleLinkStatus);
     await t.test("HTTPS routes set and clear the host-only Secure cookie", async () => {
       const httpsOrigin = "https://yudisium.example.test";
