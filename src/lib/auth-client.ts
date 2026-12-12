@@ -70,6 +70,7 @@ export async function fetchCurrentUser(): Promise<FetchCurrentUserResult> {
   try {
     const response = await fetch("/api/auth/me", {
       method: "GET",
+      signal: AbortSignal.timeout(15_000),
       cache: "no-store",
       credentials: "same-origin",
       headers: {

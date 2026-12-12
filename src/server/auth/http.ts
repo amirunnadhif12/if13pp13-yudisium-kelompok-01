@@ -12,6 +12,7 @@ export const errors = {
   EMAIL_VERIFICATION_REQUIRED: [403, "Verifikasi email untuk mengaktifkan akun."],
   EMAIL_VERIFICATION_SESSION_EXPIRED: [401, "Sesi verifikasi berakhir. Masuk dengan email dan kata sandi untuk melanjutkan."],
   INVALID_EMAIL_CODE: [400, "Kode salah, sudah digunakan, atau kedaluwarsa. Periksa kode atau minta kode baru."],
+  INVALID_RESET_LINK: [400, "Tautan reset tidak valid, sudah dipakai, atau kedaluwarsa. Minta tautan baru."],
   INVALID_CREDENTIALS: [401, "Email atau password tidak valid."],
   UNAUTHENTICATED: [401, "Sesi tidak tersedia atau sudah berakhir."],
   REAUTHENTICATION_FAILED: [403, "Kredensial akun tidak dapat dikonfirmasi."],

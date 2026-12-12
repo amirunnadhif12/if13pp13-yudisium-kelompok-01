@@ -34,7 +34,7 @@ Status: rancangan disetujui untuk didokumentasikan. Dokumen ini menjadi bahan re
 | Keputusan | Default untuk rancangan sekarang |
 |---|---|
 | Format NIM resmi dan sumber yang membuktikan kepemilikan NIM | Kontrak menerima NIM sebagai teks. Gunakan data sintetis sampai pemilik data menyetujui bukti identitas dan sumber resmi NIM. Program Studi mengikuti [katalog bersama](../../src/lib/study-programs.ts). |
-| Verifikasi kepemilikan email lokal | Kredensial lokal dapat digunakan pada baseline. Verifikasi email lokal untuk data nyata memerlukan keputusan dan kanal pengiriman tersendiri. Klaim verified dari Google tunduk pada aturan OAuth. |
+| Penerapan verifikasi pada akun lama | Verifikasi OTP berlaku untuk pendaftaran publik baru. Akun lama tetap dapat masuk. Penggunaan OTP untuk akun lama memerlukan kebijakan transisi tersendiri. |
 | Koreksi nama, NIM atau Program Studi setelah onboarding | Perubahan mandiri ditolak setelah profil lengkap. Prosedur koreksi membutuhkan otorisasi dan sumber bukti yang ditetapkan tim. |
 | Cara penyerahan kredensial staf | Baseline memakai provisioning internal dan penyerahan kredensial melalui kanal aman. Pemilik operasional, masa berlaku kredensial awal, rotasi, dan recovery belum ditetapkan. |
 | Pemetaan Kaprodi ke Program Studi dan izin Admin tambahan | Kaprodi dibatasi ke Program Studi yang ditugaskan. Sumber assignment masih perlu ditetapkan. Admin dapat memantau pendaftar lintas unit. Akses isi berkas dan perubahan data ditolak sampai diizinkan. |

@@ -24,6 +24,7 @@ Catat tipe peristiwa dan ID request untuk registrasi, login gagal/berhasil, pemb
 ## Skenario penerimaan untuk implementasi
 
 - Sign Up publik menolak role atau unit dari payload. Email ganda (termasuk perbedaan kapitalisasi) mengembalikan 409. Dua penulisan yang bersamaan menghasilkan paling banyak satu user per email.
+- Akun publik baru belum dapat memperoleh sesi sebelum email terverifikasi. Verifikasi dan pengiriman ulang memakai cookie HttpOnly yang terikat ke akun, pemeriksaan Origin, dan rate limit. Kode sekali pakai disimpan sebagai HMAC dan dikirim lewat TLS untuk SMTP nonlokal.
 - Callback dengan Google email yang belum verified, state replay, nonce keliru, atau sesi linking yang berbeda tidak mengubah akun. Sub yang sama tidak dapat berpindah user. Staff linking mempertahankan role dan unit.
 - Onboarding mewajibkan nama, NIM, dan Program Studi. NIM dengan nol di depan tersimpan persis. NIM bentrok ditolak. Pengiriman ulang setelah profil lengkap menghasilkan `409 PROFILE_ALREADY_COMPLETED`, termasuk untuk data yang sama.
 - Mahasiswa tanpa profil lengkap ditolak pada pengajuan. Mahasiswa tidak dapat melihat berkas milik Mahasiswa lain. Verifikator dari setiap unit ditolak pada unit lain, dan Kaprodi ditolak pada Program Studi yang tidak ditugaskan.

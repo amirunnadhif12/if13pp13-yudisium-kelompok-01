@@ -8,13 +8,120 @@ info:
 servers:
   - url: /
 paths:
+  /api/auth/password/request-reset:
+    post:
+      operationId: requestPasswordReset
+      summary: Minta tautan reset kata sandi
+      description: >-
+        Jeda lima menit per email. Setelah lima permintaan diterima, tunggu delapan
+        jam dari permintaan kelima. SMTP mengirim tautan untuk akun dengan kata sandi
+        lokal dan email terverifikasi.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+      responses:
+        '202':
+          description: Permintaan diterima.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [accepted]
+                    properties:
+                      accepted: { const: true }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/OriginRejected'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/InvalidInput'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/auth/password/reset:
+    post:
+      operationId: resetPassword
+      summary: Atur ulang kata sandi
+      description: Tautan berlaku 30 menit, sekali pakai. Reset mencabut seluruh sesi akun. Kata sandi umum ditolak tanpa menghabiskan tautan.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token, password]
+              properties:
+                token: { type: string, pattern: '^[A-Za-z0-9_-]{43}$', writeOnly: true }
+                password:
+                  type: string
+                  minLength: 8
+                  maxLength: 128
+                  writeOnly: true
+                  description: Spasi biasa hanya di tengah. Simbol diperbolehkan. Emoji ditolak.
+      responses:
+        '204':
+          description: Kata sandi diperbarui.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+        '400':
+          description: Permintaan tidak terbaca atau tautan tidak dapat digunakan.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiError'
+                  - properties:
+                      error:
+                        properties:
+                          code:
+                            enum: [BAD_REQUEST, INVALID_RESET_LINK]
+        '403':
+          $ref: '#/components/responses/OriginRejected'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/InvalidInput'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /api/auth/sign-up:
     post:
       operationId: signUpStudent
       summary: Daftar akun Mahasiswa
       description: >-
         Nama dan email dikanonisasi. Role mahasiswa ditetapkan server. User dan metode kredensial dibuat
-        atomik. Akun baru perlu memverifikasi email sebelum dapat masuk. Cookie verifikasi mengikat browser ke akun.
+        atomik. Kata sandi umum ditolak. Akun baru perlu memverifikasi email sebelum dapat masuk. Cookie verifikasi mengikat browser ke akun.
       security: []
       parameters:
         - $ref: '#/components/parameters/Origin'
@@ -219,7 +326,10 @@ paths:
     post:
       operationId: resendRegistrationCode
       summary: Kirim ulang kode verifikasi email
-      description: Memerlukan cookie verifikasi. Kode yang baru menggantikan kode sebelumnya.
+      description: >-
+        Memerlukan cookie verifikasi. Kode baru menggantikan kode lama. Jeda dua menit
+        antarpermintaan, termasuk pengiriman saat daftar. Setelah pengiriman kelima,
+        tunggu delapan jam.
       security: []
       parameters:
         - $ref: '#/components/parameters/Origin'
@@ -235,6 +345,8 @@ paths:
           headers:
             Cache-Control:
               $ref: '#/components/headers/NoStore'
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
           content:
             application/json:
               schema:
@@ -1059,6 +1171,7 @@ components:
                 - EMAIL_VERIFICATION_REQUIRED
                 - EMAIL_VERIFICATION_SESSION_EXPIRED
                 - INVALID_EMAIL_CODE
+                - INVALID_RESET_LINK
                 - INVALID_CREDENTIALS
                 - UNAUTHENTICATED
                 - REAUTHENTICATION_FAILED

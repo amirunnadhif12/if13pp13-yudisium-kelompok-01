@@ -199,6 +199,18 @@ Terapkan `min-height: 44px` pada seluruh kontrol interaktif dan baris tabel. Bia
 | Status dan pesan prioritas | Status berada di dekat entitas yang dijelaskannya. Teal menyampaikan informasi prioritas dengan copy singkat. Permintaan revisi atau penolakan menangkap alasan sesuai kontrak fitur. |
 | Loading, sukses, konflik, dan error | Sebutkan operasi yang berlangsung. Tampilkan hasil setelah operasi berhasil. Saat onboarding sudah disimpan dari tab lain, jelaskan bahwa perubahan dari tab ini tidak tersimpan dan tampilkan aksi **Lanjutkan ke Portal**. Berikan coba ulang jika operasi dapat diulangi. |
 
+### Status pemuatan
+
+- **Skeleton** untuk konten yang sedang dimuat, termasuk form, tabel, daftar, dan panel dashboard. Pertahankan data yang masih bisa digunakan ketika memuat ulang di latar belakang.
+- **Status pada kontrol** untuk masuk, mendaftar, otorisasi dan penautan Google, verifikasi email, lupa dan reset kata sandi, simpan profil, dan keluar. Kontrol yang memulai permintaan menampilkan status sesuai tindakan.
+- **Overlay SIYudisium** untuk pemeriksaan sesi yang menahan akses ke halaman masuk, daftar, verifikasi email, penautan akun, onboarding, dan portal. Overlay baru tampil setelah 220 ms. Gunakan kata kerja yang sesuai dengan pekerjaan yang sedang berlangsung. Untuk pekerjaan tanpa ukuran kemajuan, indikator bergerak tanpa persentase.
+
+`BrandedLoadingBoundary` menerima `pending`, `title`, deskripsi opsional, `scope` (`fullscreen` atau `region`), dan `progress` opsional pada rentang 0–100. Untuk pemeriksaan sesi, ikat `pending` ke `status === "loading"`. Untuk beberapa operasi pada area yang sama, pertahankan `pending` selama masih ada operasi yang memblokir area itu.
+
+Gunakan `public/assets/auth/LogoSIYudisium2.png` sebagai logo persegi melalui `next/image`. Ikon bergeser dari tengah untuk menampilkan tulisan SIYudisium, kemudian kembali ke tengah dalam satu siklus tanpa mengubah ukuran panel. Overlay memakai palet terang aplikasi dan palet gelap lokal sesuai preferensi sistem. Blur latar tetap 4 px. Dalam mode gerak rendah, ikon dan tulisan tampil statis serta indikator berhenti bergerak.
+
+Saat overlay tampil, konten yang dicakup menjadi inert dan ditandai sibuk. Fullscreen mengunci gulir dan mengalihkan fokus. Fokus sebelumnya dipulihkan jika elemennya masih tersedia. Saat operasi berakhir, konten aktif kembali selama animasi keluar. Pemeriksaan sesi yang tidak mendapat respons dalam 15 detik menampilkan pemulihan **Coba lagi**.
+
 ### Kondisi antrean
 
 | Kondisi | Pesan dan tindakan |

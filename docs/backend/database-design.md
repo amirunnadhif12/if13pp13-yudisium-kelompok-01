@@ -50,6 +50,7 @@ erDiagram
 | users | `email` | text | NN | Unik dan kanonis. Maks. 254 karakter. |
 | users | `name` | text | NN | Nama tampilan. Setelah onboarding, menyimpan nama yang dikonfirmasi Mahasiswa. 1–120 karakter setelah trim. |
 | users | `email_verified` | boolean | NN / false | Status yang diisi auth service, dengan semantik provider sesuai alur yang disetujui. |
+| users | `email_verification_required` | boolean | NN / false | Pendaftaran publik baru menetapkan `true`. Backend menolak sesi sampai `email_verified = true`. |
 | users | `image` | text | NULL | Kolom opsional adapter, tanpa ekspos di API US-01. |
 | users | `role` | text | NN / mahasiswa | mahasiswa, verifikator, admin |
 | users | `verifier_unit` | text | NULL | Tepat satu unit untuk Verifikator |
@@ -65,7 +66,7 @@ erDiagram
 | sessions | `expires_at` | timestamptz | NN | Pembuatan sesi + 8 jam. |
 | sessions | `ip_address`, `user_agent` | text | NULL | Metadata opsional. Aktifkan bila kebutuhan dan retensi disetujui. |
 | auth_verifications | `identifier`, `value` | text | NN | Referensi challenge dan data sementara terlindungi. |
-| auth_verifications | `expires_at` | timestamptz | NN | TTL milik alur, 10 menit untuk state OAuth. |
+| auth_verifications | `expires_at` | timestamptz | NN | TTL milik alur, 10 menit untuk state OAuth dan 5 menit untuk HMAC kode email. |
 
 ## Constraint dan indeks
 

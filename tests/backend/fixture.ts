@@ -25,6 +25,7 @@ export function cookies(response: Response): string[] {
 const locations = {
   signUp: ["/api/auth/sign-up", "POST"], signIn: ["/api/auth/sign-in", "POST"],
   verifyEmail: ["/api/auth/email/verify", "POST"], resendEmailCode: ["/api/auth/email/resend", "POST"],
+  requestPasswordReset: ["/api/auth/password/request-reset", "POST"], resetPassword: ["/api/auth/password/reset", "POST"],
   me: ["/api/auth/me", "GET"], profile: ["/api/students/me/profile", "PUT"], logout: ["/api/auth/logout", "POST"],
   googleAuthorize: ["/api/auth/google/authorize", "POST"], googleLink: ["/api/auth/google/link", "POST"],
   googleCallback: ["/api/auth/callback/google", "GET"],

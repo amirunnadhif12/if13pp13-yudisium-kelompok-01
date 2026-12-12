@@ -64,9 +64,9 @@ Jalankan **Daftar akun Mahasiswa** melalui `POST /api/auth/sign-up`. Email dan p
 }
 ```
 
-Harapkan `201` dengan `data.nextAction: "signIn"`. Ulangi payload yang sama dan harapkan `409 EMAIL_ALREADY_REGISTERED`. Untuk uji manipulasi role, pakai email sintetis lain dan tambahkan `"role": "admin"` dan `"verifierUnit": "keuangan"`. Harapkan `422 VALIDATION_ERROR`.
+Harapkan `201` dengan `data.nextAction: "verifyEmail"` dan `data.codeSent: true`. Arahkan SMTP ke kotak masuk uji agar kode dapat dibaca. Ulangi payload yang sama dan harapkan `409 EMAIL_ALREADY_REGISTERED`. Untuk uji manipulasi role, pakai email sintetis lain dan tambahkan `"role": "admin"` dan `"verifierUnit": "keuangan"`. Harapkan `422 VALIDATION_ERROR`.
 
-Pada **Masuk dengan email dan password**, kirim objek berisi `email` dan `password` Mahasiswa A ke `POST /api/auth/sign-in`. Coba sekali dengan password salah dan harapkan `401 INVALID_CREDENTIALS`. Kemudian pakai password benar dan harapkan `200` dengan `role: "mahasiswa"`, `verifierUnit: null`, `profileComplete: false`, dan `nextPath: "/onboarding"`. Cek kembali identitasnya memakai `GET /api/auth/me`.
+Pada **Masuk dengan email dan password**, kirim objek berisi `email` dan `password` Mahasiswa A ke `POST /api/auth/sign-in`. Password salah menghasilkan `401 INVALID_CREDENTIALS`. Password benar sebelum verifikasi menghasilkan `403 EMAIL_VERIFICATION_REQUIRED`. Jalankan **Verifikasi email dengan kode enam digit** dengan body `{"code":"<kode dari email uji>"}` pada browser yang sama dan harapkan `200`. Bila kode habis, gunakan **Kirim ulang kode verifikasi email** dengan `{}`. Setelah terverifikasi, login dengan password benar menghasilkan `200` dengan `role: "mahasiswa"`, `verifierUnit: null`, `profileComplete: false`, dan `nextPath: "/onboarding"`. Cek identitas lewat `GET /api/auth/me`.
 
 ### Onboarding Mahasiswa A
 

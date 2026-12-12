@@ -12,13 +12,14 @@ import { cn } from "@/lib/utils";
 type AuthFieldProps = ComponentProps<typeof Input> & {
   id: string;
   label: string;
+  labelAction?: ReactNode;
   error?: string;
   feedback?: ReactNode;
 };
 
 const passwordIconClass = "col-start-1 row-start-1 motion-safe:transition-[opacity,scale] motion-safe:duration-150 motion-safe:ease-out";
 
-export function AuthField({ id, label, error, feedback, type, disabled, className, ...props }: AuthFieldProps) {
+export function AuthField({ id, label, labelAction, error, feedback, type, disabled, className, ...props }: AuthFieldProps) {
   const [visible, setVisible] = useState(false);
   const tooltipActions = useRef<Tooltip.Root.Actions>(null);
   const passwordField = type === "password";
@@ -32,7 +33,12 @@ export function AuthField({ id, label, error, feedback, type, disabled, classNam
 
   return (
     <div className="grid">
-      <Label htmlFor={id}>{label}</Label>
+      {labelAction ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-3">
+          <Label htmlFor={id}>{label}</Label>
+          {labelAction}
+        </div>
+      ) : <Label htmlFor={id}>{label}</Label>}
       <div className={cn("mt-2", passwordField && "relative")}>
         <Input
           {...props}

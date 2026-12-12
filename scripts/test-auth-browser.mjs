@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
+import { setTimeout } from "node:timers/promises";
 import { verifierUnits } from "../src/server/auth/policy.ts";
 import { provisionStaff } from "../src/server/auth/provision.ts";
 import { connectDatabase } from "../src/server/db/index.ts";
@@ -224,9 +225,10 @@ async function verifyStudent(browser, origin, databaseUrl, readCode) {
       await page.getByText("Kata sandi tidak boleh diawali atau diakhiri spasi.", { exact: true }).waitFor();
       assert.equal(await page.getByText("Kekuatan kata sandi:", { exact: false }).count(), 0);
     }
-    await page.locator("#sign-up-password").fill("abcdefgh");
+    await page.locator("#sign-up-password").fill("Password1!");
     await page.getByText("Kekuatan kata sandi: Lemah", { exact: true }).waitFor();
-    await page.locator("#sign-up-password").fill("Abcdefgh");
+    await page.getByText("Hindari nama, kata umum, dan pola yang mudah ditebak.", { exact: true }).waitFor();
+    await page.locator("#sign-up-password").fill("a7t9n2r4");
     await page.getByText("Kekuatan kata sandi: Sedang", { exact: true }).waitFor();
     await page.locator("#sign-up-password").fill(password);
     await page.getByText("Kekuatan kata sandi: Kuat", { exact: true }).waitFor();
@@ -254,9 +256,18 @@ async function verifyStudent(browser, origin, databaseUrl, readCode) {
     assert.equal(await page.locator('[data-slot="input-otp-slot"]:visible').count(), 6);
     const resend = await action(page, "/api/auth/email/resend", "POST", () =>
       page.getByRole("button", { name: "Kirim ulang kode" }).click());
-    assert.equal(resend.status(), 200);
+    assert.equal(resend.status(), 429);
+    await page.getByText("Coba minta kode lagi dalam sekitar 2 menit.", { exact: true }).waitFor();
     const code = readCode(email);
     assert.ok(code);
+    await otp.fill("123456");
+    assert.ok(await page.locator('[data-slot="input-otp-slot"]').evaluateAll((slots) =>
+      slots.length === 6 && slots.every((slot) => {
+        const digit = slot.querySelector("span");
+        const box = slot.getBoundingClientRect();
+        const glyph = digit?.getBoundingClientRect();
+        return glyph && Math.abs((glyph.left + glyph.right) / 2 - (box.left + box.right) / 2) < 1;
+      })));
     await otp.fill(code);
     await page.setViewportSize(viewport);
     const verify = await action(page, "/api/auth/email/verify", "POST", () =>
@@ -266,12 +277,22 @@ async function verifyStudent(browser, origin, databaseUrl, readCode) {
     const confirmation = page.locator('[data-toast-variant="success"]').getByText("Email terverifikasi. Masuk untuk melengkapi profil akademik.");
     await confirmation.waitFor();
     const confirmationBounds = await page.locator("[data-toast-viewport]").boundingBox();
-    const signInHeading = await page.getByRole("heading", { name: "Masuk ke SIYudisium" }).boundingBox();
+    const heading = page.getByRole("heading", { name: "Masuk ke SIYudisium" });
+    await heading.evaluate(async (element) => {
+      const animations = [];
+      for (let node = element; node; node = node.parentElement) animations.push(...node.getAnimations());
+      await Promise.allSettled(animations
+        .filter(({ effect }) => effect && Number.isFinite(effect.getComputedTiming().endTime))
+        .map((animation) => animation.finished));
+    });
+    const signInHeading = await heading.boundingBox();
     const illustration = await page.getByRole("img", { name: "Ilustrasi wisudawan di kampus UISI" }).boundingBox();
     assert.equal(illustration.y, 0, "Registration toast must not push the illustration down");
     assert.ok(confirmationBounds.y + confirmationBounds.height <= signInHeading.y, "Toast must stay above the sign-in form");
     assert.equal(await page.locator("#sign-in-email").inputValue(), email);
     await page.getByRole("button", { name: "Tutup notifikasi" }).click();
+    await page.locator("[data-toast-viewport]").waitFor({ state: "hidden" });
+    assert.deepEqual(await heading.boundingBox(), signInHeading, "Toast dismissal must not move the sign-in form");
     await page.getByRole("link", { name: "Daftar sekarang" }).click();
     await page.waitForURL(origin + "/sign-up");
     const restoredFields = page.locator("form:visible input");
@@ -375,8 +396,15 @@ async function verifyStudent(browser, origin, databaseUrl, readCode) {
     const portalBounds = await page.getByRole("heading", { name: "Portal Mahasiswa", level: 1 }).boundingBox();
     assert.ok(toastBounds && headerBounds && portalBounds);
     assert.ok(headerBounds.width - (toastBounds.x + toastBounds.width) <= 32, "Toast aligns to the viewport edge");
-    assert.equal(toastBounds.y, headerBounds.y + headerBounds.height + 16);
-    assert.ok(toastBounds.y + toastBounds.height <= portalBounds.y, "Toast stays above the portal content");
+    await page.waitForFunction(() => {
+      const toast = document.querySelector("[data-toast-viewport]")?.getBoundingClientRect();
+      const header = document.querySelector("header")?.getBoundingClientRect();
+      return toast && header && Math.abs(toast.top - header.bottom - 16) < 0.5
+        && Math.abs(document.documentElement.clientWidth - toast.right) < 1;
+    });
+    await page.getByRole("button", { name: "Tutup notifikasi" }).click();
+    await page.locator("[data-toast-viewport]").waitFor({ state: "hidden" });
+    assert.deepEqual(await page.getByRole("heading", { name: "Portal Mahasiswa", level: 1 }).boundingBox(), portalBounds);
 
     const repeated = await saveProfile(staleTab);
     assert.equal(repeated.status(), 409);
@@ -430,6 +458,171 @@ async function verifyStaff(browser, origin, staff) {
   }
 }
 
+export async function runPasswordResetBrowserSmoke(origin, email, readLink) {
+  const require = createRequire(import.meta.url);
+  const { chromium } = require(process.env.YUDISIUM_PLAYWRIGHT_MODULE);
+  const browser = await chromium.launch({ executablePath: process.env.YUDISIUM_CHROMIUM_PATH });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    await page.goto(origin + "/sign-in");
+    await page.getByRole("link", { name: "Lupa kata sandi?" }).click();
+    await page.getByRole("heading", { name: "Lupa kata sandi" }).waitFor();
+    const recovery = page.getByRole("link", { name: "Pulihkan akun Google" });
+    const back = page.getByRole("link", { name: "Kembali ke halaman masuk" });
+    assert.equal(await recovery.getAttribute("href"), "https://accounts.google.com/signin/recovery");
+    assert.equal(await recovery.getAttribute("class"), await back.getAttribute("class"));
+    await page.getByRole("textbox", { name: "Email", exact: true }).fill(email);
+    const response = await action(page, "/api/auth/password/request-reset", "POST",
+      () => page.getByRole("button", { name: "Kirim tautan reset" }).click());
+    assert.equal(response.status(), 202);
+    await page.getByText("Permintaan diterima", { exact: true }).waitFor();
+    await page.getByText(/Jika akun Anda hanya memakai Google, tautan reset tidak dikirim/).waitFor();
+    const retry = await action(page, "/api/auth/password/request-reset", "POST",
+      () => page.getByRole("button", { name: "Kirim tautan reset" }).click());
+    assert.equal(retry.status(), 429);
+    await page.getByText("Tunggu sekitar 5 menit sebelum meminta tautan lagi.").waitFor();
+    for (let attempt = 0; !readLink() && attempt < 50; attempt++) await setTimeout(100);
+    const link = readLink();
+    assert.ok(link);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(link.href);
+    const password = "Browser Reset!Passphrase";
+    const formPassword = page.locator("#new-password");
+    const confirmation = page.locator("#confirm-new-password");
+    await formPassword.fill("Password1!");
+    await page.getByText("Kekuatan kata sandi: Lemah", { exact: true }).waitFor();
+    await confirmation.fill("Password1!");
+    const blocked = await action(page, "/api/auth/password/reset", "POST",
+      () => page.getByRole("button", { name: "Simpan kata sandi" }).click());
+    assert.equal(blocked.status(), 422);
+    await page.getByText("Kata sandi ini terlalu umum. Pilih kata sandi lain.", { exact: true }).waitFor();
+    await formPassword.fill(password);
+    await page.getByText("Kekuatan kata sandi: Kuat", { exact: true }).waitFor();
+    await confirmation.fill("Different!Passphrase");
+    await page.getByRole("button", { name: "Simpan kata sandi" }).click();
+    await page.getByText("Konfirmasi harus sama dengan kata sandi baru.").waitFor();
+    assert.equal(await page.locator(":focus").getAttribute("id"), "confirm-new-password");
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await confirmation.fill(password);
+    const reset = await action(page, "/api/auth/password/reset", "POST",
+      () => page.getByRole("button", { name: "Simpan kata sandi" }).click());
+    assert.equal(reset.status(), 204);
+    await page.getByText("Kata sandi diperbarui").waitFor();
+    assert.equal(new URL(page.url()).hash, "");
+    await page.getByRole("link", { name: "Masuk", exact: true }).click();
+    await page.waitForURL(origin + "/sign-in");
+    await page.goto(origin + "/reset-password");
+    await page.getByRole("link", { name: "Minta tautan baru" }).waitFor();
+    console.log("PASS: password reset browser flow at desktop and mobile");
+  } finally {
+    await browser.close();
+  }
+}
+
+async function verifyBrandedLoading(browser, origin) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: "light" });
+  const sessionRoute = "**/api/auth/me";
+  try {
+    await page.addInitScript(() => {
+      window.brandLoaderShown = false;
+      new MutationObserver(() => {
+        if (document.querySelector("[data-branded-loading][data-loading-active]")) window.brandLoaderShown = true;
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await page.route(sessionRoute, (route) => route.fulfill({ status: 401 }));
+    await page.goto(origin + signInPath);
+    await page.getByRole("heading", { name: "Masuk ke SIYudisium" }).waitFor();
+    assert.equal(await page.evaluate(() => window.brandLoaderShown), false);
+    await page.unroute(sessionRoute);
+
+    let release;
+    let response = new Promise((resolve) => { release = resolve; });
+    await page.route(sessionRoute, async (route) => {
+      await route.fulfill(await response).catch(() => {});
+    });
+    await page.goto(origin + signInPath, { waitUntil: "domcontentloaded" });
+    const overlay = page.locator('[data-branded-loading="fullscreen"]');
+    await overlay.getByRole("status").getByText("Memeriksa sesi SIYudisium", { exact: true }).waitFor();
+    assert.equal(await overlay.getByRole("progressbar").getAttribute("aria-valuenow"), null);
+    await overlay.locator(".branded-loading-symbol img").evaluate((logo) => logo.decode());
+    assert.match(await overlay.locator(".branded-loading-symbol img").getAttribute("src"), /LogoSIYudisium2\.png/);
+    const phases = await overlay.locator(".branded-loading-wordmark").evaluate((wordmark) => {
+      const animation = wordmark.getAnimations()[0];
+      const duration = Number(animation.effect.getTiming().duration);
+      return [0, 0.5, 0.95].map((phase) => {
+        animation.currentTime = duration * phase;
+        return getComputedStyle(wordmark).opacity;
+      });
+    });
+    assert.deepEqual(phases, ["0", "1", "0"]);
+    const symbolPhases = await overlay.locator(".branded-loading-symbol").evaluate((symbol) => {
+      const animation = symbol.getAnimations()[0];
+      const duration = Number(animation.effect.getTiming().duration);
+      return [0, 0.5, 0.95].map((phase) => {
+        animation.currentTime = duration * phase;
+        const style = getComputedStyle(symbol);
+        return { opacity: style.opacity, x: new DOMMatrixReadOnly(style.transform).m41 };
+      });
+    });
+    assert.deepEqual(symbolPhases.map(({ opacity }) => opacity), ["1", "1", "1"]);
+    assert.equal(symbolPhases[1].x, 0);
+    assert.ok(symbolPhases[0].x > 0 && symbolPhases[2].x === symbolPhases[0].x);
+    assert.match(await overlay.locator(".branded-loading-wordmark img").evaluate(async (logo) => {
+      await logo.decode();
+      return logo.currentSrc;
+    }), /LogoSIYudisium1\.png$/);
+    assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute("data-branded-loading")), true);
+    if (process.env.YUDISIUM_LOADING_CAPTURE_DIR) {
+      await overlay.locator(".branded-loading-lockup").evaluate((lockup) => {
+        for (const animation of lockup.getAnimations({ subtree: true })) {
+          animation.currentTime = 1600;
+          animation.pause();
+        }
+      });
+      await page.screenshot({ path: `${process.env.YUDISIUM_LOADING_CAPTURE_DIR}/loading-desktop.png` });
+    }
+    release({ status: 401 });
+    await overlay.waitFor({ state: "hidden" });
+    await page.getByLabel("Email", { exact: true }).focus();
+    assert.equal(await page.locator(":focus").getAttribute("id"), "sign-in-email");
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    response = new Promise((resolve) => { release = resolve; });
+    await page.goto(origin + "/dashboard", { waitUntil: "domcontentloaded" });
+    await overlay.getByText("Memeriksa akses portal", { exact: true }).waitFor();
+    assert.equal(await overlay.locator(".branded-loading-symbol").evaluate((symbol) => getComputedStyle(symbol).animationName), "none");
+    assert.equal(await overlay.locator(".branded-loading-wordmark").evaluate((wordmark) => getComputedStyle(wordmark).opacity), "1");
+    assert.match(await overlay.locator(".branded-loading-wordmark img").evaluate(async (logo) => {
+      await logo.decode();
+      return logo.currentSrc;
+    }), /LogoSIYudisium3\.png$/);
+    assert.equal(await overlay.locator(".branded-loading-panel").evaluate((panel) => getComputedStyle(panel).backgroundColor), "rgb(33, 29, 27)");
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.equal((await overlay.boundingBox()).width, 390);
+    if (process.env.YUDISIUM_LOADING_CAPTURE_DIR) {
+      await page.screenshot({ path: `${process.env.YUDISIUM_LOADING_CAPTURE_DIR}/loading-mobile.png` });
+    }
+    release({ status: 503 });
+    await overlay.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "Coba lagi" }).waitFor();
+
+    response = new Promise((resolve) => { release = resolve; });
+    await page.getByRole("button", { name: "Coba lagi" }).click();
+    await overlay.waitFor();
+    const releaseCancelled = release;
+    response = Promise.resolve({ status: 401 });
+    await page.goto(origin + "/forgot-password", { waitUntil: "domcontentloaded" });
+    releaseCancelled({ status: 401 });
+    await page.getByRole("heading", { name: "Lupa kata sandi" }).waitFor();
+    assert.equal(await overlay.count(), 0);
+    console.log("PASS: branded loading delay, logo, keyboard, failure, navigation, dark mode and reduced motion");
+  } finally {
+    await page.close();
+  }
+}
+
 export async function runAuthBrowserSmoke(origin, databaseUrl, readCode) {
   const require = createRequire(import.meta.url);
   const { chromium } = require(process.env.YUDISIUM_PLAYWRIGHT_MODULE);
@@ -452,6 +645,7 @@ export async function runAuthBrowserSmoke(origin, databaseUrl, readCode) {
     ignoreDefaultArgs: ["--hide-scrollbars"],
   });
   try {
+    await verifyBrandedLoading(browser, origin);
     await verifyAuthSwitchLinks(browser, origin);
     await verifyStudent(browser, origin, databaseUrl, readCode);
     await verifyStaff(browser, origin, staff);

@@ -4,29 +4,56 @@ import { uniqueConstraint, type Database } from "../db";
 import { authAccounts, users } from "../db/schema";
 import type { AuthConfig } from "./config";
 import { createLocalUser, verifyLocalPassword } from "./credentials";
-import type { SendVerificationCode } from "./email-delivery";
+import type { SendPasswordReset, SendVerificationCode } from "./email-delivery";
 import { createEmailVerificationChallenge } from "./email-verification";
 import { createGoogleFlow } from "./google";
 import type { GoogleProvider } from "./google-provider";
 import { audit, endpoint, errorResponse, HttpError, ok, readInput, responseHeaders } from "./http";
+import { createPasswordReset } from "./password-reset";
+import { rejectBlockedPassword } from "./password-blocklist";
 import { authUser } from "./policy";
 import { completeStudentProfile } from "./profile";
-import { limitRequest } from "./rate-limit";
+import { limitRequest, reserveAuthEmail } from "./rate-limit";
 import { requireSession } from "./require-session";
 import { createSessionService } from "./session";
-import { emailCodeInput, emptyInput, linkInput, signInInput, signUpInput, studentProfileInput } from "./validation";
+import { emailCodeInput, emptyInput, linkInput, requestPasswordResetInput, resetPasswordInput, signInInput, signUpInput, studentProfileInput } from "./validation";
 
-export function createAuthRoutes(db: Database, config: AuthConfig, provider?: GoogleProvider, sendCode?: SendVerificationCode) {
+type PasswordResetDelivery = { sender: SendPasswordReset; schedule: (task: () => Promise<void>) => void };
+
+export function createAuthRoutes(db: Database, config: AuthConfig, provider?: GoogleProvider, sendCode?: SendVerificationCode, resetDelivery?: PasswordResetDelivery) {
   const auth = createSessionService(db, config, sendCode);
   const oauth = createGoogleFlow(db, config, auth, provider);
   const verification = createEmailVerificationChallenge(db, config);
+  const passwordReset = createPasswordReset(db, config);
   const limit = (request: Request, action: string, identity?: string) =>
     limitRequest(db, config, request.headers, action, identity);
 
   return {
+    requestPasswordReset: endpoint(async (request, id) => {
+      const { email } = await readInput(request, config.origin, requestPasswordResetInput);
+      if (!resetDelivery) throw new HttpError("SERVICE_UNAVAILABLE");
+      await reserveAuthEmail(db, config, request.headers, "password-reset-request", email);
+      resetDelivery.schedule(async () => {
+        try {
+          await passwordReset.request(email, resetDelivery.sender);
+        } catch {
+          audit("PASSWORD_RESET_DELIVERY_FAILED", id);
+        }
+      });
+      return ok({ accepted: true }, 202);
+    }),
+    resetPassword: endpoint(async (request, id) => {
+      const { token, password } = await readInput(request, config.origin, resetPasswordInput);
+      await limit(request, "password-reset-complete", token);
+      rejectBlockedPassword(password);
+      const userId = await passwordReset.complete(token, password);
+      audit("PASSWORD_RESET_COMPLETED", id, userId);
+      return new Response(null, { status: 204, headers: responseHeaders() });
+    }),
     signUp: endpoint(async (request, id) => {
       const { name, email, password } = await readInput(request, config.origin, signUpInput);
       await limit(request, "sign-up", email);
+      rejectBlockedPassword(password);
       if (!sendCode) throw new HttpError("SERVICE_UNAVAILABLE");
       const passwordHash = await (await auth.password()).hash(password);
       let user;
@@ -37,7 +64,8 @@ export function createAuthRoutes(db: Database, config: AuthConfig, provider?: Go
         throw error;
       }
       audit("STUDENT_REGISTERED", id, user.id);
-      const codeSent = await auth.sendVerificationCode(user.email).then(() => true, () => {
+      const codeSent = await reserveAuthEmail(db, config, request.headers, "email-otp-resend", user.id)
+        .then(() => auth.sendVerificationCode(user.email)).then(() => true, () => {
         audit("EMAIL_CODE_DELIVERY_FAILED", id);
         return false;
       });
@@ -59,9 +87,12 @@ export function createAuthRoutes(db: Database, config: AuthConfig, provider?: Go
     resendEmailCode: endpoint(async (request) => {
       await readInput(request, config.origin, emptyInput);
       const user = await verification.pendingUser(request.headers);
-      await limitRequest(db, config, request.headers, "email-otp-resend", user.id, 3);
+      if (!sendCode) throw new HttpError("SERVICE_UNAVAILABLE");
+      const retryAfter = await reserveAuthEmail(db, config, request.headers, "email-otp-resend", user.id);
       await auth.sendVerificationCode(user.email);
-      return ok({ codeSent: true });
+      const response = ok({ codeSent: true });
+      response.headers.set("Retry-After", String(retryAfter));
+      return response;
     }),
     verifyEmail: endpoint(async (request, id) => {
       const { code } = await readInput(request, config.origin, emailCodeInput);

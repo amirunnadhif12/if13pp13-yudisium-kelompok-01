@@ -3,7 +3,7 @@
 import { startTransition, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Progress } from "@animate-ui/react/primitives/base-ui/progress";
+import { PasswordMeter } from "@/components/auth/password-meter";
 import { AuthAlert } from "@/components/auth/auth-alert";
 import { useToast } from "@/components/ui/toast";
 import { AuthDivider } from "@/components/auth/auth-divider";
@@ -11,27 +11,13 @@ import { AuthField, useInvalidFieldFocus } from "@/components/auth/auth-field";
 import { GoogleAuthButton } from "@/components/auth/google-auth-button";
 import { AuthSubmitButton, AuthSwitchLink } from "@/components/auth/auth-actions";
 import { isValidEmail } from "@/lib/auth-constants";
-import { newPasswordError, passwordLength, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, PASSWORD_TOO_SHORT_ERROR } from "@/lib/password-rules";
-import { cn } from "@/lib/utils";
+import { newPasswordError, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, PASSWORD_TOO_SHORT_ERROR } from "@/lib/password-rules";
 
 interface FieldErrors {
   name?: string;
   email?: string;
   password?: string;
   confirmPassword?: string;
-}
-
-const strengths = [
-  { label: "Lemah", bar: "bg-rejected-text", text: "text-rejected-text" },
-  { label: "Sedang", bar: "bg-revision-text", text: "text-revision-text" },
-  { label: "Kuat", bar: "bg-verified-text", text: "text-verified-text" },
-];
-
-function passwordStrengthLevel(password: string): number {
-  const groups = [/\p{Lu}/u, /\p{Ll}/u, /\p{Nd}/u, /[\p{P}\p{S}]/u];
-  const diversity = groups.filter((group) => group.test(password)).length;
-  if (diversity === 4 || (diversity === 3 && passwordLength(password) >= 12)) return 3;
-  return diversity >= 2 ? 2 : 1;
 }
 
 export function SignUpForm() {
@@ -64,10 +50,7 @@ function RegistrationForm({ onRegistered }: { onRegistered: (codeSent: boolean) 
   const { formRef, requestInvalidFocus } = useInvalidFieldFocus(fieldErrors);
   const passwordError = newPasswordError(password);
   const passwordFeedback = fieldErrors.password ?? (password ? passwordError : undefined);
-  let strengthLevel = 0;
-  if (password && !passwordFeedback) strengthLevel = passwordStrengthLevel(password);
-  if (passwordFeedback === PASSWORD_TOO_SHORT_ERROR) strengthLevel = 1;
-  const strength = strengths[strengthLevel - 1];
+  const tooShort = passwordFeedback === PASSWORD_TOO_SHORT_ERROR;
   const confirmationMismatch = "Konfirmasi kata sandi tidak cocok.";
   const mismatch = Boolean(confirmPassword && confirmPassword !== password);
   const confirmationError = fieldErrors.confirmPassword ?? (
@@ -226,29 +209,10 @@ function RegistrationForm({ onRegistered }: { onRegistered: (codeSent: boolean) 
             setCheckedConfirmation(null);
             setFieldErrors((current) => ({ ...current, password: undefined, confirmPassword: undefined }));
           }}
-          feedback={(
-            <div
-              id="sign-up-password-hint"
-              hidden={Boolean(passwordFeedback && !strength)}
-              className={cn("flex items-center gap-2 text-sm text-muted-foreground", passwordFeedback ? "ms-auto" : "w-full justify-between")}
-            >
-              {strength ? (
-                <p className={strength.text}>
-                  <span className={passwordFeedback ? "sr-only" : undefined}>Kekuatan kata sandi: </span>
-                  {strength.label}
-                </p>
-              ) : !passwordFeedback && <p>{PASSWORD_MIN_LENGTH}–{PASSWORD_MAX_LENGTH} karakter. Spasi hanya di tengah.</p>}
-              <Progress.Root aria-hidden hidden={!strength} value={strengthLevel} max={strengths.length} className="w-20 shrink-0">
-                <Progress.Track className="relative h-1 overflow-hidden rounded-sm bg-muted">
-                  <Progress.Indicator
-                    className={`h-full rounded-sm ${strength?.bar ?? ""}`}
-                    transition={{ duration: 0.18, ease: "easeOut" }}
-                  />
-                  <span className="absolute inset-y-0 left-1/3 w-1 -translate-x-1/2 bg-surface" />
-                  <span className="absolute inset-y-0 left-2/3 w-1 -translate-x-1/2 bg-surface" />
-                </Progress.Track>
-              </Progress.Root>
-            </div>
+          feedback={(!passwordFeedback || tooShort) && (
+            password
+              ? <div id="sign-up-password-hint" className={tooShort ? "ms-auto" : "w-full"}><PasswordMeter password={password} name={name} email={email} tooShort={tooShort} /></div>
+              : <p id="sign-up-password-hint" className="text-sm text-muted-foreground">{PASSWORD_MIN_LENGTH}–{PASSWORD_MAX_LENGTH} karakter. Spasi hanya di tengah.</p>
           )}
         />
         <AuthField

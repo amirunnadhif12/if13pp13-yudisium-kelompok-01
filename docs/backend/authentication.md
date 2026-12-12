@@ -41,6 +41,48 @@ Penautan otomatis dimatikan. Opsi verifikasi email bawaan Better Auth dapat meno
 
 Mahasiswa dari kedua jalur mengisi dan mengonfirmasi **nama**, **NIM**, dan **Program Studi** sebelum mengajukan berkas. UI dapat mengisi awal nama dari akun aktif. Simpan nilai yang dikonfirmasi ke `users.name` bersama NIM dan Program Studi dalam satu perubahan atomik. Tolak nama kosong setelah trim. Pertahankan nol di depan NIM dan cek Program Studi terhadap katalog yang disetujui. Perubahan mandiri setelah profil lengkap ditolak. Status profil diturunkan menurut [desain database](database-design.md#transaksi-dan-derivasi).
 
+## Lupa kata sandi
+
+Form Sign Up dan reset menilai pola kata sandi di browser dengan zxcvbn. Skor tampil
+sebagai saran. Backend menolak kecocokan penuh dengan daftar kata sandi umum
+`passwords-common` dari paket zxcvbn-ts dan beberapa kata sandi yang mudah ditebak
+untuk SIYudisium. Pemeriksaan daftar mengabaikan kapitalisasi, tetapi server menyimpan
+hash dari kata sandi persis seperti yang dikirim. Daftar ini bersifat lokal dan
+tidak mencakup setiap kata sandi yang pernah bocor. Validasi baru memakai `422`
+pada field `password` untuk Sign Up dan reset. Penolakan tidak menghabiskan token reset.
+
+Pengguna membuka **Lupa kata sandi?** dari halaman masuk dan memasukkan email.
+`POST /api/auth/password/request-reset` menerima permintaan dengan respons `202`
+yang sama untuk email yang memenuhi syarat maupun yang tidak. Akun perlu memiliki
+kata sandi lokal dan email terverifikasi. Alamat Gmail yang didaftarkan menggunakan
+Email & Password mengikuti aturan reset yang sama dengan domain lain. Akun yang hanya
+memiliki metode Google masuk dan memulihkan akses melalui Google. Akun yang memiliki
+kedua metode dapat mengatur ulang kata sandi lokal melalui SIYudisium.
+Untuk akun staf atau akun lama yang emailnya belum terverifikasi, pemulihan tetap melalui operator.
+
+Email memakai `AUTH_SMTP_URL` dan `AUTH_SMTP_FROM` yang sama dengan verifikasi
+pendaftaran. `AUTH_ORIGIN` menentukan domain tautan. Token ada pada fragmen
+`/reset-password#token=…` dan dikirim ke API hanya saat pengguna menyimpan kata sandi.
+Tautan berlaku 30 menit dan permintaan baru menggantikan tautan lama.
+Server menyimpan digest token di tabel verifikasi yang sudah digunakan aplikasi.
+
+Setiap alamat email dapat meminta satu tautan per lima menit. Jeda dihitung dari
+permintaan terakhir yang diterima dan berlaku untuk semua alamat, termasuk akun Google
+dan alamat yang belum terdaftar. Permintaan selama jeda mengembalikan `429` dengan
+`Retry-After` dalam detik. Permintaan yang ditolak tidak memperpanjang jeda atau
+mengganti tautan aktif. Jeda tetap berlaku jika SMTP gagal setelah permintaan diterima.
+
+Pengiriman kode verifikasi memiliki jeda dua menit. Kode awal dari Sign Up dihitung.
+Kuota kode dan reset dihitung terpisah. Setelah lima permintaan yang diterima,
+pengiriman berikutnya baru tersedia delapan jam setelah permintaan kelima.
+Kuota juga dimulai ulang setelah delapan jam tanpa permintaan yang diterima.
+Jika sesi verifikasi berakhir, masuk kembali dengan Email & Password untuk membuka form verifikasi.
+
+`POST /api/auth/password/reset` memakai aturan kata sandi Sign Up. Konsumsi token,
+pembaruan hash kata sandi, dan pencabutan sesi berlangsung dalam satu transaksi.
+Pengguna kemudian masuk kembali dengan kata sandi baru. Jika pengiriman SMTP gagal
+setelah permintaan diterima, cari event `PASSWORD_RESET_DELIVERY_FAILED` di log server.
+
 ## Provisioning staf
 
 Jalur internal menyiapkan email kanonis, role, dan unit sesuai penugasan. Provisioning awal menghadirkan kredensial lokal untuk membuktikan kepemilikan saat menautkan Google. Sampaikan kredensial melalui kanal aman dan rekam provisioning tanpa menyimpan password awal di source, seeder, atau log. Jika email sudah terdaftar, tahan operasi untuk review operator. Mekanisme rotasi kredensial awal dan recovery masih membutuhkan keputusan operasional.

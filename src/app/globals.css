@@ -92,6 +92,11 @@
     scrollbar-gutter: stable;
   }
 
+  html:has([data-branded-loading="fullscreen"][data-loading-active]) {
+    scrollbar-gutter: auto;
+    overflow: hidden;
+  }
+
   body {
     @apply bg-background text-foreground;
   }
@@ -108,11 +113,109 @@
 }
 
 @layer components {
+  .branded-loading {
+    --loading-veil: color-mix(in srgb, var(--background) 69%, transparent);
+    --loading-surface: var(--surface);
+    --loading-border: var(--hairline);
+    --loading-text: var(--foreground);
+    --loading-muted: var(--muted-foreground);
+    --loading-track: var(--secondary);
+    --loading-accent: var(--primary);
+    background: var(--loading-veil);
+    backdrop-filter: blur(4px);
+  }
+
+  .branded-loading-panel {
+    background: var(--loading-surface);
+    border-color: var(--loading-border);
+    color: var(--loading-text);
+  }
+
+  .branded-loading-panel [role="status"] p + p {
+    color: var(--loading-muted);
+  }
+
+  .branded-loading-lockup {
+    container-type: inline-size;
+  }
+
+  .branded-loading-symbol {
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--loading-accent) 9%, transparent), transparent);
+  }
+
+  .branded-loading-wordmark {
+    position: relative;
+    display: block;
+    aspect-ratio: 400 / 145;
+    overflow: hidden;
+  }
+
+  .branded-loading-wordmark img {
+    position: absolute;
+    /* Show the lettering from the shared 709 × 354 lockup canvas. */
+    inset-inline-start: calc(-280 / 400 * 100%);
+    inset-block-start: calc(-105 / 145 * 100%);
+    width: calc(709 / 400 * 100%);
+    height: auto;
+  }
+
+  .branded-loading-track { background: var(--loading-track); }
+  .branded-loading-fill { background: var(--loading-accent); }
+
+  @media (prefers-color-scheme: dark) {
+    .branded-loading {
+      --loading-veil: rgb(26 23 21 / 66%);
+      --loading-surface: #211d1b;
+      --loading-border: #4a403b;
+      --loading-text: #f7f5f1;
+      --loading-muted: #cbc0b8;
+      --loading-track: #4a403b;
+      --loading-accent: #ef8190;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .branded-loading-symbol { animation: branded-lockup-symbol 3.2s ease-in-out infinite; }
+    .branded-loading-wordmark { animation: branded-lockup-wordmark 3.2s ease-in-out infinite; }
+    .branded-loading-indeterminate { animation: branded-progress 1.6s ease-in-out infinite; }
+    .branded-loading:not([data-loading-active]) :is(.branded-loading-symbol, .branded-loading-wordmark, .branded-loading-indeterminate) {
+      animation-play-state: paused;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .branded-loading-indeterminate { transform: translateX(50%); }
+  }
+
+  @keyframes branded-lockup-symbol {
+    0%, 18%, 88%, 100% { transform: translateX(calc((100cqw - 5.5rem) / 2)); }
+    37%, 68% { transform: translateX(0); }
+  }
+
+  @keyframes branded-lockup-wordmark {
+    0%, 27%, 79%, 100% { opacity: 0; transform: translateX(-6px); clip-path: inset(0 100% 0 0); }
+    42%, 64% { opacity: 1; transform: translateX(0); clip-path: inset(0); }
+  }
+
+  @container (max-width: 11rem) {
+    .branded-loading-symbol {
+      animation: none;
+      transform: translateX(calc((100cqw - 5.5rem) / 2));
+    }
+    .branded-loading-wordmark { display: none; }
+  }
+
+  @keyframes branded-progress {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(200%); }
+  }
+
   .toast-viewport {
-    display: flow-root;
-    margin-inline-start: auto;
-    width: min(24rem, 100%);
-    overflow: clip;
+    position: fixed;
+    z-index: 50;
+    inset-block-start: calc(var(--toast-anchor-top, 0px) + 16px);
+    inset-inline-end: 0;
+    width: min(24rem, calc(100% - 12px));
   }
 
   .toast-card {
@@ -121,7 +224,6 @@
     border: var(--hairline-width) solid var(--hairline);
     border-radius: var(--panel-radius);
     background: var(--surface);
-    margin-block-end: 16px;
   }
 
   .toast-card[data-toast-variant="success"] {
@@ -153,9 +255,4 @@
     background: var(--toast-tone);
   }
 
-  @media (max-width: 40rem) {
-    .toast-viewport {
-      width: 100%;
-    }
-  }
 }

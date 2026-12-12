@@ -1,6 +1,6 @@
 import { createRoute, type OpenAPIHono, type RouteConfig, z } from "@hono/zod-openapi";
 import { errors } from "../../auth/http";
-import { emailCodeInput, emptyInput, linkInput, signInInput, signUpInput, studentProfileInput } from "../../auth/validation";
+import { emailCodeInput, emptyInput, linkInput, requestPasswordResetInput, resetPasswordInput, signInInput, signUpInput, studentProfileInput } from "../../auth/validation";
 import { authorizationStart, callbackQuery, currentUser, errorBody, signUpResult } from "../schemas/auth";
 
 const noStore = { "Cache-Control": { required: true, schema: { type: "string" as const, const: "no-store" } } };
@@ -65,9 +65,27 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
   // The registry generates docs without registering competing HTTP handlers in Hono.
   const operations = [
     createRoute({
+      method: "post", path: "/auth/password/request-reset", operationId: "requestPasswordReset", tags: ["Autentikasi"],
+      summary: "Minta tautan reset kata sandi",
+      description: "Jeda lima menit per email. Setelah lima permintaan diterima, permintaan berikutnya baru tersedia delapan jam setelah permintaan kelima. SMTP mengirim tautan untuk akun dengan kata sandi lokal dan email terverifikasi.",
+      parameters: [originParameter], security: [], request: request(requestPasswordResetInput),
+      responses: { ...writeErrors, 202: success("Permintaan diterima.", z.strictObject({ accepted: z.literal(true) })) },
+    }),
+    createRoute({
+      method: "post", path: "/auth/password/reset", operationId: "resetPassword", tags: ["Autentikasi"],
+      summary: "Atur ulang kata sandi",
+      description: "Tautan berlaku 30 menit, sekali pakai. Reset mencabut seluruh sesi akun. Kata sandi umum ditolak tanpa menghabiskan tautan.",
+      parameters: [originParameter], security: [], request: request(resetPasswordInput),
+      responses: {
+        ...writeErrors,
+        400: failure("BAD_REQUEST", "INVALID_RESET_LINK"),
+        204: { description: "Kata sandi diperbarui.", headers: noStore },
+      },
+    }),
+    createRoute({
       method: "post", path: "/auth/sign-up", operationId: "signUpStudent", tags: ["Autentikasi"],
       summary: "Daftar akun Mahasiswa",
-      description: "Role ditetapkan server. Akun publik baru harus memverifikasi email sebelum masuk. Cookie verifikasi mengikat browser ke akun yang baru dibuat.",
+      description: "Role ditetapkan server. Kata sandi umum ditolak. Akun publik baru harus memverifikasi email sebelum masuk. Cookie verifikasi mengikat browser ke akun yang baru dibuat.",
       parameters: [originParameter], security: [], request: request(signUpInput),
       responses: {
         ...writeErrors,
@@ -102,11 +120,14 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
     createRoute({
       method: "post", path: "/auth/email/resend", operationId: "resendRegistrationCode", tags: ["Autentikasi"],
       summary: "Kirim ulang kode verifikasi email",
-      description: "Memerlukan cookie verifikasi. Kode yang baru menggantikan kode sebelumnya.",
+      description: "Kode baru menggantikan kode lama. Jeda dua menit antarpermintaan, termasuk pengiriman saat daftar. Setelah pengiriman kelima, tunggu delapan jam.",
       parameters: [originParameter], security: [], request: request(emptyInput),
       responses: {
         ...writeErrors,
-        200: success("Kode baru dikirim.", z.strictObject({ codeSent: z.literal(true) })),
+        200: {
+          ...success("Kode baru dikirim.", z.strictObject({ codeSent: z.literal(true) })),
+          headers: throttled.headers,
+        },
         401: failure("EMAIL_VERIFICATION_SESSION_EXPIRED"),
       },
     }),
