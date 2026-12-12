@@ -14,7 +14,7 @@ paths:
       summary: Daftar akun Mahasiswa
       description: >-
         Nama dan email dikanonisasi. Role mahasiswa ditetapkan server. User dan metode kredensial dibuat
-        atomik. Klien melanjutkan ke Sign In.
+        atomik. Akun baru perlu memverifikasi email sebelum dapat masuk. Cookie verifikasi mengikat browser ke akun.
       security: []
       parameters:
         - $ref: '#/components/parameters/Origin'
@@ -26,10 +26,12 @@ paths:
               $ref: '#/components/schemas/SignUpInput'
       responses:
         '201':
-          description: Akun dibuat. Lanjutkan ke Sign In.
+          description: Akun dibuat dan menunggu verifikasi. Jika codeSent bernilai false, minta kode baru.
           headers:
             Cache-Control:
               $ref: '#/components/headers/NoStore'
+            Set-Cookie:
+              $ref: '#/components/headers/Cookie'
           content:
             application/json:
               schema:
@@ -116,6 +118,141 @@ paths:
                         properties:
                           code:
                             const: INVALID_CREDENTIALS
+        '403':
+          description: Origin ditolak atau akun dengan kredensial valid masih perlu verifikasi email.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Set-Cookie:
+              $ref: '#/components/headers/Cookie'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiError'
+                  - properties:
+                      error:
+                        properties:
+                          code:
+                            enum: [CSRF_ORIGIN_REJECTED, EMAIL_VERIFICATION_REQUIRED]
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/InvalidInput'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/auth/email/verify:
+    post:
+      operationId: verifyRegistrationEmail
+      summary: Verifikasi email dengan kode enam digit
+      description: Memerlukan cookie verifikasi dari Sign Up atau Sign In. Kode sekali pakai berlaku 5 menit.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              additionalProperties: false
+              properties:
+                code:
+                  type: string
+                  pattern: '^[0-9]{6}$'
+      responses:
+        '200':
+          description: Email terverifikasi. Klien melanjutkan ke Sign In.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Set-Cookie:
+              $ref: '#/components/headers/Cookie'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                additionalProperties: false
+                properties:
+                  data:
+                    type: object
+                    required: [email, nextAction]
+                    additionalProperties: false
+                    properties:
+                      email:
+                        type: string
+                        format: email
+                      nextAction:
+                        const: signIn
+        '400':
+          description: Request rusak atau kode salah, habis, atau telah dipakai.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiError'
+                  - properties:
+                      error:
+                        properties:
+                          code:
+                            enum: [BAD_REQUEST, INVALID_EMAIL_CODE]
+        '401':
+          $ref: '#/components/responses/VerificationExpired'
+        '403':
+          $ref: '#/components/responses/OriginRejected'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/InvalidInput'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/auth/email/resend:
+    post:
+      operationId: resendRegistrationCode
+      summary: Kirim ulang kode verifikasi email
+      description: Memerlukan cookie verifikasi. Kode yang baru menggantikan kode sebelumnya.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Empty'
+      responses:
+        '200':
+          description: Kode baru dikirim.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                additionalProperties: false
+                properties:
+                  data:
+                    type: object
+                    required: [codeSent]
+                    additionalProperties: false
+                    properties:
+                      codeSent:
+                        const: true
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/VerificationExpired'
         '403':
           $ref: '#/components/responses/OriginRejected'
         '415':
@@ -584,7 +721,7 @@ components:
       schema:
         type: string
       description: >-
-        Cookie sesi atau state sesuai alur. Sesi dapat dibuat, diganti, atau dihapus. Beberapa cookie dikirim
+        Cookie sesi atau state sesuai alur, termasuk cookie verifikasi email. Beberapa cookie dikirim
         sebagai header Set-Cookie terpisah.
     OAuthLocation:
       required: true
@@ -629,8 +766,8 @@ components:
           maxLength: 128
           writeOnly: true
           description: >-
-            Password baru menggunakan 8 sampai 128 Unicode code point. Simbol diperbolehkan. Spasi dan emoji
-            ditolak. Server menyimpan hash dari nilai persis yang lolos validasi.
+            Password baru menggunakan 8 sampai 128 Unicode code point. Spasi biasa hanya boleh di tengah.
+            Simbol diperbolehkan. Emoji ditolak. Server menyimpan hash dari nilai persis yang lolos validasi.
     SignInInput:
       type: object
       additionalProperties: false
@@ -666,10 +803,13 @@ components:
       additionalProperties: false
       required:
         - nextAction
+        - codeSent
       properties:
         nextAction:
           type: string
-          const: signIn
+          const: verifyEmail
+        codeSent:
+          type: boolean
     AuthorizationStart:
       type: object
       additionalProperties: false
@@ -916,6 +1056,9 @@ components:
                 - RATE_LIMITED
                 - SERVICE_UNAVAILABLE
                 - EMAIL_ALREADY_REGISTERED
+                - EMAIL_VERIFICATION_REQUIRED
+                - EMAIL_VERIFICATION_SESSION_EXPIRED
+                - INVALID_EMAIL_CODE
                 - INVALID_CREDENTIALS
                 - UNAUTHENTICATED
                 - REAUTHENTICATION_FAILED
@@ -959,6 +1102,21 @@ components:
                     properties:
                       code:
                         const: BAD_REQUEST
+    VerificationExpired:
+      description: Cookie verifikasi hilang, habis, atau tidak lagi menunjuk akun yang menunggu verifikasi.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ApiError'
+              - properties:
+                  error:
+                    properties:
+                      code:
+                        const: EMAIL_VERIFICATION_SESSION_EXPIRED
     OriginRejected:
       description: Origin request ditolak.
       headers:

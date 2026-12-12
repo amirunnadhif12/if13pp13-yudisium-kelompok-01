@@ -4,10 +4,11 @@ Kontrak HTTP, tujuan callback, skema input, dan kode error yang dipakai frontend
 
 ## Sign Up dan Sign In lokal
 
-1. Sign Up menerima nama, email, dan password. Backend memangkas spasi tepi pada nama dan menormalisasi email. Password dipakai persis seperti dikirim dan divalidasi sebelum hashing. Batas panjang ditetapkan oleh OpenAPI.
-2. Backend membuat user Mahasiswa tanpa unit dan metode kredensial dengan hash dalam satu transaksi. Benturan email mengembalikan `EMAIL_ALREADY_REGISTERED`, termasuk untuk akun yang awalnya dibuat dari Google.
-3. Sign In memvalidasi kredensial dengan pesan umum bila gagal. Setelah sukses, server menerbitkan sesi dan mengembalikan DTO akun dengan `nextPath`. Email lokal yang belum diverifikasi masih dapat masuk pada baseline. Kebijakan pembuktian email dan NIM untuk data nyata tercatat di [README](README.md#keputusan-yang-masih-terbuka).
-4. Akun OAuth saja tidak memiliki hash password. Penambahan metode password untuk akun tersebut memerlukan aturan terpisah.
+1. Sign Up menerima nama, email, dan password. Backend memangkas spasi tepi pada nama dan menormalisasi email. Password baru boleh berisi spasi biasa di tengah. Spasi di awal atau akhir ditolak. Password dipakai persis seperti dikirim dan divalidasi sebelum hashing. Batas panjang ditetapkan oleh OpenAPI.
+2. Backend membuat user Mahasiswa tanpa unit dan metode kredensial dengan hash dalam satu transaksi. Benturan email mengembalikan `EMAIL_ALREADY_REGISTERED`, termasuk untuk akun yang awalnya dibuat dari Google. Akun publik baru belum dapat masuk. Sign Up mengirim kode enam digit lewat SMTP dan mengembalikan cookie verifikasi yang berlaku 30 menit. Jika pengiriman gagal setelah akun dibuat, `codeSent: false` memungkinkan pengguna meminta kode baru.
+3. `/verify-email` menerima kode yang berlaku lima menit. Better Auth menyimpan HMAC kode, membatasi lima percobaan, dan mengonsumsi kode saat berhasil. Pengiriman ulang mengganti kode sebelumnya dan dibatasi tiga kali per akun per jendela lima menit. Setelah email diverifikasi, browser kembali ke Sign In dan pengguna masuk dengan kredensialnya.
+4. Sign In memberi pesan umum bila kredensial salah. Kredensial benar untuk akun baru yang masih tertunda menghasilkan `403 EMAIL_VERIFICATION_REQUIRED` dan memperbarui cookie verifikasi. Akun lama dan staf provisioned tetap menggunakan alur yang sudah berlaku.
+5. Akun OAuth saja tidak memiliki hash password. Penambahan metode password untuk akun tersebut memerlukan aturan terpisah.
 
 ## Google OpenID Connect
 

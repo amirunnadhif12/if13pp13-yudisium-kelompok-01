@@ -15,12 +15,14 @@ export const emailInput = z.string().trim().toLowerCase().max(254).pipe(z.email(
 export const newPassword = z.string().superRefine((value, ctx) => {
   const message = newPasswordError(value);
   if (message) ctx.addIssue({ code: "custom", message });
-}).meta({ minLength: PASSWORD_MIN_LENGTH, maxLength: PASSWORD_MAX_LENGTH, writeOnly: true });
+}).describe("Spasi biasa hanya boleh di tengah. Simbol diperbolehkan. Emoji ditolak. Kata sandi dipakai persis seperti dikirim.")
+  .meta({ minLength: PASSWORD_MIN_LENGTH, maxLength: PASSWORD_MAX_LENGTH, writeOnly: true });
 const password = characters(1, PASSWORD_MAX_LENGTH).meta({ writeOnly: true });
 export const signUpInput = z.strictObject({ name: nameInput, email: emailInput, password: newPassword });
 export const signInInput = z.strictObject({ email: emailInput, password });
 export const linkInput = z.strictObject({ password });
 export const emptyInput = z.strictObject({});
+export const emailCodeInput = z.strictObject({ code: z.string().regex(/^[0-9]{6}$/) });
 export const studentProfileInput = z.strictObject({
   name: nameInput,
   nim: characters(1, 64, databaseText).describe("Teks NIM. Pertahankan nol di depan."),

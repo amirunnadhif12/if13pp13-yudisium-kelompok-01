@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import type { TestContext } from "node:test";
 import { eq } from "drizzle-orm";
-import { authAccounts, sessions, users } from "../../src/server/db/schema";
+import { authAccounts, authVerifications, sessions, users } from "../../src/server/db/schema";
 import type { Database } from "../../src/server/db";
 import { createLocalUser } from "../../src/server/auth/credentials";
 import { passwordPolicy } from "../../src/server/auth/password";
 import { provisionStaff, ProvisioningError } from "../../src/server/auth/provision";
-import { password, signIn, staff, students, userByEmail, type Client } from "./fixture";
+import { cookies, password, signIn, staff, students, userByEmail, type Client } from "./fixture";
 
-export async function localCases(t: TestContext, db: Database, client: Client) {
+export async function localCases(t: TestContext, db: Database, client: Client, codes: Map<string, string>) {
   await t.test("migration enforces role, unit and foreign keys", async () => {
     await assert.rejects(db.insert(users).values({ id: "bad-role", email: "bad@example.test", name: "Bad", role: "verifikator" }));
     await assert.rejects(db.insert(users).values({ id: "bad-unit", email: "bad@example.test", name: "Bad", verifierUnit: "akademik" }));
@@ -23,25 +23,56 @@ export async function localCases(t: TestContext, db: Database, client: Client) {
     await client("signUp", 422, { input: { ...input, unit_verifikator: "keuangan" } });
     await client("signUp", 422, { input: { ...input, password: "short" } });
     for (const invalidPassword of [
-      "        ", " leading!", "inside space!", "trailing! ", "with\u00a0space!", "with\tspace!",
+      "        ", " leading!", "trailing! ", "with\u00a0space!", "with\tspace!", "with\nspace!", "with\u200bspace!",
       "Password!\u{1F600}", "Password!\u2764\uFE0F", "Password!1\uFE0F\u20E3",
     ]) {
       const rejected = await client("signUp", 422, { input: { ...input, password: invalidPassword } });
       assert.equal((await rejected.json()).error.fields[0].field, "password");
     }
     assert.equal(await userByEmail(db, students.first), undefined);
-    const created = await client("signUp", 201, { input });
-    assert.deepEqual(await created.json(), { data: { nextAction: "signIn" } });
-    assert.equal(created.headers.get("set-cookie"), null);
+    const created = await client("signUp", 201, { input, verify: false });
+    assert.deepEqual(await created.json(), { data: { nextAction: "verifyEmail", codeSent: true } });
+    assert.match(created.headers.get("set-cookie")!, /^yudisium_email_verification=.+Max-Age=1800; HttpOnly; SameSite=Lax$/);
     const user = await userByEmail(db, students.first);
     assert.equal(user.role, "mahasiswa");
     assert.equal(user.verifierUnit, null);
     assert.equal(user.name, "Nama Awal");
+    assert.equal(user.emailVerified, false);
+    assert.equal(user.emailVerificationRequired, true);
     const [credential] = await db.select().from(authAccounts).where(eq(authAccounts.userId, user.id));
     assert.match(credential.password!, /^scrypt-v1:/);
     assert.notEqual(credential.password, password);
     assert.equal((await (await client("signUp", 409, { input })).json()).error.code, "EMAIL_ALREADY_REGISTERED");
+    await client("me", 401, { cookies: cookies(created) });
+    const loginInput = { email: students.first, password };
+    await client("signIn", 401, { input: { ...loginInput, password: "Wrong password" } });
+    const pending = await client("signIn", 403, { input: loginInput });
+    assert.equal((await pending.json()).error.code, "EMAIL_VERIFICATION_REQUIRED");
+    assert.equal((await db.select().from(sessions).where(eq(sessions.userId, user.id))).length, 0);
+    const code = codes.get(students.first)!;
+    await client("verifyEmail", 401, { input: { code } });
+    const challenge = cookies(pending);
+    const wrong = await client("verifyEmail", 400, { cookies: challenge, input: { code: code === "000000" ? "000001" : "000000" } });
+    assert.equal((await wrong.json()).error.code, "INVALID_EMAIL_CODE");
+    await db.update(authVerifications).set({ expiresAt: new Date(0) });
+    await client("verifyEmail", 400, { cookies: challenge, input: { code } });
+    await client("resendEmailCode", 200, { cookies: challenge });
+    const verified = await client("verifyEmail", 200, { cookies: challenge, input: { code: codes.get(students.first) } });
+    assert.deepEqual(await verified.json(), { data: { email: students.first, nextAction: "signIn" } });
+    assert.match(verified.headers.get("set-cookie")!, /^yudisium_email_verification=; Path=\/; Max-Age=0;/);
+    await client("verifyEmail", 401, { cookies: challenge, input: { code: codes.get(students.first) } });
+    assert.equal((await userByEmail(db, students.first)).emailVerified, true);
     await client("signUp", 201, { input: { name: "Second", email: students.second, password } });
+  });
+  await t.test("failed email delivery can be retried without another account or session", async () => {
+    const email = "mail-failure@example.test";
+    const created = await client("signUp", 201, { input: { name: "Email Retry", email, password }, verify: false });
+    assert.deepEqual(await created.json(), { data: { nextAction: "verifyEmail", codeSent: false } });
+    assert.equal((await userByEmail(db, email)).emailVerified, false);
+    const challenge = cookies(created);
+    await client("resendEmailCode", 200, { cookies: challenge });
+    await client("verifyEmail", 200, { cookies: challenge, input: { code: codes.get(email) } });
+    await signIn(client, email);
   });
   await t.test("concurrent public signup produces one account and one credential", async () => {
     const email = "race@example.test";
@@ -53,12 +84,18 @@ export async function localCases(t: TestContext, db: Database, client: Client) {
     const user = await userByEmail(db, email);
     assert.equal((await db.select().from(authAccounts).where(eq(authAccounts.userId, user.id))).length, 1);
   });
-  await t.test("new password allows eight characters with symbols and legacy passwords still sign in", async () => {
+  await t.test("new passwords accept symbols and internal spaces, and legacy passwords still sign in", async () => {
     const name = "Password Uji";
     const email = "password-symbols@example.test";
     const newPassword = "A7!@#*$?";
     await client("signUp", 201, { input: { name, email, password: newPassword } });
     await signIn(client, email, newPassword);
+
+    const phraseEmail = "password-spaces@example.test";
+    const phrasePassword = "Frasa  Uji!2026";
+    await client("signUp", 201, { input: { name, email: phraseEmail, password: phrasePassword } });
+    await signIn(client, phraseEmail, phrasePassword);
+    await client("signIn", 401, { input: { email: phraseEmail, password: "Frasa Uji!2026" } });
 
     const legacyEmail = "password-legacy@example.test";
     const legacyPassword = " Legacy!\u{1F600} ";
