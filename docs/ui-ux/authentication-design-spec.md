@@ -80,13 +80,15 @@ Komponen pembungkus: `AuthShell` ([`src/components/auth/auth-shell.tsx`](../../s
   2. Judul `Daftar Akun Mahasiswa` + keterangan bahwa akun Verifikator/Admin disediakan oleh kampus
   3. Input **Nama Lengkap** (maks. 120 karakter)
   4. Input **Email**
-  5. Input **Kata Sandi** dengan tombol tampil/sembunyikan dan meter saran **Weak**, **Medium**, atau **Strong**. Meter menghitung jenis karakter (huruf kapital, huruf kecil, angka, simbol). Empat jenis menjadi **Strong** mulai 8 karakter dan tiga jenis mulai 12 karakter. Skor meter tidak menentukan apakah formulir dapat dikirim. Validasi pendaftaran mensyaratkan 8–128 karakter tanpa spasi atau emoji. Simbol diperbolehkan.
+  5. Input **Kata Sandi** dengan tombol tampil/sembunyikan dan meter saran **Lemah**, **Sedang**, atau **Kuat**. Tooltip muncul saat ikon mata mendapat hover atau fokus keyboard, dan disembunyikan saat field kata sandi sedang diisi. Meter menghitung jenis karakter (huruf kapital, huruf kecil, angka, simbol). Empat jenis menjadi **Kuat** mulai 8 karakter dan tiga jenis mulai 12 karakter. Skor meter tidak menentukan apakah formulir dapat dikirim. Validasi pendaftaran mensyaratkan 8–128 karakter. Spasi biasa hanya boleh di tengah. Simbol diperbolehkan dan emoji ditolak.
   6. Input **Konfirmasi Kata Sandi** + toggle tampil/sembunyikan
   7. Tombol primary **Daftar Akun Mahasiswa**
   8. Pemisah `atau` + `GoogleAuthButton` (`Daftar / Lanjutkan dengan Google`)
   9. Tautan kembali: *Sudah memiliki akun? Masuk di sini* → `/sign-in`
 
-> **Catatan sinkronisasi kontrak API**: Konstanta `PASSWORD_MIN_LENGTH` di [`src/lib/auth-constants.ts`](../../src/lib/auth-constants.ts) ditetapkan `8` karakter (serta menolak sandi yang hanya berisi spasi), selaras dengan skema `SignUpInput.password.minLength` pada [`docs/backend/api-contract.yaml`](../backend/api-contract.yaml) dan `src/server/auth/validation.ts`.
+Aturan di [`src/lib/password-rules.ts`](../../src/lib/password-rules.ts) dipakai oleh form dan server. Kontrak `SignUpInput` tercatat di [`docs/backend/api-contract.yaml`](../backend/api-contract.yaml).
+
+Setelah pendaftaran, `/verify-email` menampilkan satu input numerik dengan enam kotak Animate UI. Pengguna bisa mengetik, menempel kode, atau memakai autofill OTP. Pesan di dekat input menjelaskan masa berlaku lima menit dan kegagalan kode. **Kirim ulang kode** meminta kode baru. **Verifikasi email** melanjutkan ke Sign In setelah berhasil.
 
 ### C. Halaman Onboarding Mahasiswa (`/onboarding`)
 
