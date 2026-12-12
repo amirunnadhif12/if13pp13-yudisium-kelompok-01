@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -27,6 +28,10 @@ interface AuthContextValue {
   status: AuthStatus;
   user: CurrentUser | null;
   googleLinkStatus: GoogleLinkStatus | null;
+  googleLinkCheck: "loading" | "ready" | "unavailable";
+  retryGoogleLinkCheck: () => void;
+  rememberRegistration: (email: string) => void;
+  takeRegistration: () => string | null;
   errorMessage: string | null;
   refreshUser: () => Promise<void>;
   setAuthenticatedUser: (user: CurrentUser) => void;
@@ -41,6 +46,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [linkState, setLinkState] = useState<{ userId: string; data: GoogleLinkStatus | null } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [linkAttempt, setLinkAttempt] = useState(0);
+  const registrationEmail = useRef<string | null>(null);
+
+  const rememberRegistration = useCallback((email: string) => {
+    registrationEmail.current = email;
+  }, []);
+
+  const takeRegistration = useCallback(() => {
+    const email = registrationEmail.current;
+    registrationEmail.current = null;
+    return email;
+  }, []);
+
+  const retryGoogleLinkCheck = useCallback(() => {
+    setLinkState(null);
+    setLinkAttempt((attempt) => attempt + 1);
+  }, []);
+
   const activeUserId = status === "authenticated" ? user?.id : undefined;
 
   useEffect(() => {
@@ -52,7 +75,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [activeUserId]);
+  }, [activeUserId, linkAttempt]);
 
   const refreshUser = useCallback(async () => {
     setStatus("loading");
@@ -122,12 +145,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return result;
   }, []);
 
+  const linkResult = activeUserId && linkState?.userId === activeUserId ? linkState : null;
+
   return (
     <AuthContext.Provider
       value={{
         status,
         user,
-        googleLinkStatus: activeUserId && linkState?.userId === activeUserId ? linkState.data : null,
+        googleLinkStatus: linkResult?.data ?? null,
+        googleLinkCheck: linkResult ? (linkResult.data ? "ready" : "unavailable") : "loading",
+        retryGoogleLinkCheck,
+        rememberRegistration,
+        takeRegistration,
         errorMessage,
         refreshUser,
         setAuthenticatedUser,

@@ -1,21 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Select } from "@animate-ui/react/primitives/base-ui/select";
+import { Check, ChevronDown } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import {
-  ChevronDownIcon as ChevronDown,
-  LoaderIcon as Loader2,
-} from "@/components/auth/auth-icons";
 import { AuthAlert } from "@/components/auth/auth-alert";
+import { AuthField, useInvalidFieldFocus } from "@/components/auth/auth-field";
 import { useAuth } from "@/components/auth/auth-provider";
 import { LogoutButton } from "@/components/auth/logout-button";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useToast } from "@/components/ui/toast";
 import { fetchStudyPrograms } from "@/lib/auth-client";
 import type { StudyProgramOption } from "@/lib/study-programs";
 import { resolveSafeNextPath, type CurrentUser } from "@/lib/auth-types";
-
-interface OnboardingFormProps {
-  initialName?: string;
-}
 
 interface FieldErrors {
   name?: string;
@@ -23,10 +22,10 @@ interface FieldErrors {
   studyProgramCode?: string;
 }
 
-export function OnboardingForm({ initialName = "" }: OnboardingFormProps) {
+export function OnboardingForm() {
   const router = useRouter();
   const { user, setAuthenticatedUser, clearAuth, refreshUser } = useAuth();
-  const [name, setName] = useState(initialName || user?.name || "");
+  const [name, setName] = useState(user?.name ?? "");
   const [nim, setNim] = useState("");
   const [studyProgramCode, setStudyProgramCode] = useState("");
   const [studyPrograms, setStudyPrograms] = useState<StudyProgramOption[]>([]);
@@ -36,24 +35,9 @@ export function OnboardingForm({ initialName = "" }: OnboardingFormProps) {
   const [profileAlreadyCompleted, setProfileAlreadyCompleted] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
-
-  const loadStudyPrograms = useCallback(async () => {
-    setIsLoadingPrograms(true);
-    setProgramsError(null);
-    try {
-      const options = await fetchStudyPrograms();
-      setStudyPrograms(options);
-    } catch (error) {
-      setProgramsError(
-        error instanceof Error
-          ? error.message
-          : "Gagal memuat daftar Program Studi."
-      );
-    } finally {
-      setIsLoadingPrograms(false);
-    }
-  }, []);
+  const [programAttempt, setProgramAttempt] = useState(0);
+  const { formRef, requestInvalidFocus } = useInvalidFieldFocus(fieldErrors);
+  const notify = useToast();
 
   useEffect(() => {
     let active = true;
@@ -77,7 +61,7 @@ export function OnboardingForm({ initialName = "" }: OnboardingFormProps) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [programAttempt]);
 
   function validate(): FieldErrors {
     const errors: FieldErrors = {};
@@ -109,11 +93,11 @@ export function OnboardingForm({ initialName = "" }: OnboardingFormProps) {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (profileAlreadyCompleted || isSubmitting) return;
+    if (profileAlreadyCompleted || isSubmitting || isLoadingPrograms || !studyPrograms.length) return;
     setFormError(null);
-    setSuccessMessage(null);
 
     const errors = validate();
+    requestInvalidFocus();
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) return;
 
@@ -137,6 +121,7 @@ export function OnboardingForm({ initialName = "" }: OnboardingFormProps) {
       if (!response.ok) {
         const code: string | undefined = payload?.error?.code;
         if (code === "NIM_ALREADY_USED") {
+          requestInvalidFocus();
           setFieldErrors((prev) => ({
             ...prev,
             nim: "NIM ini sudah digunakan oleh akun Mahasiswa lain.",
@@ -161,6 +146,7 @@ export function OnboardingForm({ initialName = "" }: OnboardingFormProps) {
               nextErrors.studyProgramCode = item.message;
             }
           }
+          requestInvalidFocus();
           setFieldErrors(nextErrors);
           setFormError(
             payload.error.message || "Data profil tidak valid. Periksa kembali."
@@ -169,10 +155,6 @@ export function OnboardingForm({ initialName = "" }: OnboardingFormProps) {
           clearAuth();
           router.replace("/sign-in");
           return;
-        } else if (response.status === 404) {
-          setFormError(
-            "Endpoint onboarding belum aktif di server lokal. Tampilan form sudah siap dihubungkan dengan API."
-          );
         } else {
           setFormError(
             payload?.error?.message ||
@@ -184,17 +166,15 @@ export function OnboardingForm({ initialName = "" }: OnboardingFormProps) {
       }
 
       const updatedUser: CurrentUser | undefined = payload?.data;
-      const nextPath: string = updatedUser
-        ? updatedUser.nextPath || resolveSafeNextPath(updatedUser)
-        : "/dashboard/mahasiswa";
-      if (updatedUser) {
-        setAuthenticatedUser({ ...updatedUser, nextPath });
+      if (!updatedUser?.profileComplete) {
+        setFormError("Penyimpanan profil belum dapat dikonfirmasi. Coba lagi.");
+        setIsSubmitting(false);
+        return;
       }
-      setSuccessMessage(
-        "Profil Mahasiswa berhasil disimpan. Mengarahkan ke Portal Mahasiswa..."
-      );
-      router.push(nextPath);
-      router.refresh();
+      const nextPath = updatedUser.nextPath || resolveSafeNextPath(updatedUser);
+      setAuthenticatedUser({ ...updatedUser, nextPath });
+      notify({ variant: "success", title: "Profil tersimpan." });
+      router.replace(nextPath);
     } catch {
       setFormError(
         "Tidak dapat terhubung ke server. Periksa koneksi internet Anda dan coba lagi."
@@ -203,219 +183,120 @@ export function OnboardingForm({ initialName = "" }: OnboardingFormProps) {
     }
   }
 
+  const locked = isSubmitting || profileAlreadyCompleted;
+  const programChoices = studyPrograms.map(({ code, name }) => ({
+    value: code,
+    name,
+    label: name === code ? code : `${name} (${code})`,
+  }));
+
   return (
-    <div className="flex flex-col gap-[22px]">
-      {/* Header */}
-      <div className="flex flex-col items-start gap-[8px]">
-        <div className="inline-flex items-center gap-2 rounded-full border border-[#FED7AA] bg-[#FFF7ED] px-[10px] py-[4px]">
-          <span className="size-1.5 rounded-full bg-[#EA580C]" />
-          <span className="text-[11px] font-bold leading-normal text-[#9A3412]">
-            Onboarding Mahasiswa • Langkah 1 dari 1
-          </span>
-        </div>
-        <h2 className="text-[24px] font-bold leading-tight text-[#18181B]">
-          Lengkapi Profil Mahasiswa
-        </h2>
-        <p className="text-[13px] font-normal leading-relaxed text-[#475569]">
-          Konfirmasi identitas akademik Anda untuk mengakses Portal Mahasiswa
-          dan mengajukan berkas yudisium.
-        </p>
+    <div className="grid gap-6">
+      <div className="grid gap-2">
+        <h1 className="text-[1.75rem]/9 font-[650] tracking-[-0.02em]">Lengkapi profil Mahasiswa</h1>
+        <p className="text-muted-foreground">Isi data akademik untuk mengakses Portal Mahasiswa.</p>
       </div>
+      {formError && <AuthAlert variant={profileAlreadyCompleted ? "warning" : "error"} role="alert">{formError}</AuthAlert>}
 
-      {formError ? <AuthAlert variant="error">{formError}</AuthAlert> : null}
-
-      {successMessage ? (
-        <AuthAlert variant="success">{successMessage}</AuthAlert>
-      ) : null}
-
-      <form
-        onSubmit={handleSubmit}
-        noValidate
-        className="flex flex-col gap-[18px]"
-      >
-        {/* Nama Lengkap */}
-        <div className="flex flex-col gap-[6px]">
-          <label
-            htmlFor="onboarding-name"
-            className="text-[12px] font-semibold text-[#334155]"
-          >
-            Nama Lengkap
-          </label>
-          <input
-            id="onboarding-name"
-            name="name"
-            type="text"
-            autoComplete="name"
-            placeholder="Sesuai KTM / ijazah"
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value);
-              if (fieldErrors.name) {
-                setFieldErrors((prev) => ({ ...prev, name: undefined }));
-              }
+      <form ref={formRef} onSubmit={handleSubmit} noValidate className="grid gap-4">
+        <AuthField
+          id="onboarding-name" name="name" label="Nama lengkap" autoComplete="name"
+          value={name} disabled={locked} error={fieldErrors.name}
+          onChange={(event) => {
+            setName(event.currentTarget.value);
+            setFieldErrors((current) => ({ ...current, name: undefined }));
+          }}
+        />
+        <div className="grid gap-2">
+          <AuthField
+            id="onboarding-nim" name="nim" label="Nomor Induk Mahasiswa (NIM)" className="font-mono"
+            value={nim} disabled={locked} error={fieldErrors.nim}
+            autoCapitalize="none" spellCheck={false} aria-describedby="onboarding-nim-hint"
+            onChange={(event) => {
+              setNim(event.currentTarget.value);
+              setFieldErrors((current) => ({ ...current, nim: undefined }));
             }}
-            disabled={isSubmitting || profileAlreadyCompleted}
-            aria-invalid={Boolean(fieldErrors.name)}
-            className={`h-[44px] w-full rounded-[8px] border bg-white px-[14px] text-[13px] text-[#0F172A] placeholder:text-[#94A3B8] transition-colors focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:opacity-70 ${
-              fieldErrors.name
-                ? "border-[#DC2626] focus:border-[#DC2626] focus:ring-[#DC2626]/20"
-                : "border-[#CBD5E1] focus:border-[#C8102E] focus:ring-[#C8102E]/20"
-            }`}
           />
-          {fieldErrors.name ? (
-            <p className="text-[12px] font-medium text-[#DC2626]">
-              {fieldErrors.name}
-            </p>
-          ) : null}
+          <p id="onboarding-nim-hint" className="text-sm text-muted-foreground">Sertakan angka nol di depan jika ada.</p>
         </div>
-
-        {/* NIM */}
-        <div className="flex flex-col gap-[6px]">
-          <label
-            htmlFor="onboarding-nim"
-            className="text-[12px] font-semibold text-[#334155]"
-          >
-            Nomor Induk Mahasiswa (NIM)
-          </label>
-          <input
-            id="onboarding-nim"
-            name="nim"
-            type="text"
-            inputMode="numeric"
-            placeholder="Contoh: 3012310001"
-            value={nim}
-            onChange={(e) => {
-              setNim(e.target.value);
-              if (fieldErrors.nim) {
-                setFieldErrors((prev) => ({ ...prev, nim: undefined }));
-              }
-            }}
-            disabled={isSubmitting || profileAlreadyCompleted}
-            aria-invalid={Boolean(fieldErrors.nim)}
-            aria-describedby="onboarding-nim-hint"
-            className={`h-[44px] w-full rounded-[8px] border bg-white px-[14px] text-[13px] text-[#0F172A] placeholder:text-[#94A3B8] transition-colors focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:opacity-70 ${
-              fieldErrors.nim
-                ? "border-[#DC2626] focus:border-[#DC2626] focus:ring-[#DC2626]/20"
-                : "border-[#CBD5E1] focus:border-[#C8102E] focus:ring-[#C8102E]/20"
-            }`}
-          />
-          <p id="onboarding-nim-hint" className="text-[11px] text-[#64748B]">
-            Masukkan NIM lengkap termasuk angka nol di depan jika ada.
-          </p>
-          {fieldErrors.nim ? (
-            <p className="text-[12px] font-medium text-[#DC2626]">
-              {fieldErrors.nim}
-            </p>
-          ) : null}
-        </div>
-
-        {/* Program Studi */}
-        <div className="flex flex-col gap-[6px]">
-          <label
-            htmlFor="onboarding-prodi"
-            className="text-[12px] font-semibold text-[#334155]"
-          >
-            Program Studi
-          </label>
-          <div className="relative">
-            <select
-              id="onboarding-prodi"
-              name="studyProgramCode"
-              value={studyProgramCode}
-              onChange={(e) => {
-                setStudyProgramCode(e.target.value);
-                if (fieldErrors.studyProgramCode) {
-                  setFieldErrors((prev) => ({
-                    ...prev,
-                    studyProgramCode: undefined,
-                  }));
-                }
-              }}
-              disabled={isSubmitting || profileAlreadyCompleted || isLoadingPrograms || Boolean(programsError)}
-              aria-invalid={Boolean(fieldErrors.studyProgramCode)}
-              className={`h-[44px] w-full appearance-none rounded-[8px] border bg-white pl-[14px] pr-[40px] text-[13px] transition-colors focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:opacity-70 ${
-                studyProgramCode ? "text-[#0F172A]" : "text-[#94A3B8]"
-              } ${
-                fieldErrors.studyProgramCode
-                  ? "border-[#DC2626] focus:border-[#DC2626] focus:ring-[#DC2626]/20"
-                  : "border-[#CBD5E1] focus:border-[#C8102E] focus:ring-[#C8102E]/20"
-              }`}
-            >
-              <option value="" disabled>
-                {isLoadingPrograms
-                  ? "Memuat daftar Program Studi..."
-                  : "Pilih Program Studi UISI"}
-              </option>
-              {studyPrograms.map((program) => (
-                <option
-                  key={program.code}
-                  value={program.code}
-                  className="text-[#0F172A]"
-                >
-                  {program.name !== program.code
-                    ? `${program.name} (${program.code})`
-                    : program.code}
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-[#64748B]"
-              aria-hidden="true"
-            />
-          </div>
-          {programsError ? (
-            <div className="flex items-center justify-between text-[12px] text-[#DC2626]">
-              <span>{programsError}</span>
-              <button
-                type="button"
-                onClick={() => void loadStudyPrograms()}
-                className="font-semibold underline underline-offset-2 cursor-pointer"
-              >
-                Muat Ulang
-              </button>
-            </div>
-          ) : null}
-          {fieldErrors.studyProgramCode ? (
-            <p className="text-[12px] font-medium text-[#DC2626]">
-              {fieldErrors.studyProgramCode}
-            </p>
-          ) : null}
-        </div>
-
-        <button
-          type={profileAlreadyCompleted ? "button" : "submit"}
-          onClick={profileAlreadyCompleted ? () => void refreshUser() : undefined}
-          disabled={isSubmitting || (!profileAlreadyCompleted && (isLoadingPrograms || Boolean(programsError) || studyPrograms.length === 0))}
-          className="mt-1 flex h-[46px] w-full items-center justify-center gap-2 rounded-[8px] bg-[#C8102E] px-[20px] text-[14px] font-bold text-white transition-colors hover:bg-[#A60D26] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/35 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
-        >
-          {isSubmitting ? (
+        <div className="grid gap-2">
+          <Label id="onboarding-prodi-label" htmlFor="onboarding-prodi">Program Studi</Label>
+          {isLoadingPrograms ? (
             <>
-              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-              <span>Menyimpan Profil...</span>
+              <Skeleton aria-hidden className="h-11" />
+              <p role="status" className="text-sm text-muted-foreground">Memuat daftar Program Studi…</p>
+            </>
+          ) : programsError ? (
+            <>
+              <AuthAlert variant="error">{programsError}</AuthAlert>
+              <Button type="button" variant="outline" className="justify-self-start" onClick={() => {
+                setIsLoadingPrograms(true);
+                setProgramsError(null);
+                setProgramAttempt((attempt) => attempt + 1);
+              }}>Coba lagi</Button>
             </>
           ) : (
-            <span>{profileAlreadyCompleted ? "Lanjutkan ke Portal" : "Simpan & Lanjutkan ke Portal"}</span>
+            <Select.Root<string>
+              name="studyProgramCode" items={programChoices} value={studyProgramCode || null}
+              required disabled={locked || !programChoices.length} modal={false}
+              onValueChange={(value) => {
+                setStudyProgramCode(value ?? "");
+                setFieldErrors((current) => ({ ...current, studyProgramCode: undefined }));
+              }}
+            >
+              <Select.Trigger
+                id="onboarding-prodi"
+                aria-labelledby="onboarding-prodi-label"
+                aria-invalid={Boolean(fieldErrors.studyProgramCode)}
+                aria-describedby={fieldErrors.studyProgramCode ? "onboarding-prodi-error" : undefined}
+                className="control-focus flex min-h-[var(--control-min-height)] w-full min-w-0 items-center justify-between gap-3 rounded-md border border-input bg-surface px-3 py-2 text-start text-base leading-6 text-foreground motion-safe:transition-colors hover:bg-background disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60 aria-invalid:border-destructive"
+              >
+                <Select.Value placeholder="Pilih Program Studi" className="min-w-0 break-words data-[placeholder]:text-muted-foreground" />
+                <Select.Icon render={<ChevronDown aria-hidden className="size-4 shrink-0 text-muted-foreground" />} />
+              </Select.Trigger>
+              <Select.Portal>
+                <Select.Positioner alignItemWithTrigger={false} align="start" sideOffset={6} collisionPadding={12} className="z-50">
+                  <Select.Popup
+                    className="max-h-[min(20rem,var(--available-height))] w-(--anchor-width) overflow-y-auto overscroll-contain rounded-lg border bg-surface text-foreground shadow-sm"
+                    transition={{ duration: 0.17, ease: "easeOut" }}
+                    exitTransition={{ duration: 0.12, ease: "easeIn" }}
+                  >
+                    <Select.List aria-labelledby="onboarding-prodi-label" className="p-1">
+                      {programChoices.map(({ value, name, label }) => (
+                        <Select.Item
+                          key={value} value={value} label={label} aria-label={label}
+                          className="grid min-h-11 cursor-default grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-2 rounded-md px-2 py-2 text-sm leading-5 outline-none data-[highlighted]:bg-selection-surface data-[selected]:font-semibold"
+                        >
+                          <Select.ItemIndicator className="col-start-1 row-start-1 text-primary" aria-hidden>
+                            <Check className="size-4" />
+                          </Select.ItemIndicator>
+                          <Select.ItemText className="col-start-2 row-start-1 break-words">{name}</Select.ItemText>
+                          {name !== value && <span aria-hidden className="col-start-3 row-start-1 rounded border px-1.5 font-mono text-xs text-muted-foreground">{value}</span>}
+                        </Select.Item>
+                      ))}
+                    </Select.List>
+                  </Select.Popup>
+                </Select.Positioner>
+              </Select.Portal>
+            </Select.Root>
           )}
-        </button>
+          {fieldErrors.studyProgramCode && <p id="onboarding-prodi-error" className="text-sm text-destructive">{fieldErrors.studyProgramCode}</p>}
+        </div>
+
+        {profileAlreadyCompleted ? (
+          <Button type="button" onClick={() => void refreshUser()}>Lanjutkan ke Portal</Button>
+        ) : (
+          <>
+            <p className="text-sm text-muted-foreground">Profil hanya bisa disimpan sekali.</p>
+            <Button type="submit" disabled={isSubmitting || isLoadingPrograms || !studyPrograms.length}>
+              {isSubmitting ? "Menyimpan profil…" : "Simpan & Lanjutkan ke Portal"}
+            </Button>
+          </>
+        )}
       </form>
 
-      {/* Info Box */}
-      <div className="rounded-[8px] border border-[#FED7AA] bg-[#FFF7ED] px-[14px] py-[12px]">
-        <p className="text-[11px] font-medium leading-relaxed text-[#9A3412]">
-          Pastikan Nama, NIM, dan Program Studi sudah benar. Data profil hanya
-          diisi satu kali dan digunakan untuk penugasan verifikasi ke Kaprodi
-          terkait.
-        </p>
-      </div>
-
-      <div className="flex items-center justify-between border-t border-[#E2E8F0] pt-3">
-        <span className="text-[12px] text-[#64748B]">
-          Ingin masuk dengan akun lain?
-        </span>
-        <LogoutButton
-          className="h-[34px] px-3 text-[12px]"
-          onError={(msg) => setFormError(msg)}
-        />
+      <div className="flex items-center justify-end border-t pt-4">
+        <LogoutButton onError={setFormError} />
       </div>
     </div>
   );

@@ -1,127 +1,72 @@
 import type { ReactNode } from "react";
-
-interface AuthShellProps {
-  children: ReactNode;
-  periodTitle?: string;
-  periodSubtitle?: string;
-}
+import Image from "next/image";
+import { AuthParticles } from "@/components/auth/auth-particles";
+import { ToastSlot } from "@/components/ui/toast";
+import { cn } from "@/lib/utils";
 
 export function AuthShell({
   children,
-  periodTitle = "Periode Yudisium Gasal 2026/2027",
-  periodSubtitle = "Gunakan akun SSO / Email UISI resmi Anda untuk masuk.",
-}: AuthShellProps) {
+  withPhoto = false,
+  animateParticles = false,
+  contentClassName,
+  toastClassName,
+}: {
+  children: ReactNode;
+  withPhoto?: boolean;
+  animateParticles?: boolean;
+  contentClassName?: string;
+  toastClassName?: string;
+}) {
   return (
-    <div className="flex min-h-screen w-full flex-col bg-[#F8FAFC] lg:flex-row">
-      {/* Mobile Compact Brand Header */}
-      <header
-        className="flex items-center justify-between px-5 py-4 text-white lg:hidden"
-        style={{
-          backgroundImage:
-            "linear-gradient(115.8deg, rgb(200, 16, 46) 0%, rgb(153, 27, 27) 71.429%)",
-        }}
-      >
-        <div className="flex items-center gap-3">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/assets/logo-siyudisium.svg"
-            alt="Logo SIYudisium UISI"
-            width={38}
-            height={38}
-            className="h-[38px] w-[38px] shrink-0"
-          />
-          <div className="flex flex-col leading-tight">
-            <span className="text-[16px] font-bold text-white">
-              SIYudisium UISI
-            </span>
-            <span className="text-[11px] font-medium text-[#FED7AA]">
-              Universitas Internasional Semen Indonesia
-            </span>
-          </div>
-        </div>
-        <span className="hidden rounded-full border border-white/25 bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-white sm:inline-flex">
-          Gasal 2026/2027
-        </span>
-      </header>
-
-      {/* Desktop Left Brand Panel (exact Figma 580px split panel) */}
-      <aside
-        className="hidden lg:flex lg:w-[580px] lg:shrink-0 lg:flex-col lg:justify-between lg:p-[56px]"
-        style={{
-          backgroundImage:
-            "linear-gradient(115.8deg, rgb(200, 16, 46) 0%, rgb(153, 27, 27) 71.429%)",
-        }}
-      >
-        <div className="flex flex-col items-start gap-[26px]">
-          <div className="flex items-center gap-[14px]">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/assets/logo-siyudisium.svg"
-              alt="Logo SIYudisium UISI"
-              width={46}
-              height={46}
-              className="h-[46px] w-[46px] shrink-0"
-            />
-            <div className="flex flex-col gap-[2px] leading-normal">
-              <p className="text-[20px] font-bold text-white">
-                SIYudisium UISI
-              </p>
-              <p className="text-[12px] font-medium text-[#FED7AA]">
-                Universitas Internasional Semen Indonesia
-              </p>
+    <div
+      data-auth-photo={withPhoto || undefined}
+      className={cn(
+        "grid min-h-dvh grid-rows-[auto_1fr] bg-surface",
+        withPhoto && "lg:grid-cols-[2fr_3fr] lg:grid-rows-[auto]",
+      )}
+    >
+      <div className={cn(
+        "min-w-0 border-b bg-background",
+        withPhoto && "lg:sticky lg:top-0 lg:h-dvh lg:self-start lg:isolate lg:overflow-hidden lg:border-r lg:border-b-0",
+      )}>
+        <header className={cn("px-6 py-4 lg:px-8", withPhoto && "lg:relative lg:z-10")}>
+          <div className={cn(withPhoto && "lg:w-fit lg:rounded-md lg:bg-surface/95 lg:px-3 lg:py-2")}>
+            {/* The PNG's visible bounds are 643 × 216, offset by (32, 69). */}
+            <div className="relative h-10 w-[119.1px] overflow-hidden">
+              <Image
+                src="/assets/auth/LogoSIYudisium1.png"
+                width={709}
+                height={354}
+                alt="SIYudisium UISI"
+                className="absolute -top-[12.78px] -left-[5.93px] h-[65.56px] w-[131.3px] max-w-none"
+              />
             </div>
           </div>
-
-          <div className="h-[4px] w-[72px] rounded-full bg-[#FDBA74]" />
-
-          <h1 className="max-w-[468px] text-[28px] font-bold leading-snug text-white">
-            Yudisium &amp; Wisuda Management
-          </h1>
-
-          <p className="max-w-[468px] text-[14px] font-normal leading-relaxed text-[#FEE2E2]">
-            Sistem Informasi Pengajuan, Verifikasi Berkas, dan Pelacakan Status
-            Yudisium serta Wisuda. Satu pintu masuk untuk Mahasiswa, 6 Unit
-            Verifikator, dan Admin.
-          </p>
-
-          <ul className="flex max-w-[468px] flex-col gap-[12px] text-[13px] font-medium leading-relaxed text-[#FFF7ED]">
-            <li>
-              • Verifikasi paralel 6 pihak (Kaprodi, Perpus, Keuangan,
-              Kemahasiswaan, Lab, Admin)
-            </li>
-            <li>
-              • Notifikasi email otomatis &amp; catatan penolakan inline tanpa
-              pop-up
-            </li>
-            <li>
-              • Akses Daftar Wisudawan terbuka otomatis setelah 6/6 disetujui
-            </li>
-          </ul>
-        </div>
-
-        <div className="flex w-full items-center gap-[16px] rounded-[14px] border border-white/28 bg-white/14 px-[18px] py-[16px]">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/assets/badge-yudisium-period.svg"
-            alt="Ilustrasi Periode Yudisium"
-            width={98}
-            height={70}
-            className="h-[70px] w-[98px] shrink-0"
-          />
-          <div className="flex flex-col gap-[4px] leading-snug">
-            <p className="text-[13px] font-bold text-white">{periodTitle}</p>
-            <p className="max-w-[310px] text-[12px] font-normal text-[#FDBA74]">
-              {periodSubtitle}
-            </p>
+        </header>
+        {withPhoto && (
+          <div className="absolute inset-0 hidden lg:block">
+            <Image
+              src="/assets/auth/wisuda.webp"
+              fill
+              sizes="(min-width: 1024px) 40vw, 0px"
+              alt="Ilustrasi wisudawan di kampus UISI"
+              className="object-cover object-[65%_65%]"
+            />
+            {animateParticles && <AuthParticles />}
           </div>
-        </div>
-      </aside>
-
-      {/* Right Content Area */}
-      <main className="flex flex-1 flex-col items-center justify-center bg-[#F8FAFC] px-4 py-8 sm:px-6 lg:px-10">
-        <div className="w-full max-w-[480px] rounded-[16px] border border-[#E2E8F0] bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-[40px]">
-          {children}
-        </div>
+        )}
+      </div>
+      <main className={cn(
+        "relative isolate grid min-w-0 grid-rows-[auto_1fr] px-6 py-8 sm:py-12",
+        withPhoto && "bg-[radial-gradient(ellipse_at_50%_42%,var(--surface)_30%,var(--waiting-surface)_100%)] lg:grid-rows-[minmax(min-content,1fr)_auto_minmax(0,1fr)] lg:py-4",
+      )}>
+        {animateParticles && <AuthParticles variant="form" />}
+        <ToastSlot className={cn("relative z-20 min-w-0", toastClassName)} />
+        <div className={cn(
+          "relative z-10 w-full max-w-[440px] justify-self-center self-center",
+          withPhoto && "max-lg:self-start lg:py-6 xl:py-8",
+          contentClassName,
+        )}>{children}</div>
       </main>
     </div>
   );

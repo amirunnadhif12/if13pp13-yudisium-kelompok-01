@@ -20,11 +20,15 @@ export async function fetchGoogleLinkStatus(): Promise<GoogleLinkStatus | null> 
     if (!response.ok) return null;
     const payload = await response.json().catch(() => null);
     const data = payload?.data;
-    if (typeof data?.canLinkGoogle !== "boolean") return null;
+    if (
+      typeof data?.canLinkGoogle !== "boolean" ||
+      typeof data.hasLocalPassword !== "boolean" ||
+      typeof data.googleLinked !== "boolean"
+    ) return null;
     return {
       canLinkGoogle: data.canLinkGoogle,
-      hasLocalPassword: Boolean(data.hasLocalPassword),
-      googleLinked: Boolean(data.googleLinked),
+      hasLocalPassword: data.hasLocalPassword,
+      googleLinked: data.googleLinked,
     };
   } catch {
     return null;
