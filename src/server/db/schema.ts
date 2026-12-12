@@ -12,6 +12,7 @@ export const users = pgTable("users", {
   name: text().notNull(),
   email: text().notNull(),
   emailVerified: boolean("email_verified").notNull().default(false),
+  emailVerificationRequired: boolean("email_verification_required").notNull().default(false),
   image: text(),
   role: text({ enum: roles }).notNull().default("mahasiswa"),
   verifierUnit: text("verifier_unit", { enum: verifierUnits }),

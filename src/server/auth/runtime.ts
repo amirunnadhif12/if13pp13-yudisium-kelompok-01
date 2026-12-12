@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { connectDatabase } from "../db";
 import { readAuthConfig } from "./config";
+import { createVerificationSender } from "./email-delivery";
 import { createGoogleProvider } from "./google-provider";
 import { errorResponse } from "./http";
 import {
@@ -20,7 +21,7 @@ function ensureServices() {
     if (!connectionString) throw new Error("DATABASE_URL is required");
     const provider = config.google ? createGoogleProvider(config.google) : undefined;
     const { db } = connectDatabase(connectionString);
-    routes = createAuthRoutes(db, config, provider);
+    routes = createAuthRoutes(db, config, provider, createVerificationSender(process.env));
     metaRoutes = createAuthMetaRoutes(db, config);
   }
   return { routes, metaRoutes };

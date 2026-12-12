@@ -24,13 +24,14 @@ export function cookies(response: Response): string[] {
 
 const locations = {
   signUp: ["/api/auth/sign-up", "POST"], signIn: ["/api/auth/sign-in", "POST"],
+  verifyEmail: ["/api/auth/email/verify", "POST"], resendEmailCode: ["/api/auth/email/resend", "POST"],
   me: ["/api/auth/me", "GET"], profile: ["/api/students/me/profile", "PUT"], logout: ["/api/auth/logout", "POST"],
   googleAuthorize: ["/api/auth/google/authorize", "POST"], googleLink: ["/api/auth/google/link", "POST"],
   googleCallback: ["/api/auth/callback/google", "GET"],
 } as const;
 
-export function createClient(routes: AuthRoutes) {
-  return async (name: keyof AuthRoutes, status: number | readonly number[], opts: { input?: unknown; cookies?: string[]; query?: string; origin?: string; contentType?: string } = {}) => {
+export function createClient(routes: AuthRoutes, codes?: Map<string, string>) {
+  const client = async (name: keyof AuthRoutes, status: number | readonly number[], opts: { input?: unknown; cookies?: string[]; query?: string; origin?: string; contentType?: string; verify?: boolean } = {}): Promise<Response> => {
     const [path, method] = locations[name];
     const headers = new Headers();
     if (opts.cookies) headers.set("Cookie", opts.cookies.join("; "));
@@ -43,8 +44,14 @@ export function createClient(routes: AuthRoutes) {
     }));
     assert.ok(typeof status === 'number' ? response.status === status : status.includes(response.status), await response.clone().text());
     await assertContract(path, method, response);
+    if (name === "signUp" && response.status === 201 && codes && opts.verify !== false) {
+      const code = codes.get((opts.input as { email: string }).email.trim().toLowerCase());
+      assert.ok(code);
+      await client("verifyEmail", 200, { input: { code }, cookies: cookies(response) });
+    }
     return response;
   };
+  return client;
 }
 export type Client = ReturnType<typeof createClient>;
 

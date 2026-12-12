@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:net";
 import { setTimeout } from "node:timers/promises";
+import { SMTPServer } from "smtp-server";
 
 const testUrl = new URL(process.env.YUDISIUM_TEST_DATABASE_URL ?? "");
 assert.equal(testUrl.hostname, "127.0.0.1");
@@ -14,11 +15,35 @@ await once(socket, "listening");
 const { port } = socket.address();
 await new Promise((resolve) => socket.close(resolve));
 const origin = `http://127.0.0.1:${port}`;
+const codes = new Map();
+const mail = new SMTPServer({
+  authOptional: true,
+  disabledCommands: ["AUTH", "STARTTLS"],
+  async onData(stream, session, done) {
+    try {
+      let message = "";
+      for await (const chunk of stream) message += chunk.toString();
+      const code = /^([0-9]{6})\r?$/m.exec(message)?.[1];
+      assert.ok(code, "Verification code must be on its own line in the text email");
+      assert.ok(/Content-Type: text\/html\b/i.test(message) && message.replace(/=\r?\n/g, "").includes(`>${code}</code>`),
+        "HTML email must preserve the same contiguous code");
+      codes.set(session.envelope.rcptTo[0].address, code);
+      done();
+    } catch (error) {
+      done(error);
+    }
+  },
+});
+await new Promise((resolve, reject) => {
+  mail.once("error", reject);
+  mail.listen(0, "127.0.0.1", resolve);
+});
 const child = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", String(port)], {
   windowsHide: true,
   env: {
     ...process.env, AUTH_ORIGIN: origin, DATABASE_URL: testUrl.toString(),
     AUTH_SECRET: randomBytes(32).toString("base64url"),
+    AUTH_SMTP_URL: `smtp://127.0.0.1:${mail.server.address().port}`, AUTH_SMTP_FROM: "test@example.test",
     STUDY_PROGRAM_CODES: "TEST",
     GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "", NEXT_TELEMETRY_DISABLED: "1",
   },
@@ -53,7 +78,13 @@ try {
   await expect("GET", "/api/auth/google/link-status", 401);
   const catalog = await expect("GET", "/api/students/study-programs", 200);
   assert.deepEqual((await catalog.json()).data.codes, ["IF", "SI", "DKV", "MN", "AK", "ES", "TK", "TL", "TIP", "MR"]);
-  await expect("POST", "/api/auth/sign-up", 201, { name: "HTTP Smoke", email, password });
+  const registration = await expect("POST", "/api/auth/sign-up", 201, { name: "HTTP Smoke", email, password });
+  assert.deepEqual((await registration.json()).data, { nextAction: "verifyEmail", codeSent: true });
+  const pending = await expect("POST", "/api/auth/sign-in", 403, { email, password });
+  assert.equal((await pending.json()).error.code, "EMAIL_VERIFICATION_REQUIRED");
+  const code = codes.get(email);
+  assert.ok(code);
+  await expect("POST", "/api/auth/email/verify", 200, { code }, registration.headers.getSetCookie()[0].split(";")[0]);
   const login = await expect("POST", "/api/auth/sign-in", 200, { email, password });
   const cookie = login.headers.getSetCookie().find((value) => value.startsWith("yudisium_session=")).split(";")[0];
   const linkStatus = await expect("GET", "/api/auth/google/link-status", 200, undefined, cookie);
@@ -86,10 +117,11 @@ try {
   assert.equal(specResponse.status, 200);
   const spec = await specResponse.json();
   assert.equal(spec.openapi, "3.1.0");
-  assert.equal(Object.keys(spec.paths).length, 11);
+  assert.equal(Object.keys(spec.paths).length, 13);
   for (const [path, method] of [
     ["/api/auth/google/authorize", "post"], ["/api/auth/google/link", "post"],
     ["/api/auth/callback/google", "get"], ["/api/auth/sign-in", "post"],
+    ["/api/auth/email/verify", "post"], ["/api/auth/email/resend", "post"],
     ["/api/auth/me", "get"], ["/api/auth/logout", "post"],
     ["/api/auth/google/link-status", "get"], ["/api/students/study-programs", "get"],
   ]) assert.ok(spec.paths[path][method]);
@@ -101,15 +133,15 @@ try {
   assert.ok((await scalar.text()).includes("/api/doc"));
   const raw = await fetch(origin + "/api/auth/internal/application-session", { method: "POST" });
   assert.equal(raw.status, 404);
-  console.log("PASS: Next.js HTTP, auth and link status, onboarding catalog, OAuth without credentials, OpenAPI and Scalar");
+  console.log("PASS: Next.js HTTP, SMTP verification, auth and link status, onboarding catalog, OAuth without credentials, OpenAPI and Scalar");
   if (process.env.YUDISIUM_PLAYWRIGHT_MODULE) {
     const { runAuthBrowserSmoke } = await import("./test-auth-browser.mjs");
-    await runAuthBrowserSmoke(origin, testUrl.toString());
+    await runAuthBrowserSmoke(origin, testUrl.toString(), (email) => codes.get(email));
   }
 } catch (error) {
   console.error(output);
   throw error;
 } finally {
   if (child.exitCode === null) child.kill();
-  await finished;
+  await Promise.all([finished, new Promise((resolve) => mail.close(resolve))]);
 }

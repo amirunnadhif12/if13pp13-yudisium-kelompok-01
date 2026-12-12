@@ -9,6 +9,9 @@ export const errors = {
   RATE_LIMITED: [429, "Terlalu banyak percobaan. Coba lagi nanti."],
   SERVICE_UNAVAILABLE: [503, "Layanan sementara tidak tersedia."],
   EMAIL_ALREADY_REGISTERED: [409, "Email sudah terdaftar."],
+  EMAIL_VERIFICATION_REQUIRED: [403, "Verifikasi email untuk mengaktifkan akun."],
+  EMAIL_VERIFICATION_SESSION_EXPIRED: [401, "Sesi verifikasi berakhir. Masuk dengan email dan kata sandi untuk melanjutkan."],
+  INVALID_EMAIL_CODE: [400, "Kode salah, sudah digunakan, atau kedaluwarsa. Periksa kode atau minta kode baru."],
   INVALID_CREDENTIALS: [401, "Email atau password tidak valid."],
   UNAUTHENTICATED: [401, "Sesi tidak tersedia atau sudah berakhir."],
   REAUTHENTICATION_FAILED: [403, "Kredensial akun tidak dapat dikonfirmasi."],
@@ -47,10 +50,10 @@ export function redirect(location: string, cookies: Headers) {
   return new Response(null, { status: 303, headers });
 }
 
-export function errorResponse(error: unknown, requestId: string, callback = false) {
+export function errorResponse(error: unknown, requestId: string, callback = false, cookies?: Headers) {
   const failure = error instanceof HttpError ? error : new HttpError("SERVICE_UNAVAILABLE");
   const [status, message] = errors[failure.code];
-  const headers = responseHeaders();
+  const headers = responseHeaders(cookies);
   if (callback) headers.set("Referrer-Policy", "no-referrer");
   if (failure.retryAfter) headers.set("Retry-After", String(failure.retryAfter));
   audit(failure.code, requestId);

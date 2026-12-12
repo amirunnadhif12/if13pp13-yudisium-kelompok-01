@@ -1,21 +1,25 @@
 import { and, eq } from "drizzle-orm";
+import { APIError } from "better-auth/api";
 import { uniqueConstraint, type Database } from "../db";
 import { authAccounts, users } from "../db/schema";
 import type { AuthConfig } from "./config";
 import { createLocalUser, verifyLocalPassword } from "./credentials";
+import type { SendVerificationCode } from "./email-delivery";
+import { createEmailVerificationChallenge } from "./email-verification";
 import { createGoogleFlow } from "./google";
 import type { GoogleProvider } from "./google-provider";
-import { audit, endpoint, HttpError, ok, readInput, responseHeaders } from "./http";
+import { audit, endpoint, errorResponse, HttpError, ok, readInput, responseHeaders } from "./http";
 import { authUser } from "./policy";
 import { completeStudentProfile } from "./profile";
 import { limitRequest } from "./rate-limit";
 import { requireSession } from "./require-session";
 import { createSessionService } from "./session";
-import { emptyInput, linkInput, signInInput, signUpInput, studentProfileInput } from "./validation";
+import { emailCodeInput, emptyInput, linkInput, signInInput, signUpInput, studentProfileInput } from "./validation";
 
-export function createAuthRoutes(db: Database, config: AuthConfig, provider?: GoogleProvider) {
-  const auth = createSessionService(db, config);
+export function createAuthRoutes(db: Database, config: AuthConfig, provider?: GoogleProvider, sendCode?: SendVerificationCode) {
+  const auth = createSessionService(db, config, sendCode);
   const oauth = createGoogleFlow(db, config, auth, provider);
+  const verification = createEmailVerificationChallenge(db, config);
   const limit = (request: Request, action: string, identity?: string) =>
     limitRequest(db, config, request.headers, action, identity);
 
@@ -23,24 +27,56 @@ export function createAuthRoutes(db: Database, config: AuthConfig, provider?: Go
     signUp: endpoint(async (request, id) => {
       const { name, email, password } = await readInput(request, config.origin, signUpInput);
       await limit(request, "sign-up", email);
+      if (!sendCode) throw new HttpError("SERVICE_UNAVAILABLE");
       const passwordHash = await (await auth.password()).hash(password);
+      let user;
       try {
-        const user = await createLocalUser(db, { name, email, passwordHash, role: "mahasiswa", verifierUnit: null });
-        audit("STUDENT_REGISTERED", id, user.id);
+        user = await createLocalUser(db, { name, email, passwordHash, role: "mahasiswa", verifierUnit: null, emailVerificationRequired: true });
       } catch (error) {
         if (uniqueConstraint(error) === "users_email_unique") throw new HttpError("EMAIL_ALREADY_REGISTERED");
         throw error;
       }
-      return ok({ nextAction: "signIn" }, 201);
+      audit("STUDENT_REGISTERED", id, user.id);
+      const codeSent = await auth.sendVerificationCode(user.email).then(() => true, () => {
+        audit("EMAIL_CODE_DELIVERY_FAILED", id);
+        return false;
+      });
+      return ok({ nextAction: "verifyEmail", codeSent }, 201, await verification.start(user.id));
     }),
     signIn: endpoint(async (request, id) => {
       const input = await readInput(request, config.origin, signInInput);
       await limit(request, "sign-in", input.email);
-      const [user] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email));
+      const [user] = await db.select({ id: users.id, emailVerified: users.emailVerified,
+        emailVerificationRequired: users.emailVerificationRequired }).from(users).where(eq(users.email, input.email));
       if (!await verifyLocalPassword(db, auth, user?.id, input.password) || !user) throw new HttpError("INVALID_CREDENTIALS");
+      if (user.emailVerificationRequired && !user.emailVerified) {
+        return errorResponse(new HttpError("EMAIL_VERIFICATION_REQUIRED"), id, false, await verification.start(user.id));
+      }
       const { headers, response } = await auth.issue(request.headers, user.id);
       audit("PASSWORD_SIGNED_IN", id, user.id);
       return ok(response, 200, headers);
+    }),
+    resendEmailCode: endpoint(async (request) => {
+      await readInput(request, config.origin, emptyInput);
+      const user = await verification.pendingUser(request.headers);
+      await limitRequest(db, config, request.headers, "email-otp-resend", user.id, 3);
+      await auth.sendVerificationCode(user.email);
+      return ok({ codeSent: true });
+    }),
+    verifyEmail: endpoint(async (request, id) => {
+      const { code } = await readInput(request, config.origin, emailCodeInput);
+      const user = await verification.pendingUser(request.headers);
+      await limit(request, "email-otp-verify", user.id);
+      try {
+        await auth.verifyEmailCode(user.email, code);
+      } catch (error) {
+        if (error instanceof APIError && ["INVALID_OTP", "OTP_EXPIRED", "TOO_MANY_ATTEMPTS"].includes(error.body?.code ?? "")) {
+          throw new HttpError("INVALID_EMAIL_CODE");
+        }
+        throw error;
+      }
+      audit("EMAIL_VERIFIED", id, user.id);
+      return ok({ email: user.email, nextAction: "signIn" }, 200, verification.clear());
     }),
     me: endpoint(async (request) => {
       const { principal } = await requireSession(auth, request.headers);

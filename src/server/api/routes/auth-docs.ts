@@ -1,6 +1,6 @@
 import { createRoute, type OpenAPIHono, type RouteConfig, z } from "@hono/zod-openapi";
 import { errors } from "../../auth/http";
-import { emptyInput, linkInput, signInInput, signUpInput, studentProfileInput } from "../../auth/validation";
+import { emailCodeInput, emptyInput, linkInput, signInInput, signUpInput, studentProfileInput } from "../../auth/validation";
 import { authorizationStart, callbackQuery, currentUser, errorBody, signUpResult } from "../schemas/auth";
 
 const noStore = { "Cache-Control": { required: true, schema: { type: "string" as const, const: "no-store" } } };
@@ -67,11 +67,11 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
     createRoute({
       method: "post", path: "/auth/sign-up", operationId: "signUpStudent", tags: ["Autentikasi"],
       summary: "Daftar akun Mahasiswa",
-      description: "Role ditetapkan server. Payload dengan role atau unit ditolak. Lanjutkan dengan Sign In setelah akun dibuat.",
+      description: "Role ditetapkan server. Akun publik baru harus memverifikasi email sebelum masuk. Cookie verifikasi mengikat browser ke akun yang baru dibuat.",
       parameters: [originParameter], security: [], request: request(signUpInput),
       responses: {
         ...writeErrors,
-        201: success("Akun dibuat.", signUpResult),
+        201: success("Akun dibuat dan menunggu verifikasi email.", signUpResult, true),
         409: failure("EMAIL_ALREADY_REGISTERED"),
       },
     }),
@@ -84,6 +84,30 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
         ...writeErrors,
         200: success("Sesi dibuat dan akun aktif dikembalikan.", currentUser, true),
         401: failure("INVALID_CREDENTIALS"),
+        403: { ...failure("CSRF_ORIGIN_REJECTED", "EMAIL_VERIFICATION_REQUIRED"), headers: { ...noStore, ...cookie } },
+      },
+    }),
+    createRoute({
+      method: "post", path: "/auth/email/verify", operationId: "verifyRegistrationEmail", tags: ["Autentikasi"],
+      summary: "Verifikasi email dengan kode enam digit",
+      description: "Memerlukan cookie verifikasi dari Sign Up atau Sign In. Kode dipakai sekali dan verifikasi tidak menerbitkan sesi login.",
+      parameters: [originParameter], security: [], request: request(emailCodeInput),
+      responses: {
+        ...writeErrors,
+        200: success("Email terverifikasi.", z.strictObject({ email: z.email(), nextAction: z.literal("signIn") }), true),
+        400: failure("BAD_REQUEST", "INVALID_EMAIL_CODE"),
+        401: failure("EMAIL_VERIFICATION_SESSION_EXPIRED"),
+      },
+    }),
+    createRoute({
+      method: "post", path: "/auth/email/resend", operationId: "resendRegistrationCode", tags: ["Autentikasi"],
+      summary: "Kirim ulang kode verifikasi email",
+      description: "Memerlukan cookie verifikasi. Kode yang baru menggantikan kode sebelumnya.",
+      parameters: [originParameter], security: [], request: request(emptyInput),
+      responses: {
+        ...writeErrors,
+        200: success("Kode baru dikirim.", z.strictObject({ codeSent: z.literal(true) })),
+        401: failure("EMAIL_VERIFICATION_SESSION_EXPIRED"),
       },
     }),
     createRoute({

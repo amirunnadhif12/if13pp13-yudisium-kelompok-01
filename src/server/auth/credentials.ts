@@ -13,7 +13,7 @@ export async function verifyLocalPassword(db: Database, auth: SessionService, us
 }
 
 export async function createLocalUser(db: Database, input: {
-  name: string; email: string; passwordHash: string;
+  name: string; email: string; passwordHash: string; emailVerificationRequired?: boolean;
 } & ({ role: "mahasiswa" | "admin"; verifierUnit: null } | {
   role: "verifikator"; verifierUnit: NonNullable<typeof users.$inferSelect.verifierUnit>;
 })) {
@@ -21,6 +21,7 @@ export async function createLocalUser(db: Database, input: {
   return db.transaction(async (tx) => {
     const [user] = await tx.insert(users).values({
       id, name: input.name, email: input.email, role: input.role, verifierUnit: input.verifierUnit,
+      emailVerificationRequired: input.emailVerificationRequired,
     }).returning();
     await tx.insert(authAccounts).values({
       id: randomUUID(), accountId: id, userId: id, providerId: "credential", password: input.passwordHash,

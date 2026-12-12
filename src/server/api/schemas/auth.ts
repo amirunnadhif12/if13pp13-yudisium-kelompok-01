@@ -28,7 +28,8 @@ export const currentUser = z.union([
 ]).openapi("CurrentUser");
 
 export const signUpResult = z.strictObject({
-  nextAction: z.literal("signIn"),
+  nextAction: z.literal("verifyEmail"),
+  codeSent: z.boolean(),
 }).openapi("SignUpResult");
 
 export const authorizationStart = z.strictObject({
