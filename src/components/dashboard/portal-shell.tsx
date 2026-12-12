@@ -5,6 +5,8 @@ import Link from "next/link";
 import { AuthAlert } from "@/components/auth/auth-alert";
 import { useAuth } from "@/components/auth/auth-provider";
 import { LogoutButton } from "@/components/auth/logout-button";
+import { buttonVariants } from "@/components/ui/button";
+import { ToastSlot } from "@/components/ui/toast";
 import { VERIFIER_UNIT_LABELS } from "@/lib/auth-types";
 
 interface PortalShellProps {
@@ -32,7 +34,7 @@ export function PortalShell({
     <div className="flex min-h-screen flex-col bg-[#F8FAFC]">
       {/* Top Navbar */}
       <header className="border-b border-[#E2E8F0] bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-3">
             <div
               className="flex size-10 shrink-0 items-center justify-center rounded-[10px]"
@@ -63,11 +65,11 @@ export function PortalShell({
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-            {googleLinkStatus?.canLinkGoogle ? (
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            {googleLinkStatus?.canLinkGoogle && !googleLinkStatus.googleLinked ? (
               <Link
                 href="/auth/link"
-                className="inline-flex h-[38px] items-center justify-center rounded-[8px] border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-[12px] font-semibold text-[#334155] transition-colors hover:border-[#CBD5E1] hover:bg-white sm:px-3"
+                className={buttonVariants({ variant: "outline", size: "sm" })}
               >
                 Tautkan Google
               </Link>
@@ -76,6 +78,8 @@ export function PortalShell({
           </div>
         </div>
       </header>
+
+      <ToastSlot className="px-4 pt-4 empty:hidden sm:px-6 lg:px-8" />
 
       {/* Main Content */}
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-8 sm:px-6">

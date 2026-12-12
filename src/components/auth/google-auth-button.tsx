@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { LoaderIcon } from "@/components/auth/auth-icons";
+import { Button as PressButton } from "@animate-ui/react/primitives/buttons/button";
+import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 interface GoogleAuthButtonProps {
@@ -63,20 +64,15 @@ export function GoogleAuthButton({
   }
 
   return (
-    <button
+    <PressButton
       type="button"
+      tapScale={0.985}
       onClick={handleGoogleAuth}
       disabled={disabled || isRedirecting}
-      className={cn(
-        "flex h-[46px] w-full items-center justify-center gap-2.5 rounded-[8px] border border-[#CBD5E1] bg-white px-4 text-[14px] font-semibold text-[#1E293B] transition-colors hover:bg-[#F8FAFC] hover:border-[#94A3B8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/25 focus-visible:border-[#C8102E] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer",
-        className
-      )}
+      className={cn(buttonVariants({ variant: "outline" }), "border-border", className)}
     >
       {isRedirecting ? (
-        <>
-          <LoaderIcon className="size-4 animate-spin text-[#475569]" />
-          <span>Menghubungkan ke Google...</span>
-        </>
+        "Membuka Google…"
       ) : (
         <>
           <svg
@@ -108,6 +104,6 @@ export function GoogleAuthButton({
           <span>{label}</span>
         </>
       )}
-    </button>
+    </PressButton>
   );
 }
