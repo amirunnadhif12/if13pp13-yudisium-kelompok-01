@@ -9,13 +9,11 @@ export function AuthShell({
   withPhoto = false,
   animateParticles = false,
   contentClassName,
-  toastClassName,
 }: {
   children: ReactNode;
   withPhoto?: boolean;
   animateParticles?: boolean;
   contentClassName?: string;
-  toastClassName?: string;
 }) {
   return (
     <div
@@ -57,11 +55,11 @@ export function AuthShell({
         )}
       </div>
       <main className={cn(
-        "relative isolate grid min-w-0 grid-rows-[auto_1fr] px-6 py-8 sm:py-12",
-        withPhoto && "bg-[radial-gradient(ellipse_at_50%_42%,var(--surface)_30%,var(--waiting-surface)_100%)] lg:grid-rows-[minmax(min-content,1fr)_auto_minmax(0,1fr)] lg:py-4",
+        "relative isolate grid min-w-0 px-6 py-8 sm:py-12",
+        withPhoto && "bg-[radial-gradient(ellipse_at_50%_42%,var(--surface)_30%,var(--waiting-surface)_100%)] lg:py-4",
       )}>
         {animateParticles && <AuthParticles variant="form" />}
-        <ToastSlot className={cn("relative z-20 min-w-0", toastClassName)} />
+        <ToastSlot className="absolute inset-x-0 top-0 z-30" />
         <div className={cn(
           "relative z-10 w-full max-w-[440px] justify-self-center self-center",
           withPhoto && "max-lg:self-start lg:py-6 xl:py-8",

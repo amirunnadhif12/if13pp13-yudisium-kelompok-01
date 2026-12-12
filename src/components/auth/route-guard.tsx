@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { AuthLoading, SessionUnavailable } from "@/components/auth/auth-loading";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { useAuth } from "@/components/auth/auth-provider";
+import { BrandedLoadingBoundary } from "@/components/loading/branded-loading-overlay";
 import {
   resolveSafeNextPath,
   type CurrentUser,
@@ -22,17 +23,13 @@ export function GuestOnlyGuard({ children }: { children: ReactNode }) {
     }
   }, [status, user, router]);
 
-  if (status === "loading") {
-    return <AuthLoading />;
-  }
-
-  if (status === "unavailable") return <SessionUnavailable inline />;
-
-  if (status === "authenticated" && user) {
-    return <AuthLoading label="Membuka portal…" />;
-  }
-
-  return <>{children}</>;
+  return (
+    <BrandedLoadingBoundary pending={status === "loading"} title="Memeriksa sesi SIYudisium">
+      {status === "loading" ? <AuthLoading />
+        : status === "unavailable" ? <SessionUnavailable inline />
+          : status === "authenticated" && user ? <AuthLoading label="Membuka portal…" /> : children}
+    </BrandedLoadingBoundary>
+  );
 }
 
 interface ProtectedRouteGuardProps {
@@ -108,10 +105,11 @@ export function ProtectedRouteGuard({
     }
   }, [status, redirectTarget, router]);
 
-  if (status === "unavailable") return <SessionUnavailable />;
-
-  if (status !== "authenticated" || !user || redirectTarget) {
-    return (
+  let content = children;
+  if (status === "unavailable") {
+    content = <SessionUnavailable />;
+  } else if (status !== "authenticated" || !user || redirectTarget) {
+    content = (
       <AuthShell>
         <AuthLoading
           shape={shape}
@@ -121,5 +119,9 @@ export function ProtectedRouteGuard({
     );
   }
 
-  return <>{children}</>;
+  return (
+    <BrandedLoadingBoundary pending={status === "loading"} title="Memeriksa akses portal" description="Memeriksa sesi dan peran akun Anda.">
+      {content}
+    </BrandedLoadingBoundary>
+  );
 }

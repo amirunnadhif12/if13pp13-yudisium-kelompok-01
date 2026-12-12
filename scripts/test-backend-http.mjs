@@ -5,6 +5,7 @@ import { once } from "node:events";
 import { createServer } from "node:net";
 import { setTimeout } from "node:timers/promises";
 import { SMTPServer } from "smtp-server";
+import { assertContract } from "../tests/backend/api-contract.ts";
 
 const testUrl = new URL(process.env.YUDISIUM_TEST_DATABASE_URL ?? "");
 assert.equal(testUrl.hostname, "127.0.0.1");
@@ -16,6 +17,7 @@ const { port } = socket.address();
 await new Promise((resolve) => socket.close(resolve));
 const origin = `http://127.0.0.1:${port}`;
 const codes = new Map();
+const resetLinks = new Map();
 const mail = new SMTPServer({
   authOptional: true,
   disabledCommands: ["AUTH", "STARTTLS"],
@@ -23,11 +25,19 @@ const mail = new SMTPServer({
     try {
       let message = "";
       for await (const chunk of stream) message += chunk.toString();
+      const recipient = session.envelope.rcptTo[0].address;
+      const decoded = message.replace(/=\r?\n/g, "").replace(/=3D/gi, "=");
+      const reset = /^http:\/\/127\.0\.0\.1:\d+\/reset-password#token=[A-Za-z0-9_-]{43}\r?$/m.exec(decoded)?.[0].trim();
+      if (reset) {
+        assert.ok(decoded.includes(`href="${reset}"`));
+        resetLinks.set(recipient, new URL(reset));
+        return done();
+      }
       const code = /^([0-9]{6})\r?$/m.exec(message)?.[1];
       assert.ok(code, "Verification code must be on its own line in the text email");
       assert.ok(/Content-Type: text\/html\b/i.test(message) && message.replace(/=\r?\n/g, "").includes(`>${code}</code>`),
         "HTML email must preserve the same contiguous code");
-      codes.set(session.envelope.rcptTo[0].address, code);
+      codes.set(recipient, code);
       done();
     } catch (error) {
       done(error);
@@ -113,15 +123,60 @@ try {
   assert.equal((await invalid.json()).error.code, "INVALID_OAUTH_STATE");
   assert.equal(invalid.headers.get("referrer-policy"), "no-referrer");
   await expect("HEAD", "/api/auth/callback/google", 405);
+  const requestReset = "/api/auth/password/request-reset";
+  const resetPassword = "/api/auth/password/reset";
+  const concurrentRequests = await Promise.all([email, email.toUpperCase()].map((address) => fetch(origin + requestReset, {
+    method: "POST",
+    headers: { Origin: origin, "Content-Type": "application/json" },
+    body: JSON.stringify({ email: address }),
+  })));
+  assert.deepEqual(concurrentRequests.map((response) => response.status).sort(), [202, 429]);
+  const accepted = concurrentRequests.find((response) => response.status === 202);
+  const throttled = concurrentRequests.find((response) => response.status === 429);
+  assert.ok(Number(throttled.headers.get("Retry-After")) >= 295);
+  assert.ok(Number(throttled.headers.get("Retry-After")) <= 300);
+  await assertContract(requestReset, "post", throttled);
+  const unknown = await expect("POST", requestReset, 202, { email: "missing-reset@example.test" });
+  await expect("POST", requestReset, 429, { email: "missing-reset@example.test" });
+  for (const result of [accepted, unknown]) await assertContract(requestReset, "post", result);
+  assert.deepEqual(await accepted.json(), await unknown.json());
+  for (let i = 0; !resetLinks.has(email) && i < 50; i++) await setTimeout(100);
+  assert.equal(resetLinks.size, 1);
+  const resetLink = resetLinks.get(email);
+  assert.equal(resetLink.origin, origin);
+  assert.equal(resetLink.search, "");
+  assert.equal((await fetch(resetLink)).status, 200);
+  const token = new URLSearchParams(resetLink.hash.slice(1)).get("token");
+  assert.ok(token);
+  const nextPassword = "New-HTTP Smoke!Passphrase";
+  const weak = await expect("POST", resetPassword, 422, { token, password: "short" });
+  await assertContract(resetPassword, "post", weak);
+  const blocked = await expect("POST", resetPassword, 422, { token, password: "PASSWORD1!" });
+  await assertContract(resetPassword, "post", blocked);
+  assert.deepEqual((await blocked.json()).error.fields, [{
+    field: "password", message: "Kata sandi ini terlalu umum. Pilih kata sandi lain.",
+  }]);
+  const completed = await Promise.all([1, 2].map(() => fetch(origin + resetPassword, {
+    method: "POST",
+    headers: { Origin: origin, "Content-Type": "application/json" },
+    body: JSON.stringify({ token, password: nextPassword }),
+  })));
+  assert.deepEqual(completed.map((response) => response.status).sort(), [204, 400]);
+  for (const result of completed) await assertContract(resetPassword, "post", result);
+  await expect("GET", "/api/auth/me", 401, undefined, linkingCookie);
+  await expect("POST", "/api/auth/sign-in", 401, { email, password });
+  const signedInAfterReset = await expect("POST", "/api/auth/sign-in", 200, { email, password: nextPassword });
+  assert.equal((await signedInAfterReset.json()).data.id, (await login.json()).data.id);
   const specResponse = await fetch(origin + "/api/doc");
   assert.equal(specResponse.status, 200);
   const spec = await specResponse.json();
   assert.equal(spec.openapi, "3.1.0");
-  assert.equal(Object.keys(spec.paths).length, 13);
+  assert.equal(Object.keys(spec.paths).length, 15);
   for (const [path, method] of [
     ["/api/auth/google/authorize", "post"], ["/api/auth/google/link", "post"],
     ["/api/auth/callback/google", "get"], ["/api/auth/sign-in", "post"],
     ["/api/auth/email/verify", "post"], ["/api/auth/email/resend", "post"],
+    [requestReset, "post"], [resetPassword, "post"],
     ["/api/auth/me", "get"], ["/api/auth/logout", "post"],
     ["/api/auth/google/link-status", "get"], ["/api/students/study-programs", "get"],
   ]) assert.ok(spec.paths[path][method]);
@@ -133,9 +188,13 @@ try {
   assert.ok((await scalar.text()).includes("/api/doc"));
   const raw = await fetch(origin + "/api/auth/internal/application-session", { method: "POST" });
   assert.equal(raw.status, 404);
-  console.log("PASS: Next.js HTTP, SMTP verification, auth and link status, onboarding catalog, OAuth without credentials, OpenAPI and Scalar");
+  console.log("PASS: Next.js HTTP, SMTP verification and password reset, session revocation, auth and link status, onboarding catalog, OAuth without credentials, OpenAPI and Scalar");
   if (process.env.YUDISIUM_PLAYWRIGHT_MODULE) {
-    const { runAuthBrowserSmoke } = await import("./test-auth-browser.mjs");
+    const { runAuthBrowserSmoke, runPasswordResetBrowserSmoke } = await import("./test-auth-browser.mjs");
+    const browserResetEmail = "browser-reset@example.test";
+    const pendingResetAccount = await expect("POST", "/api/auth/sign-up", 201, { name: "Browser Reset", email: browserResetEmail, password });
+    await expect("POST", "/api/auth/email/verify", 200, { code: codes.get(browserResetEmail) }, pendingResetAccount.headers.getSetCookie()[0].split(";")[0]);
+    await runPasswordResetBrowserSmoke(origin, browserResetEmail, () => resetLinks.get(browserResetEmail));
     await runAuthBrowserSmoke(origin, testUrl.toString(), (email) => codes.get(email));
   }
 } catch (error) {

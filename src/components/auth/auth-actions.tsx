@@ -28,7 +28,10 @@ export function AuthSubmitButton({ children, disabled }: { children: ReactNode; 
   );
 }
 
-export function AuthSwitchLink({ children, href }: { children: string; href: "/sign-in" | "/sign-up" }) {
+export function AuthSwitchLink({ children, href }: {
+  children: string;
+  href: "/sign-in" | "/sign-up" | "/forgot-password" | "https://accounts.google.com/signin/recovery";
+}) {
   const reducedMotion = useReducedMotion();
 
   return (

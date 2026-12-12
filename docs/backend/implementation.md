@@ -6,11 +6,12 @@ Rancangan dan kontrak yang disetujui tersedia di [indeks backend](README.md) dan
 
 | Lokasi | Fungsi |
 |---|---|
-| `src/server/db/schema.ts`, `drizzle.config.ts`, `drizzle/` | Empat tabel autentikasi, constraint, indeks, dan migration `0000_us01_auth` |
+| `src/server/db/schema.ts`, `drizzle.config.ts`, `drizzle/` | Empat tabel autentikasi, constraint, indeks, dan migration `0000_us01_auth` serta `0001_email_verification` |
 | `src/server/auth/session.ts`, `credentials.ts`, `password.ts` | Pendaftaran atomik, password scrypt, sesi Better Auth, cookie, dan pencabutan |
+| `src/server/auth/email-verification.ts`, `email-delivery.ts` | Cookie verifikasi email dan pengiriman kode melalui SMTP |
 | `src/server/auth/google.ts`, `google-provider.ts` | Authorization Code, PKCE S256, nonce, transaksi OAuth dan linking eksplisit |
 | `src/server/auth/require-session.ts`, `policy.ts`, `profile.ts` | Guard autentikasi, role dan scope, dan onboarding |
-| `src/app/api/`, `src/server/auth/routes.ts` | Delapan endpoint serta penanganan validasi, origin, rate limit, dan error |
+| `src/app/api/`, `src/server/auth/routes.ts` | Endpoint dan penanganan validasi, origin, rate limit, dan error |
 | `scripts/`, `tests/backend/` | Provisioning staf, migration, cleanup, cluster uji sementara, dan verifikasi |
 
 ## Konfigurasi lokal
@@ -21,7 +22,9 @@ Siapkan PostgreSQL khusus development. Simpan pengaturan berikut di `.env.local`
 |---|---|
 | `DATABASE_URL` | Connection string PostgreSQL development atau lingkungan yang disetujui. |
 | `AUTH_ORIGIN` | Origin persis tanpa garis miring penutup, misalnya `http://localhost:3000`. Untuk akses nonlokal, gunakan HTTPS. |
-| `AUTH_SECRET` | Rahasia acak minimal 32 byte. Semua instance dalam satu lingkungan menggunakan nilai yang sama. Pergantian nilai menginvalidasi cookie dan transaksi Google yang sedang berjalan. |
+| `AUTH_SECRET` | Rahasia acak minimal 32 byte. Semua instance dalam satu lingkungan menggunakan nilai yang sama. Pergantian nilai menginvalidasi cookie, kode verifikasi, dan transaksi Google yang sedang berjalan. |
+| `AUTH_SMTP_URL` | Koneksi SMTP untuk pendaftaran publik. Gunakan `smtps://USER:PASS@HOST:465` atau `smtp://USER:PASS@HOST:587` dengan STARTTLS untuk host nonlokal. Encode karakter khusus pada kredensial sebagai komponen URL. |
+| `AUTH_SMTP_FROM` | Alamat pengirim yang diizinkan penyedia SMTP. Untuk uji lokal, gunakan alamat pengirim dan kotak masuk uji yang dikelola tim. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Isi keduanya setelah menyiapkan OAuth client jenis Web application. Jika keduanya kosong, operasi mulai Google menghasilkan `503` dan kredensial lokal tetap tersedia. |
 | `AUTH_CLIENT_IP_HEADER` | Opsional. Atur hanya jika reverse proxy menghapus nilai kiriman klien lalu memasukkan satu alamat IP tepercaya. |
 | `AUTH_STAFF_SECRET_FILE` | Khusus provisioning. Path file JSON dari pengelola rahasia, dengan hak akses terbatas. Simpan file di luar repo. |
@@ -51,7 +54,7 @@ Provisioning transaksi dapat diulang. Akun yang role, unit, dan metode masuknya 
 
 ## Dokumentasi API interaktif
 
-Buka `/api/docs` untuk Scalar atau `/api/doc` untuk JSON OpenAPI 3.1. Spesifikasi mencakup sepuluh operasi autentikasi dan onboarding serta `GET /api/health`. Registrasi metadata ada di `src/server/api/routes/auth-docs.ts` dan memakai skema input Zod dari handler. Kontrak YAML tetap menjadi acuan untuk perubahan kontrak.
+Buka `/api/docs` untuk Scalar atau `/api/doc` untuk JSON OpenAPI 3.1. Registrasi metadata ada di `src/server/api/routes/auth-docs.ts` dan memakai skema input Zod dari handler. Kontrak YAML tetap menjadi acuan untuk perubahan kontrak.
 
 Jalankan operasi dengan sesi dari origin aplikasi yang sama. Browser mengirim Origin dan cookie yang tersedia. Untuk callback Google, mulai OAuth dari browser yang sama agar cookie state dan sesi pemrakarsa tersedia.
 
@@ -59,8 +62,10 @@ Jalankan operasi dengan sesi dari origin aplikasi yang sama. Browser mengirim Or
 
 | Endpoint | Pemeriksaan |
 |---|---|
-| `POST /api/auth/sign-up` | Kirim nama, email, password, dan Origin. Registrasi sukses `201`, lanjut login. Role/unit dari klien ditolak `422`. |
-| `POST /api/auth/sign-in` | Kirim email dan password. `200` mengirim DTO serta cookie; ikuti `data.nextPath`. |
+| `POST /api/auth/sign-up` | Kirim nama, email, password, dan Origin. `201` mengirim `nextAction: "verifyEmail"`, status `codeSent`, dan cookie verifikasi. Role/unit dari klien ditolak `422`. Jika SMTP belum dikonfigurasi, pendaftaran menghasilkan `503`. |
+| `POST /api/auth/email/verify` | Kirim `{ "code": "123456" }` dari browser yang mendapat cookie verifikasi. `200` menandai email terverifikasi dan membersihkan cookie verifikasi. |
+| `POST /api/auth/email/resend` | Kirim `{}` dengan cookie verifikasi untuk meminta kode baru. |
+| `POST /api/auth/sign-in` | Kirim email dan password. `200` mengirim DTO dan cookie sesi. Ikuti `data.nextPath`. `403 EMAIL_VERIFICATION_REQUIRED` memperbarui cookie verifikasi untuk akun tertunda. |
 | `GET /api/auth/me` | Kirim cookie aktif. Respons berisi DTO akun atau `401`. |
 | `GET /api/auth/google/link-status` | Kirim cookie aktif. Respons menjelaskan apakah akun punya password lokal, sudah tertaut ke Google, dan masih dapat ditautkan. |
 | `GET /api/students/study-programs` | Ambil kode dari katalog yang juga dipakai validator onboarding. |

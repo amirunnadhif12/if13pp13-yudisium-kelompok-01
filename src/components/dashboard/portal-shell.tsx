@@ -79,7 +79,7 @@ export function PortalShell({
         </div>
       </header>
 
-      <ToastSlot className="px-4 pt-4 empty:hidden sm:px-6 lg:px-8" />
+      <ToastSlot className="relative z-30 h-0" />
 
       {/* Main Content */}
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-8 sm:px-6">

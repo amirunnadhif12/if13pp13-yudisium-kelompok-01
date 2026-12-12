@@ -29,6 +29,12 @@ export async function localCases(t: TestContext, db: Database, client: Client, c
       const rejected = await client("signUp", 422, { input: { ...input, password: invalidPassword } });
       assert.equal((await rejected.json()).error.fields[0].field, "password");
     }
+    for (const commonPassword of ["Password1!", "12345678", "SiYudisium"]) {
+      const rejected = await client("signUp", 422, { input: { ...input, password: commonPassword } });
+      assert.deepEqual((await rejected.json()).error.fields, [{
+        field: "password", message: "Kata sandi ini terlalu umum. Pilih kata sandi lain.",
+      }]);
+    }
     assert.equal(await userByEmail(db, students.first), undefined);
     const created = await client("signUp", 201, { input, verify: false });
     assert.deepEqual(await created.json(), { data: { nextAction: "verifyEmail", codeSent: true } });
@@ -70,6 +76,10 @@ export async function localCases(t: TestContext, db: Database, client: Client, c
     assert.deepEqual(await created.json(), { data: { nextAction: "verifyEmail", codeSent: false } });
     assert.equal((await userByEmail(db, email)).emailVerified, false);
     const challenge = cookies(created);
+    const cooldown = await client("resendEmailCode", 429, { cookies: challenge });
+    assert.ok(Number(cooldown.headers.get("Retry-After")) >= 115);
+    await db.update(authVerifications).set({ updatedAt: new Date(Date.now() - 121_000) })
+      .where(eq(authVerifications.identifier, "cooldown:email-otp-resend"));
     await client("resendEmailCode", 200, { cookies: challenge });
     await client("verifyEmail", 200, { cookies: challenge, input: { code: codes.get(email) } });
     await signIn(client, email);

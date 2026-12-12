@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default function OnboardingPage() {
   return (
     <ProtectedRouteGuard allowedRoles={["mahasiswa"]} requireIncompleteProfile>
-      <AuthShell contentClassName="lg:max-w-[54rem]" toastClassName="-top-4 sm:-top-8">
+      <AuthShell contentClassName="lg:max-w-[54rem]">
         <div className="grid gap-16 lg:grid-cols-[minmax(0,440px)_minmax(0,1fr)] lg:items-center">
           <OnboardingForm />
           <aside aria-labelledby="onboarding-guidance" className="hidden overflow-hidden rounded-xl border bg-background lg:block">

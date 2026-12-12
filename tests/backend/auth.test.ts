@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test from "node:test";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { createAuthMetaRoutes, createAuthRoutes } from "../../src/server/auth/routes";
+import { reserveAuthEmail } from "../../src/server/auth/rate-limit";
 import { connectDatabase } from "../../src/server/db";
+import { authAccounts, authVerifications, users } from "../../src/server/db/schema";
 import { createClient, origin, password } from "./fixture";
 import { googleCases, mockGoogle } from "./google-cases";
 import { localCases } from "./local-cases";
@@ -32,6 +34,46 @@ test("US-01 API with migrations, isolated PostgreSQL, signed Google fixtures, an
       codes.set(email, code);
     }), codes);
     await localCases(t, db, client, codes);
+    await t.test("both mail flows lock after five reservations and reopen after eight hours", async () => {
+      for (const purpose of ["email-otp-resend", "password-reset-request"] as const) {
+        const headers = new Headers();
+        const reserve = () => reserveAuthEmail(db, config, headers, purpose, "quota-fixture@example.test");
+        const record = eq(authVerifications.identifier, "cooldown:" + purpose);
+        const cooldown = purpose === "email-otp-resend" ? 120 : 300;
+        for (let attempt = 1; attempt <= 5; attempt++) {
+          assert.equal(await reserve(), attempt === 5 ? 28_800 : cooldown);
+          await db.update(authVerifications).set({ updatedAt: new Date(Date.now() - 301_000) }).where(record);
+        }
+        await assert.rejects(reserve, (error: unknown) => {
+          const failure = error as { code?: string; retryAfter?: number };
+          return failure.code === "RATE_LIMITED" && (failure.retryAfter ?? 0) >= 28_795 && failure.retryAfter! <= 28_800;
+        });
+        await db.update(authVerifications).set({ expiresAt: new Date(Date.now() - 1000) }).where(record);
+        assert.equal(await reserve(), cooldown);
+      }
+    });
+    await t.test("password reset cooldown counts from acceptance and treats Google-only addresses uniformly", async () => {
+      const email = "google-only-reset@example.test";
+      await db.insert(users).values({ id: "google-only-reset", name: "Google Only", email, role: "mahasiswa", emailVerified: true });
+      await db.insert(authAccounts).values({
+        id: "google-only-reset-account", userId: "google-only-reset", providerId: "google", accountId: "google-only-reset-subject",
+      });
+      const scheduled: (() => Promise<void>)[] = [];
+      const reset = createClient(createAuthRoutes(db, config, undefined, undefined, {
+        sender: async () => assert.fail("An account without a credential must not receive a link"),
+        schedule: (task) => { scheduled.push(task); },
+      }));
+      await reset("requestPasswordReset", 202, { input: { email } });
+      const denied = await reset("requestPasswordReset", 429, { input: { email } });
+      assert.ok(Number(denied.headers.get("Retry-After")) >= 295);
+      assert.equal(scheduled.length, 1);
+      await scheduled.shift()!();
+      await db.update(authVerifications).set({ expiresAt: new Date(Date.now() - 1000) })
+        .where(eq(authVerifications.identifier, "cooldown:password-reset-request"));
+      await reset("requestPasswordReset", 202, { input: { email } });
+      assert.equal(scheduled.length, 1);
+      await scheduled.shift()!();
+    });
     await googleCases(t, db, client, google, createAuthMetaRoutes(db, config).googleLinkStatus);
     await t.test("HTTPS routes set and clear the host-only Secure cookie", async () => {
       const httpsOrigin = "https://yudisium.example.test";

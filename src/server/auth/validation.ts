@@ -23,6 +23,11 @@ export const signInInput = z.strictObject({ email: emailInput, password });
 export const linkInput = z.strictObject({ password });
 export const emptyInput = z.strictObject({});
 export const emailCodeInput = z.strictObject({ code: z.string().regex(/^[0-9]{6}$/) });
+export const requestPasswordResetInput = z.strictObject({ email: emailInput });
+export const resetPasswordInput = z.strictObject({
+  token: z.string().regex(/^[A-Za-z0-9_-]{43}$/).meta({ writeOnly: true }),
+  password: newPassword,
+});
 export const studentProfileInput = z.strictObject({
   name: nameInput,
   nim: characters(1, 64, databaseText).describe("Teks NIM. Pertahankan nol di depan."),

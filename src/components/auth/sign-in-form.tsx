@@ -161,6 +161,7 @@ export function SignInForm({ initialAuthError }: { initialAuthError?: string }) 
         />
         <AuthField
           id="sign-in-password" name="password" label="Kata sandi" type="password" autoComplete="current-password"
+          labelAction={<span className="text-sm"><AuthSwitchLink href="/forgot-password">Lupa kata sandi?</AuthSwitchLink></span>}
           value={password} disabled={isSubmitting} error={fieldErrors.password}
           onChange={(event) => {
             setPassword(event.currentTarget.value);

@@ -39,8 +39,22 @@ export function ToastSlot({ className }: { className?: string }) {
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element || !setSlot) return;
+    const position = () => {
+      element.style.setProperty("--toast-anchor-top", `${Math.max(0, element.getBoundingClientRect().top)}px`);
+    };
+    const observer = new ResizeObserver(position);
+    if (element.parentElement) observer.observe(element.parentElement);
+    observer.observe(document.body);
+    position();
+    window.addEventListener("resize", position);
+    window.addEventListener("scroll", position, { passive: true, capture: true });
     setSlot(element);
-    return () => setSlot((current) => current === element ? null : current);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", position);
+      window.removeEventListener("scroll", position, true);
+      setSlot((current) => current === element ? null : current);
+    };
   }, [setSlot]);
   return <div ref={ref} className={className} />;
 }
@@ -122,9 +136,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               key={toast.id}
               className="toast-viewport"
               data-toast-viewport
-              initial={reducedMotion ? false : { height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0, transition: { duration: reducedMotion ? 0 : 0.15, ease: "easeIn" } }}
+              initial={reducedMotion ? false : { y: -6, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: -6, opacity: 0, transition: { duration: reducedMotion ? 0 : 0.15, ease: "easeIn" } }}
               transition={{ duration: reducedMotion ? 0 : 0.19, ease: [0.16, 1, 0.3, 1] }}
             >
               <ToastCard toast={toast} dismiss={dismiss} />
