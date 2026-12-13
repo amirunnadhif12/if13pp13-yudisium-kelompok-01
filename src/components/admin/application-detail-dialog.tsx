@@ -1,23 +1,17 @@
 "use client";
 
 import { Dialog } from "@animate-ui/react/primitives/base-ui/dialog";
-import { CheckCircle2, Clock3, X, XCircle } from "lucide-react";
+import { X } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 import { AuthAlert } from "@/components/auth/auth-alert";
 import { WorkspaceButton as Button } from "@/components/dashboard/workspace-controls";
-import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  APPLICATION_OVERALL_STATUS_LABELS,
-  APPLICATION_UNIT_STATUS_LABELS,
-  type AdminApplicationDetail,
-  type AdminApplicationListItem,
-  type ApplicationOverallStatus,
-  type ApplicationUnitStatus,
-} from "@/lib/admin-applications";
+import type { AdminApplicationDetail, AdminApplicationListItem, UnitReviewState } from "@/lib/admin-applications";
 import { VERIFIER_UNIT_LABELS } from "@/lib/auth-types";
 import { mapStudyProgramCodes } from "@/lib/study-programs";
+import { ApplicationStatusBadge } from "./application-status";
+import { AdminCard } from "./admin-results";
 
 const detailDateTime = new Intl.DateTimeFormat("id-ID", {
   dateStyle: "medium",
@@ -25,44 +19,50 @@ const detailDateTime = new Intl.DateTimeFormat("id-ID", {
   timeZone: "Asia/Jakarta",
 });
 
-function unitBadgeClass(status: ApplicationUnitStatus) {
-  if (status === "disetujui") {
-    return "border-verified-text/20 bg-verified-surface text-verified-text";
-  }
-  if (status === "ditolak") {
-    return "border-rejected-text/20 bg-rejected-surface text-rejected-text";
-  }
-  return "border-revision-text/20 bg-revision-surface text-revision-text";
+function ReviewDate({ value }: { value: string }) {
+  return <time dateTime={value} className="tabular-nums">{detailDateTime.format(new Date(value))} WIB</time>;
 }
 
-function overallBadgeClass(status: ApplicationOverallStatus) {
-  if (status === "lengkap") {
-    return "border-verified-text/20 bg-verified-surface text-verified-text";
-  }
-  if (status === "ditolak") {
-    return "border-rejected-text/20 bg-rejected-surface text-rejected-text";
-  }
-  return "border-revision-text/20 bg-revision-surface text-revision-text";
-}
-
-function UnitStatusIcon({ status }: { status: ApplicationUnitStatus }) {
-  if (status === "disetujui") {
-    return <CheckCircle2 className="size-3.5 shrink-0" aria-hidden />;
-  }
-  if (status === "ditolak") {
-    return <XCircle className="size-3.5 shrink-0" aria-hidden />;
-  }
-  return <Clock3 className="size-3.5 shrink-0" aria-hidden />;
+function UnitReviewCard({ review }: { review: UnitReviewState }) {
+  return (
+    <AdminCard>
+      <header className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+        <h4 className="min-w-0 text-sm leading-5 font-semibold wrap-anywhere">{VERIFIER_UNIT_LABELS[review.unit]}</h4>
+        <ApplicationStatusBadge status={review.status} unit />
+      </header>
+      {review.status === "menunggu" && <p className="text-[13px] leading-5 text-muted-foreground">Menunggu pemeriksaan.</p>}
+      {review.note && (
+        <div className={`space-y-0.5 rounded-sm px-2 py-1.5 text-[13px] leading-5 wrap-anywhere ${review.status === "ditolak" ? "bg-rejected-surface text-rejected-text" : "bg-secondary text-muted-foreground"}`}>
+          <p className="text-xs font-semibold">Catatan verifikator</p>
+          <p className="whitespace-pre-wrap">{review.note}</p>
+        </div>
+      )}
+      {(review.decidedAt || review.reviewerName) && (
+        <div className="text-[13px] leading-5 wrap-anywhere text-muted-foreground">
+          {review.decidedAt && <p>Keputusan: <ReviewDate value={review.decidedAt} /></p>}
+          {review.reviewerName && <p>{review.reviewerName}</p>}
+        </div>
+      )}
+      {review.resubmittedAt && review.revisionCount > 0 && (
+        <div className="text-[13px] leading-5 text-muted-foreground">
+          <p>Revisi ke-{review.revisionCount} dikirim</p>
+          <ReviewDate value={review.resubmittedAt} />
+        </div>
+      )}
+    </AdminCard>
+  );
 }
 
 export function ApplicationDetailDialog({
   application,
   returnFocus,
+  fallbackFocus,
   onClose,
   onAccessLost,
 }: {
   application: AdminApplicationListItem;
   returnFocus: HTMLButtonElement | null;
+  fallbackFocus: HTMLElement | null;
   onClose: () => void;
   onAccessLost: () => Promise<void>;
 }) {
@@ -139,24 +139,18 @@ export function ApplicationDetailDialog({
           className="fixed inset-0 z-40 bg-black/35"
         />
         <Dialog.Popup
-          finalFocus={() => returnFocus}
+          finalFocus={() => returnFocus?.isConnected ? returnFocus : fallbackFocus}
           transition={{ duration: reduced ? 0 : 0.17, ease: "easeOut" }}
-          className="fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-lg border bg-popover p-5 text-foreground filter-none! transform-none!"
+          className="fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border bg-popover text-foreground filter-none! transform-none! sm:max-h-[calc(100dvh-2rem)]"
         >
-          <header className="flex items-start justify-between gap-3">
+          <header className="flex shrink-0 items-start justify-between gap-2 border-b px-3 py-3 sm:px-5">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <Dialog.Title className="text-(length:--workspace-section) leading-6 font-semibold">
                   Detail Pengajuan Yudisium
                 </Dialog.Title>
                 {!error?.hideSnapshot && (
-                  <Badge
-                    variant="outline"
-                    className={`rounded-sm text-xs ${overallBadgeClass(summary.overallStatus)}`}
-                  >
-                    {APPLICATION_OVERALL_STATUS_LABELS[summary.overallStatus]} ·{" "}
-                    {summary.approvedCount}/{summary.totalUnits} Disetujui
-                  </Badge>
+                  <ApplicationStatusBadge status={summary.overallStatus} />
                 )}
               </div>
               <Dialog.Description className="mt-1 wrap-anywhere text-sm text-muted-foreground">
@@ -167,20 +161,21 @@ export function ApplicationDetailDialog({
             </div>
             <Dialog.Close
               render={
-                <Button variant="ghost" aria-label="Tutup detail pengajuan">
+                <Button variant="ghost" className="size-10 shrink-0 sm:size-8" aria-label="Tutup detail pengajuan">
                   <X />
                 </Button>
               }
             />
           </header>
 
+          <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-3 sm:p-5">
           {error?.hideSnapshot ? (
             <AuthAlert variant="error" role="alert">
               {error.error}
             </AuthAlert>
           ) : (
             <>
-              <dl className="grid grid-cols-1 gap-x-4 gap-y-3 rounded-md border bg-surface p-3.5 text-(length:--workspace-text) sm:grid-cols-2">
+              <dl className="grid grid-cols-2 gap-3 rounded-md border bg-surface p-3 text-(length:--workspace-text) wrap-anywhere">
                 <div>
                   <dt className="text-xs text-muted-foreground">Mahasiswa</dt>
                   <dd className="font-medium wrap-anywhere">
@@ -192,7 +187,7 @@ export function ApplicationDetailDialog({
                   <dd className="font-mono tabular-nums">{summary.nim}</dd>
                 </div>
                 {detail && (
-                  <div>
+                  <div className="max-[479px]:col-span-2">
                     <dt className="text-xs text-muted-foreground">Email</dt>
                     <dd className="wrap-anywhere">{detail.studentEmail}</dd>
                   </div>
@@ -220,9 +215,9 @@ export function ApplicationDetailDialog({
                   </dd>
                 </div>
                 {summary.completedAt && (
-                  <div className="sm:col-span-2">
+                  <div className="col-span-2">
                     <dt className="text-xs text-muted-foreground">
-                      Dinyatakan Lengkap (6/6 Disetujui)
+                      Tanggal Verifikasi Selesai
                     </dt>
                     <dd className="font-medium text-verified-text tabular-nums">
                       {detailDateTime.format(new Date(summary.completedAt))} WIB
@@ -241,7 +236,7 @@ export function ApplicationDetailDialog({
                     id="unit-verification-heading"
                     className="text-sm font-semibold"
                   >
-                    Status Verifikasi 6 Unit
+                    Status per unit
                   </h3>
                   <span className="text-xs text-muted-foreground tabular-nums">
                     Disetujui: {summary.approvedCount} · Menunggu:{" "}
@@ -250,13 +245,13 @@ export function ApplicationDetailDialog({
                 </div>
 
                 {!result && (
-                  <div className="grid gap-2.5 sm:grid-cols-2">
+                  <div className="grid gap-3 sm:grid-cols-2">
                     <span className="sr-only" role="status">
-                      Memuat status 6 unit…
+                      Memuat status per unit…
                     </span>
-                    {[0, 1, 2, 3, 4, 5].map((item) => (
+                    {Object.keys(summary.unitStatuses).map((unit) => (
                       <div
-                        key={item}
+                        key={unit}
                         className="space-y-2 rounded-md border p-3"
                       >
                         <div className="flex items-center justify-between gap-2">
@@ -287,74 +282,14 @@ export function ApplicationDetailDialog({
                 )}
 
                 {detail && (
-                  <ul className="grid gap-2.5 sm:grid-cols-2">
-                    {detail.units.map((review) => (
-                      <li
-                        key={review.unit}
-                        className="flex flex-col justify-between gap-2 rounded-md border bg-surface p-3"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="font-semibold">
-                            {VERIFIER_UNIT_LABELS[review.unit]}
-                          </span>
-                          <Badge
-                            variant="outline"
-                            className={`inline-flex items-center gap-1 rounded-sm text-xs ${unitBadgeClass(review.status)}`}
-                          >
-                            <UnitStatusIcon status={review.status} />
-                            {APPLICATION_UNIT_STATUS_LABELS[review.status]}
-                          </Badge>
-                        </div>
-
-                        {review.note && (
-                          <p
-                            className={`rounded-sm px-2 py-1.5 text-xs leading-relaxed wrap-anywhere ${
-                              review.status === "ditolak"
-                                ? "bg-rejected-surface text-rejected-text"
-                                : "bg-secondary text-muted-foreground"
-                            }`}
-                          >
-                            Catatan: {review.note}
-                          </p>
-                        )}
-
-                        <div className="space-y-0.5 text-xs text-muted-foreground">
-                          {review.decidedAt ? (
-                            <p>
-                              Keputusan:{" "}
-                              <span className="tabular-nums">
-                                {detailDateTime.format(
-                                  new Date(review.decidedAt)
-                                )}{" "}
-                                WIB
-                              </span>
-                              {review.reviewerName
-                                ? ` · ${review.reviewerName}`
-                                : ""}
-                            </p>
-                          ) : (
-                            <p>Menunggu pemeriksaan unit terkait.</p>
-                          )}
-
-                          {review.resubmittedAt && review.revisionCount > 0 && (
-                            <p className="text-revision-text">
-                              Dikirim ulang (revisi ke-{review.revisionCount}):{" "}
-                              <span className="tabular-nums">
-                                {detailDateTime.format(
-                                  new Date(review.resubmittedAt)
-                                )}{" "}
-                                WIB
-                              </span>
-                            </p>
-                          )}
-                        </div>
-                      </li>
-                    ))}
+                  <ul className="grid gap-3 sm:grid-cols-2" role="list">
+                    {detail.units.map((review) => <UnitReviewCard key={review.unit} review={review} />)}
                   </ul>
                 )}
               </section>
             </>
           )}
+          </div>
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>

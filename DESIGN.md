@@ -203,6 +203,12 @@ Token workspace didefinisikan di `src/app/globals.css` dan mengikuti tema sistem
 
 Pada Manajemen Pengguna, kolom **Nama pengguna** menampilkan avatar `36px`, nama `15/20px` semibold, dan email `13/18px` dalam dua tingkat. Kotak pencarian putih pada tema terang. Pencarian, filter Role, dan filter Unit menggunakan kontrol `40px` di desktop dan `44px` pada perangkat sentuh. Animasi pembuka berlaku pada panel dropdown. Teks opsi tampil tajam pada posisi akhirnya sejak panel mulai terbuka. Sidebar menampilkan logo horizontal selebar `140px` saat terbuka.
 
+Pada Manajemen Pengguna dan Pemantauan Pengajuan, gunakan satu card per hasil saat viewport di bawah `768px` atau panel hasil lebih sempit dari `640px`. Metadata card memakai dua kolom, dengan nilai yang dapat membungkus. Kontrol urutan di Manajemen Pengguna tersedia di atas daftar card. Pencarian tampil selebar panel pada layar sempit, dengan pasangan Peran dan Unit atau Periode dan Program Studi di satu baris. Filter Status Pengajuan memakai satu baris penuh.
+
+Indikator verifikasi unit memakai token terpisah dari badge. Menunggu memakai `#B88600` / `#FACC15`, Disetujui `#16A34A` / `#4ADE80`, dan Ditolak `#DC2626` / `#F87171` untuk tema terang dan gelap. Tooltip menampilkan keputusan tiap unit. Pada perangkat sentuh, indikator dapat membuka daftar keputusan melalui satu target sentuh.
+
+Dialog detail pengajuan menempatkan judul dan tombol tutup di atas isi yang dapat digulir. Card unit mulai dari atas, dengan tinggi yang sama dalam satu baris desktop dan tinggi alami dalam satu kolom di mobile.
+
 Tabel menampilkan identitas, verifikasi email, role, dan unit. Menu akun menampilkan **Lihat detail akun**, **Ubah penugasan**, **Nonaktifkan akses** atau **Aktifkan kembali**, dan **Hapus akun**. Konfirmasi tindakan akses melalui dialog, dengan fokus awal pada **Batal** dan alasan wajib saat menonaktifkan akses. Status akses ditampilkan terpisah dari verifikasi email. Detail memuat status profil, pelaku, waktu dalam WIB, dan riwayat perubahan akses.
 
 ### Komponen dan perilaku workspace
@@ -215,7 +221,8 @@ Dialog Detail akun menampilkan snapshot dari baris yang dipilih saat dibuka. Ske
 
 | Komponen | Sumber dan penggunaan |
 | --- | --- |
-| Sidebar dan lebar panel | [Animate UI Sidebar](https://animate-ui.com/docs/primitives/base-ui/sidebar) dan [shadcn/ui Resizable](https://ui.shadcn.com/docs/components/base/resizable). Sidebar dapat diciutkan. Pada layar sempit, gunakan dialog **Menu**. |
+| Sidebar dan lebar panel | [Animate UI Sidebar](https://animate-ui.com/docs/primitives/base-ui/sidebar) dan [shadcn/ui Resizable](https://ui.shadcn.com/docs/components/base/resizable). Layout Admin menjaga sidebar dan lebarnya saat berpindah halaman. Dialog **Menu** pada layar sempit bergeser dari kiri dengan [Animate UI Slide](https://animate-ui.com/docs/primitives/animate-ui/slide). Lebarnya `260–280px` mengikuti viewport, dengan tinggi item navigasi `44px`. |
+| Transisi halaman Admin | Fade [Animate UI Page Transition](https://animate-ui.com/docs/primitives/animate-ui/page-transition) diadaptasi sebagai animasi elemen konten setelah pathname baru dirender. Sidebar dan header berada di luar animasi. Fade berhenti saat tab disembunyikan atau reduced motion diaktifkan. Browser tanpa View Transition API berpindah langsung. Pemuatan ulang data, pencarian, filter, pengurutan, dan pagination memakai indikator lokal. |
 | Pilihan, dialog, dan aksi | [Animate UI Combobox](https://animate-ui.com/docs/primitives/base-ui/combobox), [Dialog](https://animate-ui.com/docs/primitives/base-ui/dialog), dan [Ripple Button](https://animate-ui.com/docs/primitives/animate-ui/ripple-button). Pertahankan aksi berbasis tombol dan cegah penutupan dialog saat menyimpan. |
 | Teks terpotong | [Animate UI Tooltip](https://animate-ui.com/docs/primitives/base-ui/tooltip) pada kontrol berikon dan teks yang benar-benar terpotong. Ukur ulang saat ukuran kolom, konten, atau font berubah. Tampilkan nama dan alamat email utuh dengan pembungkusan kata. |
 | Tabel dan pencarian | [shadcn/ui Data Table](https://ui.shadcn.com/docs/components/base/data-table) dengan TanStack Table. Gunakan [Command](https://ui.shadcn.com/docs/components/base/command) untuk pencarian inline dan [Input](https://ui.shadcn.com/docs/components/base/input) pada form teks. Server menerapkan pencarian, filter, dan urutan sebelum paginasi. Lebar kolom bisa diubah dengan drag atau panah keyboard. |

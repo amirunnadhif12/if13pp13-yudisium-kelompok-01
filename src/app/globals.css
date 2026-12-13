@@ -38,6 +38,9 @@
   --color-revision-surface: var(--revision-surface);
   --color-rejected-text: var(--rejected-text);
   --color-rejected-surface: var(--rejected-surface);
+  --color-unit-pending: var(--unit-pending);
+  --color-unit-approved: var(--unit-approved);
+  --color-unit-rejected: var(--unit-rejected);
   --color-sidebar: var(--primary);
   --color-sidebar-foreground: var(--primary-foreground);
   --color-sidebar-primary: var(--primary-hover);
@@ -116,6 +119,9 @@
     --revision-surface: light-dark(#fff4df, #402d1c);
     --rejected-text: light-dark(#8f1d2c, #ffc1c8);
     --rejected-surface: light-dark(#fdeff1, #43242b);
+    --unit-pending: light-dark(#b88600, #facc15);
+    --unit-approved: light-dark(#16a34a, #4ade80);
+    --unit-rejected: light-dark(#dc2626, #f87171);
     --waiting-text: light-dark(#374151, #cbd5e1);
     --waiting-surface: light-dark(#f1f3f5, #29303a);
     --accent: light-dark(#096c60, #93dbcf);
@@ -124,6 +130,54 @@
 
   html:has([data-workspace-theme="dark"]) {
     color-scheme: dark;
+  }
+
+  @media (width < 48rem) {
+    .workspace-filters [data-slot="workspace-combobox"] input {
+      padding-inline-start: 0.75rem;
+      padding-inline-end: 1.5rem;
+    }
+
+    .workspace-filters [data-slot="workspace-combobox"]:has([data-slot="workspace-combobox-icon"]) input {
+      padding-inline-start: 2.25rem;
+    }
+
+    .workspace-filters [data-slot="workspace-combobox-icon"] {
+      inset-inline-start: 0.75rem;
+    }
+
+    .workspace-filters [data-slot="workspace-combobox"] svg {
+      width: 1rem;
+      height: 1rem;
+    }
+
+    .workspace-filters [data-slot="workspace-combobox"] button {
+      width: 1.5rem;
+    }
+
+    .workspace-filters [data-slot="input-group-addon"] {
+      padding-inline-start: 0.75rem !important;
+    }
+
+    .workspace-filters [data-slot="input-group"] input {
+      padding-inline-start: 0.5rem;
+    }
+  }
+
+  @media (width < 380px) {
+    .workspace-filters .filter-pair [data-slot="workspace-combobox-icon"] {
+      display: none;
+    }
+
+    .workspace-filters .filter-pair [data-slot="workspace-combobox"] input {
+      padding-inline-start: 0.75rem;
+      padding-inline-end: 1.25rem;
+    }
+  }
+
+  .admin-card-list > li {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto var(--admin-card-estimate);
   }
 
   html:has([data-workspace-theme]) ::selection {

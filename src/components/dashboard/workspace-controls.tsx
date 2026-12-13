@@ -67,32 +67,36 @@ export function OverflowText({ children, className }: { children: string; classN
   return overflow ? <WorkspaceTooltip label={children} trigger={trigger} /> : trigger;
 }
 
-type Option = { value: string; label: string };
+type Option = { value: string; label: string; description?: string };
+const mobileFilterText = "max-md:text-sm/5 max-md:font-normal";
 
-export function WorkspaceCombobox({ id, label, options, value, onChange, disabled, icon, portalContainer }: {
+export function WorkspaceCombobox({ id, label, options, value, onChange, disabled, icon, optionIcon, portalContainer, mobileFilter }: {
   id: string;
   label: string;
   options: Option[];
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
-  icon?: "role" | "unit";
+  icon?: "role" | "unit" | ((animate: boolean) => ReactNode);
+  optionIcon?: (value: string) => ReactNode;
   portalContainer?: HTMLElement | null;
+  mobileFilter?: boolean;
 }) {
   const reduced = useReducedMotion();
   const [open, setOpen] = useState(false);
   const animate = open && !reduced;
+  const selected = options.find((option) => option.value === value) ?? null;
   return (
-    <Combobox.Root items={options} value={options.find((option) => option.value === value) ?? null}
+    <Combobox.Root items={options} value={selected}
       itemToStringLabel={(option) => option.label} onValueChange={(option) => onChange(option?.value ?? "")}
       onOpenChange={setOpen} disabled={disabled} openOnInputClick>
-      <div className="relative min-w-0">
-        {icon && <span className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-muted-foreground">
-          {icon === "role" ? <Users size={15} animate={animate} aria-hidden /> : <Layers size={15} animate={animate} animation="default-loop" aria-hidden />}
+      <div data-slot="workspace-combobox" className="relative min-w-0">
+        {icon && <span data-slot="workspace-combobox-icon" className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-muted-foreground">
+          {typeof icon === "function" ? icon(animate) : icon === "role" ? <Users size={15} animate={animate} aria-hidden /> : <Layers size={15} animate={animate} animation="default-loop" aria-hidden />}
         </span>}
-        <Combobox.Input id={id} placeholder={label} aria-label={label}
+        <Combobox.Input id={id} placeholder={label} aria-label={label} title={selected?.label}
           className={cn("control-focus min-h-(--workspace-control) w-full rounded-md border border-input bg-control-surface py-1 pr-8 text-base leading-[1.125rem] md:text-[length:var(--workspace-text)] disabled:opacity-50",
-            icon ? "pl-8" : "pl-2.5")} />
+            icon ? "pl-8" : "pl-2.5", mobileFilter && mobileFilterText)} />
         <Combobox.Trigger aria-label={`Buka pilihan ${label.toLowerCase()}`}
           className="control-focus absolute inset-y-0 right-0 grid w-8 cursor-pointer place-items-center rounded-md text-muted-foreground">
           <ChevronDown className="size-3.5" aria-hidden />
@@ -101,14 +105,24 @@ export function WorkspaceCombobox({ id, label, options, value, onChange, disable
       <Combobox.Portal container={portalContainer}>
         <Combobox.Positioner sideOffset={4} positionMethod={portalContainer ? "fixed" : undefined} className="z-60">
           <Combobox.Popup transition={{ duration: reduced ? 0 : 0.14, ease: "easeOut" }}
-            className="w-(--anchor-width) max-w-(--available-width) overflow-hidden rounded-md border bg-popover p-1 text-[length:var(--workspace-text)]">
+            className={cn("w-(--anchor-width) max-w-(--available-width) overflow-hidden rounded-md border bg-popover p-1 text-[length:var(--workspace-text)]", mobileFilter && mobileFilterText)}>
             <Combobox.Empty className="px-2 py-1 text-muted-foreground">Tidak ada hasil.</Combobox.Empty>
             <Combobox.List className="max-h-[min(22rem,calc(var(--available-height)_-_10px))] overflow-x-hidden overflow-y-auto overscroll-contain">
-              {(option: Option) => <Combobox.Item key={option.value} value={option}
-                className="flex min-h-(--workspace-control) cursor-pointer items-center gap-2 rounded-sm px-2 py-1 translate-none! opacity-100! filter-none! data-highlighted:bg-secondary">
-                <span className="min-w-0 flex-1 wrap-anywhere">{option.label}</span>
-                <Combobox.ItemIndicator><Check className="size-3.5 text-primary" aria-hidden /></Combobox.ItemIndicator>
-              </Combobox.Item>}
+              {(option: Option) => {
+                const content = (
+                  <span className="flex min-w-0 flex-1 items-center gap-2 wrap-anywhere">
+                    {optionIcon?.(option.value)}
+                    {option.label}
+                  </span>
+                );
+                return (
+                  <Combobox.Item key={option.value} value={option} aria-description={option.description}
+                    className="flex min-h-(--workspace-control) cursor-pointer items-center gap-2 rounded-sm px-2 py-1 translate-none! opacity-100! filter-none! data-highlighted:bg-secondary">
+                    {option.description ? <WorkspaceTooltip label={option.description} trigger={content} /> : content}
+                    <Combobox.ItemIndicator><Check className="size-3.5 text-primary" aria-hidden /></Combobox.ItemIndicator>
+                  </Combobox.Item>
+                );
+              }}
             </Combobox.List>
           </Combobox.Popup>
         </Combobox.Positioner>
@@ -117,6 +131,11 @@ export function WorkspaceCombobox({ id, label, options, value, onChange, disable
   );
 }
 
-export function WorkspaceField({ label, htmlFor, children }: { label: string; htmlFor: string; children: ReactNode }) {
-  return <div className="min-w-0 space-y-1"><label htmlFor={htmlFor} className="block text-xs leading-4 font-medium">{label}</label>{children}</div>;
+export function WorkspaceField({ label, htmlFor, children, action }: { label: string; htmlFor: string; children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="min-w-0 space-y-1">
+      <label htmlFor={htmlFor} className="block text-xs leading-4 font-medium">{label}</label>
+      {action ? <div className="flex items-center gap-2"><div className="min-w-0 flex-1">{children}</div>{action}</div> : children}
+    </div>
+  );
 }

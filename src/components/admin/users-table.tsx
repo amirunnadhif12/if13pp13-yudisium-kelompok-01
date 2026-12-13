@@ -4,7 +4,7 @@ import { Root as Pagination } from "@animate-ui/react/primitives/pagination";
 import { Menu } from "@base-ui/react/menu";
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef, type SortingState } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, EllipsisVertical, Mail, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { AuthAlert } from "@/components/auth/auth-alert";
 import { useAuth } from "@/components/auth/auth-provider";
 import { GoogleMark } from "@/components/auth/google-mark";
@@ -22,9 +22,17 @@ import { AccountDetailDialog, type DetailCache } from "./account-detail-dialog";
 import { AccountConfirmation } from "./account-confirmation";
 import { AssignmentDialog } from "./assignment-dialog";
 import { CreateAccountDialog } from "./create-account-dialog";
+import { AdminCard, AdminCardField, AdminCardSkeletons, AdminResults, adminCardFields } from "./admin-results";
 
-const roleOptions = [{ value: "", label: "Semua role" }, ...Object.entries(ADMIN_USER_ROLE_LABELS).map(([value, label]) => ({ value, label }))];
+const roleOptions = [{ value: "", label: "Semua peran" }, ...Object.entries(ADMIN_USER_ROLE_LABELS).map(([value, label]) => ({ value, label }))];
 const unitOptions = [{ value: "", label: "Semua unit" }, ...VERIFIER_UNITS.map((value) => ({ value, label: VERIFIER_UNIT_LABELS[value] }))];
+const sortOptions = [
+  { value: "name", label: "Nama pengguna" },
+  { value: "role", label: "Peran" },
+  { value: "unit", label: "Unit" },
+  { value: "lastSignInAt", label: "Terakhir masuk" },
+  { value: "createdAt", label: "Tanggal pembuatan" },
+];
 const emptyRows: AdminUserListItem[] = [];
 const accountDate = new Intl.DateTimeFormat("id-ID", {
   timeZone: "Asia/Jakarta", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
@@ -33,13 +41,13 @@ const accountDate = new Intl.DateTimeFormat("id-ID", {
 type AccountAction = { kind: "detail" | "assignment" | AdminAccountAction; user: AdminUserListItem; trigger: HTMLButtonElement | null };
 const actionSuccess = { freeze: "Akses akun dinonaktifkan.", unfreeze: "Akun diaktifkan kembali.", delete: "Akun dihapus." };
 
-function AccountMenu({ user, onAction }: { user: AdminUserListItem; onAction: (action: AccountAction) => void }) {
+function AccountMenu({ user, onAction, mobile = false }: { user: AdminUserListItem; onAction: (action: AccountAction) => void; mobile?: boolean }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const statusAction = user.frozen ? "unfreeze" : "freeze";
   const itemClass = "cursor-pointer rounded-md px-2.5 py-2 text-(length:--workspace-text) outline-none data-highlighted:bg-secondary";
   return (
     <Menu.Root modal={false}>
-      <Menu.Trigger ref={trigger} render={<WorkspaceButton small variant="ghost" aria-label={`Menu akun ${user.name}`} />}>
+      <Menu.Trigger ref={trigger} render={<WorkspaceButton small variant="ghost" className={mobile ? "size-11 shrink-0 [&_svg]:size-4" : undefined} aria-label={`Menu akun ${user.name}`} />}>
         <EllipsisVertical aria-hidden />
       </Menu.Trigger>
       <Menu.Portal>
@@ -57,42 +65,83 @@ function AccountMenu({ user, onAction }: { user: AdminUserListItem; onAction: (a
   );
 }
 
-function AccountDate({ value }: { value: string | null }) {
+function AccountDate({ value, mobile = false }: { value: string | null; mobile?: boolean }) {
   return value
-    ? <time className="tabular-nums whitespace-nowrap" dateTime={value} title="Waktu Indonesia Barat">{accountDate.format(new Date(value))}</time>
-    : <span lang="en" className="text-muted-foreground">Never</span>;
+    ? <time className={mobile ? "tabular-nums" : "tabular-nums whitespace-nowrap"} dateTime={value} title="Waktu Indonesia Barat">{accountDate.format(new Date(value))}</time>
+    : mobile ? <span className="text-muted-foreground">Belum pernah</span> : <span lang="en" className="text-muted-foreground">Never</span>;
 }
+
+function AccountIdentity({ user, mobile = false }: { user: AdminUserListItem; mobile?: boolean }) {
+  return (
+    <div className={`flex min-h-8 min-w-0 gap-2 ${mobile ? "items-start" : "items-center"}`}>
+      <Avatar className={`${mobile ? "size-8" : "size-7"} shrink-0 after:hidden`} aria-hidden>
+        <AvatarFallback className="bg-secondary text-[11px] font-medium text-foreground">
+          {user.name.trim().split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0]).join("").toUpperCase()}
+        </AvatarFallback>
+      </Avatar>
+      <div className="min-w-0 wrap-anywhere">
+        <div className={`${mobile ? "text-sm leading-5" : "text-[13px] leading-4"} font-semibold`}>{user.name}</div>
+        <div className="text-xs leading-4 text-muted-foreground">{user.email}</div>
+      </div>
+    </div>
+  );
+}
+
+function LinkedAccounts({ user, mobile = false }: { user: AdminUserListItem; mobile?: boolean }) {
+  if (user.linkedProviders.length === 0) {
+    return <span title="Belum ada metode masuk"><span aria-hidden>—</span><span className="sr-only">Belum ada metode masuk</span></span>;
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      {user.linkedProviders.map((provider) => {
+        const label = provider === "google" ? "Google" : "Email dan kata sandi";
+        return (
+          <span key={provider} title={label} className="inline-flex items-center gap-1">
+            {provider === "google" ? <GoogleMark className="size-4" /> : <Mail className="size-4 text-muted-foreground" aria-hidden />}
+            {mobile ? (provider === "google" ? "Google" : "Email") : <span className="sr-only">{label}</span>}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+function accountUnit(user: AdminUserListItem, empty: string) {
+  const { verifierUnit, verifierStudyProgramCode } = user;
+  if (!verifierUnit) return empty;
+  return VERIFIER_UNIT_LABELS[verifierUnit] + (verifierStudyProgramCode ? ` (${verifierStudyProgramCode})` : "");
+}
+
+const AccountCard = memo(function AccountCard({ user, onAction }: {
+  user: AdminUserListItem;
+  onAction: (action: AccountAction) => void;
+}) {
+  return (
+    <AdminCard>
+      <div className="flex items-start justify-between gap-2">
+        <AccountIdentity user={user} mobile />
+        <AccountMenu user={user} onAction={onAction} mobile />
+      </div>
+      <dl className={adminCardFields}>
+        <AdminCardField label="Peran">{ADMIN_USER_ROLE_LABELS[user.role]}</AdminCardField>
+        <AdminCardField label="Unit">{accountUnit(user, "—")}</AdminCardField>
+        <AdminCardField label="Metode masuk"><LinkedAccounts user={user} mobile /></AdminCardField>
+        <AdminCardField label="Terakhir masuk"><AccountDate value={user.lastSignInAt} mobile /></AdminCardField>
+      </dl>
+    </AdminCard>
+  );
+});
 
 function accountColumns(onAction: (action: AccountAction) => void): ColumnDef<AdminUserListItem>[] {
   return [
     {
       accessorKey: "name", header: "Nama pengguna", size: 250, minSize: 186,
-      cell: ({ row }) => (
-        <div className="flex min-h-8 items-center gap-2">
-          <Avatar className="size-7 shrink-0 after:hidden" aria-hidden>
-            <AvatarFallback className="bg-secondary text-[11px] font-medium text-foreground">
-              {row.original.name.trim().split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0]).join("").toUpperCase()}
-            </AvatarFallback>
-          </Avatar>
-          <div className="min-w-0 wrap-anywhere">
-            <div className="text-[13px] leading-4 font-semibold">{row.original.name}</div>
-            <div className="text-xs leading-4 text-muted-foreground">{row.original.email}</div>
-          </div>
-        </div>
-      ),
+      cell: ({ row }) => <AccountIdentity user={row.original} />,
     },
     {
       accessorKey: "linkedProviders", header: "Linked Accounts", size: 114, minSize: 105, enableSorting: false,
-      cell: ({ row }) => <div className="flex items-center gap-2">
-        {row.original.linkedProviders.map((provider) => {
-          const label = provider === "google" ? "Google" : "Email dan kata sandi";
-          return <span key={provider} title={label}>
-            <span className="sr-only">{label}</span>
-            {provider === "google" ? <GoogleMark className="size-4" /> : <Mail className="size-4 text-muted-foreground" aria-hidden />}
-          </span>;
-        })}
-        {row.original.linkedProviders.length === 0 && <span title="Belum ada metode masuk"><span aria-hidden>—</span><span className="sr-only">Belum ada metode masuk</span></span>}
-      </div>,
+      cell: ({ row }) => <LinkedAccounts user={row.original} />,
     },
     {
       accessorKey: "role", header: "Role", size: 114, minSize: 96,
@@ -100,10 +149,7 @@ function accountColumns(onAction: (action: AccountAction) => void): ColumnDef<Ad
     },
     {
       id: "unit", accessorKey: "verifierUnit", header: "Unit", size: 116, minSize: 90,
-      cell: ({ row }) => {
-        const { verifierUnit, verifierStudyProgramCode } = row.original;
-        return <OverflowText>{verifierUnit ? VERIFIER_UNIT_LABELS[verifierUnit] + (verifierStudyProgramCode ? ` (${verifierStudyProgramCode})` : "") : "Tidak ada"}</OverflowText>;
-      },
+      cell: ({ row }) => <OverflowText>{accountUnit(row.original, "Tidak ada")}</OverflowText>,
     },
     {
       accessorKey: "lastSignInAt", header: "Last Sign In", size: 139, minSize: 136,
@@ -248,6 +294,7 @@ function AdminUsersTable({ actorId }: { actorId: string }) {
   });
 
   const activePages = data ? pageLinks(data.page, data.totalPages) : [];
+  const emptyMessage = "Tidak ada akun yang cocok.";
 
   function invalidate() {
     cache.current.clear();
@@ -265,8 +312,8 @@ function AdminUsersTable({ actorId }: { actorId: string }) {
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
           <h1 className="text-(length:--workspace-title) leading-7 font-semibold tracking-tight">Manajemen Pengguna</h1>
           <span role="status" className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
             {pending && data && <><Spinner aria-hidden /><span className="sr-only sm:not-sr-only">Memperbarui hasil…</span></>}
@@ -277,11 +324,11 @@ function AdminUsersTable({ actorId }: { actorId: string }) {
           notify({ variant: "success", title: "Akun ditambahkan." });
         }} />
       </div>
-      <div className="grid max-w-180 grid-cols-2 items-start gap-x-2.5 gap-y-3 [--workspace-control:2.5rem] lg:grid-cols-[minmax(14rem,20rem)_minmax(8rem,11.25rem)_minmax(8rem,12.5rem)] pointer-coarse:[--workspace-control:2.75rem]">
+      <div className="workspace-filters grid max-w-180 grid-cols-2 items-start gap-3 [--workspace-control:2.5rem] lg:grid-cols-[minmax(14rem,20rem)_minmax(8rem,11.25rem)_minmax(8rem,12.5rem)] pointer-coarse:[--workspace-control:2.75rem]">
         <div className="col-span-2 min-w-0 lg:col-span-1">
-          <WorkspaceField htmlFor={searchInput?.id ?? "admin-user-search"} label="Cari akun">
+          <WorkspaceField htmlFor={searchInput?.id ?? "admin-user-search"} label="Cari pengguna">
             <div className="relative">
-              <Command label="Cari akun" shouldFilter={false} className="h-auto w-full min-w-0 overflow-visible rounded-md! bg-transparent p-0">
+              <Command label="Cari pengguna" shouldFilter={false} className="h-auto w-full min-w-0 overflow-visible rounded-md! bg-transparent p-0">
                 <CommandInput ref={setSearchInput} role="searchbox" aria-expanded={undefined} aria-controls={undefined}
                   aria-describedby="admin-search-hint" placeholder="Cari nama, email, atau NIM" value={search} maxLength={ADMIN_SEARCH_MAX_LENGTH}
                   className="pr-9 text-base md:text-(length:--workspace-text)"
@@ -302,20 +349,19 @@ function AdminUsersTable({ actorId }: { actorId: string }) {
             </div>
           </WorkspaceField>
         </div>
-        <div className="min-w-0">
-          <WorkspaceField htmlFor="admin-user-role" label="Role">
-            <WorkspaceCombobox id="admin-user-role" label="Semua role" options={roleOptions} value={role} icon="role"
+        <div className="filter-pair min-w-0">
+          <WorkspaceField htmlFor="admin-user-role" label="Peran">
+            <WorkspaceCombobox id="admin-user-role" label="Semua peran" options={roleOptions} value={role} icon="role" mobileFilter
               onChange={(value) => { setPage(1); setRole(value); if (value !== "verifikator") setUnit(""); }} />
           </WorkspaceField>
         </div>
-        <div className="min-w-0">
+        <div className="filter-pair min-w-0">
           <WorkspaceField htmlFor="admin-user-unit" label="Unit">
-            <WorkspaceCombobox id="admin-user-unit" label="Semua unit" options={unitOptions} value={unit} icon="unit"
+            <WorkspaceCombobox id="admin-user-unit" label="Semua unit" options={unitOptions} value={unit} icon="unit" mobileFilter
               onChange={(value) => { setPage(1); setUnit(value); if (value) setRole("verifikator"); }} />
           </WorkspaceField>
         </div>
       </div>
-      {data && data.users.length > 0 && <p className="text-xs text-muted-foreground lg:hidden">Geser untuk melihat kolom lain.</p>}
       {error && (
         <div className="space-y-2">
           <AuthAlert variant="error" role="alert">{error}</AuthAlert>
@@ -323,7 +369,8 @@ function AdminUsersTable({ actorId }: { actorId: string }) {
         </div>
       )}
       {(!error || data) && (
-        <div aria-busy={pending} className="min-w-0 rounded-lg border">
+        <AdminResults pending={pending} renderTable={() => (
+        <div className="min-w-0 rounded-lg border">
           <Table scrollLabel="Daftar akun" className="table-fixed text-xs" style={{ minWidth: table.getTotalSize() }}>
             <colgroup>{table.getVisibleLeafColumns().map((column) => <col key={column.id} style={{ width: column.getSize() }} />)}</colgroup>
             <TableHeader className="bg-secondary">
@@ -364,7 +411,7 @@ function AdminUsersTable({ actorId }: { actorId: string }) {
               {!data && Array.from({ length: 4 }, (_, index) => (
                 <TableRow key={index}>{columns.map((_, cell) => <TableCell key={cell} className="h-11"><Skeleton className="h-3 w-4/5" /></TableCell>)}</TableRow>
               ))}
-              {data?.users.length === 0 && <TableRow><TableCell colSpan={columns.length} className="p-5 text-center text-muted-foreground">Tidak ada akun yang cocok.</TableCell></TableRow>}
+              {data?.users.length === 0 && <TableRow><TableCell colSpan={columns.length} className="p-5 text-center text-muted-foreground">{emptyMessage}</TableCell></TableRow>}
               {table.getRowModel().rows.map((row) => (
                 <TableRow key={row.id}>
                   {row.getVisibleCells().map((cell) => <TableCell key={cell.id} className={cell.column.id === "actions" ? "sticky right-0 z-10 bg-surface px-2 text-right" : "px-3 py-1.5 whitespace-normal"}>
@@ -375,12 +422,47 @@ function AdminUsersTable({ actorId }: { actorId: string }) {
             </TableBody>
           </Table>
         </div>
+        )} renderCards={() => (
+          <div className="space-y-3">
+            <div className="workspace-filters max-w-xs [--workspace-control:2.75rem]">
+              <WorkspaceField label="Urutkan" htmlFor="admin-user-sort" action={
+                <WorkspaceTooltip label={currentSort?.desc ? "Urutan menurun" : "Urutan menaik"} trigger={
+                  <WorkspaceButton variant="outline" className="size-11 shrink-0" aria-label="Urutan menurun"
+                    aria-pressed={currentSort?.desc ?? false}
+                    onClick={() => table.setSorting([{ id: currentSort?.id ?? "name", desc: !currentSort?.desc }])}>
+                    {currentSort?.desc ? <ArrowDown aria-hidden /> : <ArrowUp aria-hidden />}
+                  </WorkspaceButton>
+                } />
+              }>
+                <WorkspaceCombobox
+                  id="admin-user-sort"
+                  mobileFilter
+                  label="Urutkan pengguna"
+                  value={currentSort?.id ?? "name"}
+                  options={sortOptions}
+                  onChange={(id) => {
+                    if (id && id !== currentSort?.id) table.setSorting([{ id, desc: false }]);
+                  }}
+                />
+              </WorkspaceField>
+            </div>
+            {!data ? <AdminCardSkeletons /> : data.users.length === 0 ? (
+              <p className="rounded-lg border p-5 text-center text-sm text-muted-foreground">{emptyMessage}</p>
+            ) : (
+              <ul aria-label="Daftar akun" className="admin-card-list space-y-3 [--admin-card-estimate:10rem]" role="list">
+                {data.users.map((user) => (
+                  <AccountCard key={user.id} user={user} onAction={setAction} />
+                ))}
+              </ul>
+            )}
+          </div>
+        )} />
       )}
       {pending && !data && <p role="status" className="sr-only">Memuat daftar akun…</p>}
       {data && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p role="status" lang="en" className="text-xs text-muted-foreground">Showing {data.users.length} of {data.total} users</p>
-          {data.total > ADMIN_USERS_PAGE_SIZE && <Pagination aria-label="Halaman daftar akun" className="flex flex-wrap items-center gap-1">
+          {data.total > ADMIN_USERS_PAGE_SIZE && <Pagination aria-label="Halaman daftar akun" className="flex flex-wrap items-center gap-1 max-md:[--workspace-small-control:2.5rem]">
             <WorkspaceButton small variant="ghost" aria-label="Halaman sebelumnya" disabled={pending || data.page === 1} onClick={() => setPage(data.page - 1)}><ChevronLeft /></WorkspaceButton>
             {activePages.map((number, index) => <span key={number} className="flex items-center gap-1">
               {index > 0 && number > activePages[index - 1] + 1 && <span className="text-xs text-muted-foreground" aria-hidden>…</span>}

@@ -36,7 +36,7 @@ export function LogoutButton({ className, onError, compact, iconOnly }: LogoutBu
   const interaction = "hover:bg-rejected-surface hover:text-rejected-text focus-visible:bg-rejected-surface focus-visible:text-rejected-text";
   if (compact) {
     const trigger = <WorkspaceButton variant="ghost" onClick={handleLogout} pending={isLoggingOut}
-      aria-label={label} className={cn("w-full", !iconOnly && "justify-start", interaction)}>{!isLoggingOut && <LogOut aria-hidden />}{!iconOnly && <span className="min-w-0 truncate">{label}</span>}</WorkspaceButton>;
+      aria-label={label} className={cn("w-full", !iconOnly && "justify-start", interaction, className)}>{!isLoggingOut && <LogOut aria-hidden />}{!iconOnly && <span className="min-w-0 truncate">{label}</span>}</WorkspaceButton>;
     return iconOnly ? <WorkspaceTooltip label={label} trigger={trigger} /> : trigger;
   }
 

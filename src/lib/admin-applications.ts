@@ -33,9 +33,15 @@ export const APPLICATION_OVERALL_STATUS_LABELS: Record<
   ApplicationOverallStatus,
   string
 > = {
-  menunggu: "Menunggu",
+  menunggu: "Menunggu Verifikasi",
   ditolak: "Perlu Revisi",
-  lengkap: "Lengkap",
+  lengkap: "Verifikasi Selesai",
+};
+
+export const APPLICATION_OVERALL_STATUS_DESCRIPTIONS: Record<ApplicationOverallStatus, string> = {
+  menunggu: "Masih ada unit yang belum memberikan keputusan.",
+  ditolak: "Terdapat persyaratan yang ditolak dan perlu diperbaiki.",
+  lengkap: "Seluruh unit telah menyetujui pengajuan.",
 };
 
 export interface UnitReviewState {
@@ -58,10 +64,8 @@ export interface ApplicationProgressSummary {
 }
 
 /**
- * Computes overall application status and per-unit counts across all 6 official
- * verifier units. Each unit decision is reflected immediately without waiting
- * for other units, and an application is marked "lengkap" only when 6/6 units
- * have approved.
+ * Each decision contributes to the overall status. Completion requires approval
+ * from every verifier unit.
  */
 export function deriveApplicationProgress(
   reviews: ReadonlyArray<Pick<UnitReviewState, "unit" | "status">>
@@ -103,7 +107,7 @@ export function deriveApplicationProgress(
 }
 
 /**
- * Builds the canonical ordered list of all 6 unit review states, filling any
+ * Builds the ordered list of verifier unit decisions, filling any
  * not-yet-recorded unit with default "menunggu" state.
  */
 export function normalizeUnitReviews(

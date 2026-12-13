@@ -7,14 +7,10 @@ import {
   useReactTable,
   type ColumnDef,
 } from "@tanstack/react-table";
-import {
-  ChevronLeft,
-  ChevronRight,
-  Eye,
-  RotateCcw,
-  X,
-} from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight, Eye, RotateCcw, X } from "lucide-react";
+import { memo, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { Clock } from "@/components/animate-ui/icons/clock";
+import { SlidersHorizontal } from "@/components/animate-ui/icons/sliders-horizontal";
 import { AuthAlert } from "@/components/auth/auth-alert";
 import { useAuth } from "@/components/auth/auth-provider";
 import {
@@ -24,7 +20,6 @@ import {
   WorkspaceField,
   WorkspaceTooltip,
 } from "@/components/dashboard/workspace-controls";
-import { Badge } from "@/components/ui/badge";
 import { Command, CommandInput, CommandList } from "@/components/ui/command";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -39,22 +34,33 @@ import {
   ADMIN_APPLICATIONS_PAGE_SIZE,
   ADMIN_APPLICATION_SEARCH_MAX_LENGTH,
   APPLICATION_OVERALL_STATUSES,
+  APPLICATION_OVERALL_STATUS_DESCRIPTIONS,
   APPLICATION_OVERALL_STATUS_LABELS,
-  APPLICATION_UNIT_STATUS_LABELS,
   type AdminApplicationListItem,
   type AdminApplicationPage,
-  type ApplicationOverallStatus,
-  type ApplicationUnitStatus,
 } from "@/lib/admin-applications";
 import { ADMIN_SEARCH_DEBOUNCE_MS } from "@/lib/admin-users";
-import { VERIFIER_UNITS, VERIFIER_UNIT_LABELS } from "@/lib/auth-types";
 import {
   STUDY_PROGRAM_NAMES,
   mapStudyProgramCodes,
 } from "@/lib/study-programs";
 import { ApplicationDetailDialog } from "./application-detail-dialog";
+import { ApplicationStatusBadge, ApplicationStatusIcon } from "./application-status";
+import { AdminCard, AdminCardField, AdminCardSkeletons, AdminResults, adminCardFields } from "./admin-results";
+import { UnitVerification, UnitVerificationLegend } from "./unit-verification";
 
 const emptyRows: AdminApplicationListItem[] = [];
+const touchQuery = "(pointer: coarse)";
+
+function subscribeToTouch(listener: () => void) {
+  const media = window.matchMedia(touchQuery);
+  media.addEventListener("change", listener);
+  return () => media.removeEventListener("change", listener);
+}
+
+function getTouch() {
+  return window.matchMedia(touchQuery).matches;
+}
 
 const studyProgramOptions = [
   { value: "", label: "Semua prodi" },
@@ -69,6 +75,7 @@ const statusOptions = [
   ...APPLICATION_OVERALL_STATUSES.map((value) => ({
     value,
     label: APPLICATION_OVERALL_STATUS_LABELS[value],
+    description: APPLICATION_OVERALL_STATUS_DESCRIPTIONS[value],
   })),
 ];
 
@@ -79,20 +86,11 @@ const submittedDateFormat = new Intl.DateTimeFormat("id-ID", {
   year: "numeric",
 });
 
-function overallBadgeClass(status: ApplicationOverallStatus) {
-  if (status === "lengkap") {
-    return "border-verified-text/20 bg-verified-surface text-verified-text";
-  }
-  if (status === "ditolak") {
-    return "border-rejected-text/20 bg-rejected-surface text-rejected-text";
-  }
-  return "border-revision-text/20 bg-revision-surface text-revision-text";
-}
-
-function unitDotClass(status: ApplicationUnitStatus) {
-  if (status === "disetujui") return "bg-emerald-500";
-  if (status === "ditolak") return "bg-red-500";
-  return "bg-amber-400";
+function filterStatusIcon(value: string, animate = false) {
+  const status = APPLICATION_OVERALL_STATUSES.find((status) => status === value);
+  return status
+    ? <ApplicationStatusIcon status={status} size={15} animate={animate} />
+    : <SlidersHorizontal size={15} animate={animate} aria-hidden />;
 }
 
 function pageLinks(page: number, totalPages: number) {
@@ -112,37 +110,80 @@ type DetailTarget = {
   trigger: HTMLButtonElement | null;
 };
 
+function applicationProgram(code: string) {
+  return code === "-" ? "—" : `${mapStudyProgramCodes([code])[0]?.name ?? code} (${code})`;
+}
+
+function SubmittedAt({ value }: { value: string }) {
+  return <time className="tabular-nums" dateTime={value}>{submittedDateFormat.format(new Date(value))}</time>;
+}
+
+function ApplicationIdentity({ application, mobile = false }: { application: AdminApplicationListItem; mobile?: boolean }) {
+  return (
+    <div className="min-w-0 wrap-anywhere">
+      <div className={`${mobile ? "text-sm leading-5" : "text-[13px] leading-4"} font-semibold`}>{application.studentName}</div>
+      <div className="mt-0.5 font-mono text-xs leading-4 text-muted-foreground tabular-nums">{application.nim}</div>
+    </div>
+  );
+}
+
+function InspectButton({ application, onInspect, mobile = false }: {
+  application: AdminApplicationListItem;
+  onInspect: (target: DetailTarget) => void;
+  mobile?: boolean;
+}) {
+  return (
+    <WorkspaceButton
+      small={!mobile}
+      variant="outline"
+      className={mobile ? "min-h-11 w-full text-sm [&_svg]:size-4" : undefined}
+      aria-label={`Lihat detail ${application.studentName}`}
+      onClick={(event) => onInspect({ application, trigger: event.currentTarget })}
+    >
+      <Eye aria-hidden />
+      {mobile ? "Lihat Detail" : "Detail"}
+    </WorkspaceButton>
+  );
+}
+
+const ApplicationCard = memo(function ApplicationCard({ application, onInspect, touch }: {
+  application: AdminApplicationListItem;
+  onInspect: (target: DetailTarget) => void;
+  touch: boolean;
+}) {
+  return (
+    <AdminCard>
+      <div className="space-y-2">
+        <ApplicationIdentity application={application} mobile />
+        <ApplicationStatusBadge status={application.overallStatus} />
+      </div>
+      <dl className={adminCardFields}>
+        <AdminCardField label="Program Studi">{applicationProgram(application.studyProgramCode)}</AdminCardField>
+        <AdminCardField label="Periode">{application.periodName}</AdminCardField>
+        <AdminCardField label="Verifikasi Unit"><UnitVerification progress={application} studentName={application.studentName} touch={touch} /></AdminCardField>
+        <AdminCardField label="Tgl. pengajuan"><SubmittedAt value={application.submittedAt} /></AdminCardField>
+      </dl>
+      <InspectButton application={application} onInspect={onInspect} mobile />
+    </AdminCard>
+  );
+});
+
 function applicationColumns(
-  onInspect: (target: DetailTarget) => void
+  onInspect: (target: DetailTarget) => void,
+  touch: boolean,
 ): ColumnDef<AdminApplicationListItem>[] {
   return [
     {
       accessorKey: "studentName",
       header: "Mahasiswa",
       size: 240,
-      cell: ({ row }) => (
-        <div className="min-w-0 wrap-anywhere">
-          <div className="text-[13px] leading-4 font-semibold">
-            {row.original.studentName}
-          </div>
-          <div className="mt-0.5 font-mono text-xs leading-4 text-muted-foreground tabular-nums">
-            {row.original.nim}
-          </div>
-        </div>
-      ),
+      cell: ({ row }) => <ApplicationIdentity application={row.original} />,
     },
     {
       accessorKey: "studyProgramCode",
       header: "Program Studi",
       size: 170,
-      cell: ({ row }) => {
-        const code = row.original.studyProgramCode;
-        const label =
-          code !== "-"
-            ? `${mapStudyProgramCodes([code])[0]?.name ?? code} (${code})`
-            : "-";
-        return <OverflowText>{label}</OverflowText>;
-      },
+      cell: ({ row }) => <OverflowText>{applicationProgram(row.original.studyProgramCode)}</OverflowText>,
     },
     {
       accessorKey: "periodName",
@@ -152,91 +193,27 @@ function applicationColumns(
     },
     {
       id: "progress",
-      header: "Progres 6 Unit",
+      header: "Verifikasi Unit",
       size: 190,
-      cell: ({ row }) => {
-        const app = row.original;
-        return (
-          <div className="space-y-1.5">
-            <div className="text-xs font-medium tabular-nums">
-              {app.approvedCount}/{app.totalUnits} Disetujui
-              {app.rejectedCount > 0 ? (
-                <span className="ml-1.5 text-rejected-text">
-                  ({app.rejectedCount} ditolak)
-                </span>
-              ) : null}
-            </div>
-            <div
-              className="flex items-center gap-1.5"
-              aria-label={`Rincian status enam unit untuk ${app.studentName}`}
-            >
-              {VERIFIER_UNITS.map((unit) => {
-                const status = app.unitStatuses[unit];
-                const label = `${VERIFIER_UNIT_LABELS[unit]}: ${APPLICATION_UNIT_STATUS_LABELS[status]}`;
-                return (
-                  <WorkspaceTooltip
-                    key={unit}
-                    label={label}
-                    trigger={
-                      <span
-                        tabIndex={0}
-                        aria-label={label}
-                        className={`control-focus inline-block size-2.5 rounded-full ${unitDotClass(status)}`}
-                      />
-                    }
-                  />
-                );
-              })}
-            </div>
-          </div>
-        );
-      },
+      cell: ({ row }) => <UnitVerification progress={row.original} studentName={row.original.studentName} touch={touch} />,
     },
     {
       accessorKey: "overallStatus",
       header: "Status",
-      size: 120,
-      cell: ({ row }) => (
-        <Badge
-          variant="outline"
-          className={`h-auto rounded-sm px-2 py-0.5 text-xs leading-4 ${overallBadgeClass(row.original.overallStatus)}`}
-        >
-          {APPLICATION_OVERALL_STATUS_LABELS[row.original.overallStatus]}
-        </Badge>
-      ),
+      size: 164,
+      cell: ({ row }) => <ApplicationStatusBadge status={row.original.overallStatus} />,
     },
     {
       accessorKey: "submittedAt",
       header: "Diajukan",
       size: 120,
-      cell: ({ row }) => (
-        <time
-          className="text-xs tabular-nums whitespace-nowrap text-muted-foreground"
-          dateTime={row.original.submittedAt}
-        >
-          {submittedDateFormat.format(new Date(row.original.submittedAt))}
-        </time>
-      ),
+      cell: ({ row }) => <span className="text-xs whitespace-nowrap text-muted-foreground"><SubmittedAt value={row.original.submittedAt} /></span>,
     },
     {
       id: "actions",
       header: "Detail",
       size: 92,
-      cell: ({ row }) => (
-        <WorkspaceButton
-          small
-          variant="outline"
-          onClick={(event) =>
-            onInspect({
-              application: row.original,
-              trigger: event.currentTarget,
-            })
-          }
-        >
-          <Eye aria-hidden />
-          <span>Detail</span>
-        </WorkspaceButton>
-      ),
+      cell: ({ row }) => <InspectButton application={row.original} onInspect={onInspect} />,
     },
   ];
 }
@@ -311,8 +288,7 @@ function AdminApplicationsTable() {
           setResult({
             key,
             data: result?.data,
-            error:
-              body?.error?.message ?? "Daftar pengajuan gagal dimuat.",
+            error: body?.error?.message ?? "Daftar pengajuan gagal dimuat.",
           });
           return;
         }
@@ -340,10 +316,11 @@ function AdminApplicationsTable() {
         label: period.isActive ? `${period.name} (Aktif)` : period.name,
       })),
     ],
-    [data?.periods]
+    [data?.periods],
   );
 
-  const columns = useMemo(() => applicationColumns(setSelected), []);
+  const touch = useSyncExternalStore(subscribeToTouch, getTouch, () => false);
+  const columns = useMemo(() => applicationColumns(setSelected, touch), [touch]);
   const rows = data?.applications ?? emptyRows;
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
@@ -353,7 +330,7 @@ function AdminApplicationsTable() {
   });
 
   const hasFilters = Boolean(
-    search.trim() || periodId || studyProgramCode || overallStatus
+    search.trim() || periodId || studyProgramCode || overallStatus,
   );
 
   function resetFilters() {
@@ -365,35 +342,26 @@ function AdminApplicationsTable() {
     setPage(1);
   }
 
+  const emptyMessage = hasFilters
+    ? "Tidak ada pengajuan yang cocok dengan pencarian atau filter."
+    : "Belum ada pengajuan yudisium yang tercatat.";
+
   return (
     <section className="space-y-4">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-[length:var(--workspace-title)] leading-7 font-semibold tracking-tight">
-            Pemantauan Pengajuan Yudisium
-          </h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            Pantau perkembangan verifikasi 6 unit lintas Program Studi dan
-            identifikasi unit yang masih menunggu pemeriksaan.
-          </p>
-        </div>
-        {data && (
-          <div className="text-xs font-medium text-muted-foreground tabular-nums">
-            Total {data.total} pengajuan
-          </div>
-        )}
-      </header>
+      <h1 className="text-(length:--workspace-title) leading-7 font-semibold tracking-tight">
+        Pemantauan Pengajuan Yudisium
+      </h1>
 
       {/* Search & Filters */}
-      <div className="grid grid-cols-1 items-start gap-x-2.5 gap-y-3 [--workspace-control:2.5rem] sm:grid-cols-2 lg:grid-cols-[minmax(14rem,1.4fr)_minmax(10rem,1fr)_minmax(10rem,1fr)_minmax(9rem,0.9fr)] pointer-coarse:[--workspace-control:2.75rem]">
-        <div className="min-w-0">
+      <div className="workspace-filters grid grid-cols-2 items-start gap-3 [--workspace-control:2.5rem] lg:grid-cols-[minmax(14rem,1.4fr)_minmax(10rem,1fr)_minmax(10rem,1fr)_minmax(9rem,0.9fr)] pointer-coarse:[--workspace-control:2.75rem]">
+        <div className="col-span-2 min-w-0 lg:col-span-1">
           <WorkspaceField
-            label="Cari Nama atau NIM"
+            label="Cari nama atau NIM"
             htmlFor={searchInput?.id ?? "app-search-input"}
           >
             <div className="relative">
               <Command
-                label="Cari Nama atau NIM"
+                label="Cari nama atau NIM"
                 shouldFilter={false}
                 className="h-auto w-full min-w-0 overflow-visible rounded-md! bg-transparent p-0"
               >
@@ -444,12 +412,14 @@ function AdminApplicationsTable() {
           </WorkspaceField>
         </div>
 
-        <div className="min-w-0">
+        <div className="filter-pair min-w-0">
           <WorkspaceField label="Periode" htmlFor="app-filter-period">
             <WorkspaceCombobox
               id="app-filter-period"
+              mobileFilter
               label="Semua periode"
               options={periodOptions}
+              icon={(animate) => <Clock size={15} animate={animate} aria-hidden />}
               value={periodId}
               onChange={(value) => {
                 setPeriodId(value);
@@ -459,10 +429,11 @@ function AdminApplicationsTable() {
           </WorkspaceField>
         </div>
 
-        <div className="min-w-0">
+        <div className="filter-pair min-w-0">
           <WorkspaceField label="Program Studi" htmlFor="app-filter-prodi">
             <WorkspaceCombobox
               id="app-filter-prodi"
+              mobileFilter
               label="Semua prodi"
               options={studyProgramOptions}
               value={studyProgramCode}
@@ -475,12 +446,15 @@ function AdminApplicationsTable() {
           </WorkspaceField>
         </div>
 
-        <div className="min-w-0">
+        <div className="col-span-2 min-w-0 lg:col-span-1">
           <WorkspaceField label="Status Pengajuan" htmlFor="app-filter-status">
             <WorkspaceCombobox
               id="app-filter-status"
+              mobileFilter
               label="Semua status"
               options={statusOptions}
+              icon={(animate) => filterStatusIcon(overallStatus, animate)}
+              optionIcon={filterStatusIcon}
               value={overallStatus}
               onChange={(value) => {
                 setOverallStatus(value);
@@ -493,21 +467,7 @@ function AdminApplicationsTable() {
 
       {/* Legend & Reset */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-          <span className="font-medium text-foreground">Legenda 6 Unit:</span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="size-2.5 rounded-full bg-emerald-500" aria-hidden />
-            Disetujui
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="size-2.5 rounded-full bg-amber-400" aria-hidden />
-            Menunggu
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="size-2.5 rounded-full bg-red-500" aria-hidden />
-            Ditolak
-          </span>
-        </div>
+        <UnitVerificationLegend />
         {hasFilters && (
           <WorkspaceButton small variant="ghost" onClick={resetFilters}>
             <RotateCcw aria-hidden />
@@ -531,7 +491,8 @@ function AdminApplicationsTable() {
       )}
 
       {/* Table */}
-      <div aria-busy={pending} className="min-w-0 rounded-lg border">
+      <AdminResults pending={pending} renderTable={() => (
+      <div className="min-w-0 rounded-lg border">
         <Table scrollLabel="Daftar pengajuan yudisium" className="text-xs">
           <TableHeader className="bg-secondary">
             {table.getHeaderGroups().map((headerGroup) => (
@@ -546,7 +507,7 @@ function AdminApplicationsTable() {
                       ? null
                       : flexRender(
                           header.column.columnDef.header,
-                          header.getContext()
+                          header.getContext(),
                         )}
                   </TableHead>
                 ))}
@@ -570,9 +531,7 @@ function AdminApplicationsTable() {
                   colSpan={columns.length}
                   className="py-10 text-center text-sm text-muted-foreground"
                 >
-                  {hasFilters
-                    ? "Tidak ada pengajuan yang cocok dengan pencarian atau filter."
-                    : "Belum ada pengajuan yudisium yang tercatat."}
+                  {emptyMessage}
                 </TableCell>
               </TableRow>
             ) : (
@@ -582,7 +541,7 @@ function AdminApplicationsTable() {
                     <TableCell key={cell.id}>
                       {flexRender(
                         cell.column.columnDef.cell,
-                        cell.getContext()
+                        cell.getContext(),
                       )}
                     </TableCell>
                   ))}
@@ -592,47 +551,61 @@ function AdminApplicationsTable() {
           </TableBody>
         </Table>
       </div>
+      )} renderCards={() => (
+        pending && rows.length === 0 ? <AdminCardSkeletons /> : rows.length === 0 ? (
+          <p className="rounded-lg border p-5 text-center text-sm text-muted-foreground">{emptyMessage}</p>
+        ) : (
+          <ul aria-label="Daftar pengajuan yudisium" className="admin-card-list space-y-3 [--admin-card-estimate:14rem]" role="list">
+            {rows.map((application) => (
+              <ApplicationCard key={application.id} application={application} onInspect={setSelected} touch={touch} />
+            ))}
+          </ul>
+        )
+      )} />
 
       {/* Pagination */}
-      {data && data.totalPages > 1 && (
+      {data && (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs text-muted-foreground tabular-nums">
-            Halaman {data.page} dari {data.totalPages} ({ADMIN_APPLICATIONS_PAGE_SIZE} per halaman)
+          <p role="status" lang="en" className="text-xs text-muted-foreground tabular-nums">
+            Showing {rows.length} of {data.total} applications
           </p>
-          <Pagination aria-label="Navigasi halaman pengajuan" className="flex items-center gap-1">
-            <WorkspaceButton
-              small
-              variant="outline"
-              disabled={data.page <= 1 || pending}
-              onClick={() => setPage((value) => Math.max(1, value - 1))}
-              aria-label="Halaman sebelumnya"
+          {data.total > ADMIN_APPLICATIONS_PAGE_SIZE && (
+            <Pagination
+              aria-label="Navigasi halaman pengajuan"
+              className="flex flex-wrap items-center gap-1 max-md:[--workspace-small-control:2.5rem]"
             >
-              <ChevronLeft aria-hidden />
-            </WorkspaceButton>
-            {pageLinks(data.page, data.totalPages).map((targetPage) => (
               <WorkspaceButton
-                key={targetPage}
                 small
-                variant={targetPage === data.page ? "default" : "outline"}
-                disabled={pending}
-                aria-current={targetPage === data.page ? "page" : undefined}
-                onClick={() => setPage(targetPage)}
+                variant="outline"
+                disabled={data.page <= 1 || pending}
+                onClick={() => setPage((value) => Math.max(1, value - 1))}
+                aria-label="Halaman sebelumnya"
               >
-                {targetPage}
+                <ChevronLeft aria-hidden />
               </WorkspaceButton>
-            ))}
-            <WorkspaceButton
-              small
-              variant="outline"
-              disabled={data.page >= data.totalPages || pending}
-              onClick={() =>
-                setPage((value) => Math.min(data.totalPages, value + 1))
-              }
-              aria-label="Halaman berikutnya"
-            >
-              <ChevronRight aria-hidden />
-            </WorkspaceButton>
-          </Pagination>
+              {pageLinks(data.page, data.totalPages).map((targetPage) => (
+                <WorkspaceButton
+                  key={targetPage}
+                  small
+                  variant={targetPage === data.page ? "default" : "outline"}
+                  disabled={pending}
+                  aria-current={targetPage === data.page ? "page" : undefined}
+                  onClick={() => setPage(targetPage)}
+                >
+                  {targetPage}
+                </WorkspaceButton>
+              ))}
+              <WorkspaceButton
+                small
+                variant="outline"
+                disabled={data.page >= data.totalPages || pending}
+                onClick={() => setPage((value) => Math.min(data.totalPages, value + 1))}
+                aria-label="Halaman berikutnya"
+              >
+                <ChevronRight aria-hidden />
+              </WorkspaceButton>
+            </Pagination>
+          )}
         </div>
       )}
 
@@ -640,6 +613,7 @@ function AdminApplicationsTable() {
         <ApplicationDetailDialog
           application={selected.application}
           returnFocus={selected.trigger}
+          fallbackFocus={searchInput}
           onClose={() => setSelected(undefined)}
           onAccessLost={refreshUser}
         />

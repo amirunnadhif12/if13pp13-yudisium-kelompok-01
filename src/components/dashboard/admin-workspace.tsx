@@ -1,0 +1,37 @@
+"use client";
+
+import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
+import { PageTransition } from "@/components/animate-ui/page-transition";
+import { useAuth } from "@/components/auth/auth-provider";
+import { ProtectedRouteGuard } from "@/components/auth/route-guard";
+import { WorkspaceShell } from "./workspace-shell";
+
+export function AdminWorkspace({ children }: { children: ReactNode }) {
+  const path = usePathname();
+  const { status, user } = useAuth();
+  const authorized = status === "authenticated" && user?.role === "admin";
+  const title = path === "/dashboard/admin/applications" ? "Pemantauan Pengajuan" : "Manajemen Pengguna";
+
+  if (!authorized) {
+    return (
+      <>
+        <ProtectedRouteGuard allowedRoles={["admin"]}>{null}</ProtectedRouteGuard>
+        {children}
+      </>
+    );
+  }
+
+  return (
+    <WorkspaceShell path={path} role="Admin" title={title}>
+      <PageTransition pageKey={path}>{children}</PageTransition>
+    </WorkspaceShell>
+  );
+}
+
+export function AdminPage({ children }: { children: ReactNode }) {
+  const { status, user } = useAuth();
+  if (status !== "authenticated" || user?.role !== "admin") return null;
+
+  return <main className="min-w-0 space-y-5 p-4 md:p-(--workspace-padding)">{children}</main>;
+}
