@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog } from "@animate-ui/react/primitives/base-ui/dialog";
-import { CheckCircle2, Clock3, ShieldCheck, X, XCircle } from "lucide-react";
+import { CheckCircle2, Clock3, X, XCircle } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 import { AuthAlert } from "@/components/auth/auth-alert";
@@ -27,22 +27,22 @@ const detailDateTime = new Intl.DateTimeFormat("id-ID", {
 
 function unitBadgeClass(status: ApplicationUnitStatus) {
   if (status === "disetujui") {
-    return "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-300";
+    return "border-verified-text/20 bg-verified-surface text-verified-text";
   }
   if (status === "ditolak") {
-    return "border-red-200 bg-red-50 text-red-700 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300";
+    return "border-rejected-text/20 bg-rejected-surface text-rejected-text";
   }
-  return "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-300";
+  return "border-revision-text/20 bg-revision-surface text-revision-text";
 }
 
 function overallBadgeClass(status: ApplicationOverallStatus) {
   if (status === "lengkap") {
-    return "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-300";
+    return "border-verified-text/20 bg-verified-surface text-verified-text";
   }
   if (status === "ditolak") {
-    return "border-red-200 bg-red-50 text-red-700 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300";
+    return "border-rejected-text/20 bg-rejected-surface text-rejected-text";
   }
-  return "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-300";
+  return "border-revision-text/20 bg-revision-surface text-revision-text";
 }
 
 function UnitStatusIcon({ status }: { status: ApplicationUnitStatus }) {
@@ -224,7 +224,7 @@ export function ApplicationDetailDialog({
                     <dt className="text-xs text-muted-foreground">
                       Dinyatakan Lengkap (6/6 Disetujui)
                     </dt>
-                    <dd className="font-medium text-emerald-700 tabular-nums dark:text-emerald-300">
+                    <dd className="font-medium text-verified-text tabular-nums">
                       {detailDateTime.format(new Date(summary.completedAt))} WIB
                     </dd>
                   </div>
@@ -310,7 +310,7 @@ export function ApplicationDetailDialog({
                           <p
                             className={`rounded-sm px-2 py-1.5 text-xs leading-relaxed wrap-anywhere ${
                               review.status === "ditolak"
-                                ? "bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-200"
+                                ? "bg-rejected-surface text-rejected-text"
                                 : "bg-secondary text-muted-foreground"
                             }`}
                           >
@@ -337,7 +337,7 @@ export function ApplicationDetailDialog({
                           )}
 
                           {review.resubmittedAt && review.revisionCount > 0 && (
-                            <p className="text-amber-700 dark:text-amber-300">
+                            <p className="text-revision-text">
                               Dikirim ulang (revisi ke-{review.revisionCount}):{" "}
                               <span className="tabular-nums">
                                 {detailDateTime.format(
@@ -353,17 +353,6 @@ export function ApplicationDetailDialog({
                   </ul>
                 )}
               </section>
-
-              {detail && (
-                <footer className="flex items-start gap-2 rounded-md border bg-secondary/40 px-3 py-2.5 text-xs text-muted-foreground">
-                  <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
-                  <p>
-                    Akses pemantauan ringkasan lintas unit aktif untuk peran
-                    Admin. Hak membaca isi berkas dan pengambilan keputusan
-                    mengikuti matriks RBAC server.
-                  </p>
-                </footer>
-              )}
             </>
           )}
         </Dialog.Popup>

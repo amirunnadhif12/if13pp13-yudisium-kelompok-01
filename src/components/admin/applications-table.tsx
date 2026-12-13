@@ -81,12 +81,12 @@ const submittedDateFormat = new Intl.DateTimeFormat("id-ID", {
 
 function overallBadgeClass(status: ApplicationOverallStatus) {
   if (status === "lengkap") {
-    return "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-300";
+    return "border-verified-text/20 bg-verified-surface text-verified-text";
   }
   if (status === "ditolak") {
-    return "border-red-200 bg-red-50 text-red-700 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300";
+    return "border-rejected-text/20 bg-rejected-surface text-rejected-text";
   }
-  return "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-300";
+  return "border-revision-text/20 bg-revision-surface text-revision-text";
 }
 
 function unitDotClass(status: ApplicationUnitStatus) {
@@ -161,7 +161,7 @@ function applicationColumns(
             <div className="text-xs font-medium tabular-nums">
               {app.approvedCount}/{app.totalUnits} Disetujui
               {app.rejectedCount > 0 ? (
-                <span className="ml-1.5 text-red-600 dark:text-red-400">
+                <span className="ml-1.5 text-rejected-text">
                   ({app.rejectedCount} ditolak)
                 </span>
               ) : null}
