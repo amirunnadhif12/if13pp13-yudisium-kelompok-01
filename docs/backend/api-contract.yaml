@@ -888,6 +888,86 @@ paths:
               schema: { $ref: '#/components/schemas/ApiError' }
         '422': { $ref: '#/components/responses/InvalidInput' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /api/admin/applications:
+    get:
+      operationId: listAdminApplications
+      summary: Pantau daftar pengajuan yudisium lintas unit
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 120 } }
+        - { name: periodId, in: query, schema: { type: string, minLength: 1, maxLength: 128 } }
+        - { name: studyProgramCode, in: query, schema: { type: string, minLength: 1, maxLength: 64 } }
+        - { name: status, in: query, schema: { type: string, enum: [menunggu, ditolak, lengkap] } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        '200':
+          description: Daftar pengajuan lintas unit beserta status enam unit dan daftar periode.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [applications, periods, page, total, totalPages]
+                    properties:
+                      applications:
+                        type: array
+                        items: { $ref: '#/components/schemas/AdminApplicationListItem' }
+                      periods:
+                        type: array
+                        items: { $ref: '#/components/schemas/AdminPeriodOption' }
+                      page: { type: integer }
+                      total: { type: integer }
+                      totalPages: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403':
+          description: Akses dibatasi untuk Admin.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/admin/applications/detail:
+    get:
+      operationId: getAdminApplicationDetail
+      summary: Lihat detail ringkasan pengajuan dan status enam unit
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: applicationId, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 128 } }
+      responses:
+        '200':
+          description: Detail pengajuan beserta status Menunggu, Disetujui, atau Ditolak untuk keenam unit.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/AdminApplicationDetail' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403':
+          description: Akses dibatasi untuk Admin.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '404':
+          description: Pengajuan tidak ditemukan.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/students/study-programs:
     get:
       operationId: getStudyProgramCodes
@@ -1453,6 +1533,98 @@ components:
             properties:
               nextPath:
                 const: /dashboard/verifikator/kemahasiswaan
+    AdminPeriodOption:
+      type: object
+      additionalProperties: false
+      required: [id, code, name, isActive]
+      properties:
+        id: { type: string }
+        code: { type: string }
+        name: { type: string }
+        isActive: { type: boolean }
+    AdminApplicationUnitReview:
+      type: object
+      additionalProperties: false
+      required: [unit, status, note, reviewerName, decidedAt, resubmittedAt, revisionCount]
+      properties:
+        unit:
+          type: string
+          enum: [perpustakaan, akademik, kaprodi, keuangan, laboratorium, kemahasiswaan]
+        status:
+          type: string
+          enum: [menunggu, disetujui, ditolak]
+        note: { type: [string, 'null'] }
+        reviewerName: { type: [string, 'null'] }
+        decidedAt: { type: [string, 'null'], format: date-time }
+        resubmittedAt: { type: [string, 'null'], format: date-time }
+        revisionCount: { type: integer, minimum: 0 }
+    AdminApplicationListItem:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - studentId
+        - studentName
+        - nim
+        - studyProgramCode
+        - periodId
+        - periodCode
+        - periodName
+        - overallStatus
+        - approvedCount
+        - pendingCount
+        - rejectedCount
+        - totalUnits
+        - unitStatuses
+        - submittedAt
+        - completedAt
+        - updatedAt
+      properties:
+        id: { type: string }
+        studentId: { type: string }
+        studentName: { type: string }
+        nim: { type: string }
+        studyProgramCode: { type: string }
+        periodId: { type: string }
+        periodCode: { type: string }
+        periodName: { type: string }
+        overallStatus: { type: string, enum: [menunggu, ditolak, lengkap] }
+        approvedCount: { type: integer }
+        pendingCount: { type: integer }
+        rejectedCount: { type: integer }
+        totalUnits: { type: integer }
+        unitStatuses:
+          type: object
+          additionalProperties: false
+          required: [perpustakaan, akademik, kaprodi, keuangan, laboratorium, kemahasiswaan]
+          properties:
+            perpustakaan: { type: string, enum: [menunggu, disetujui, ditolak] }
+            akademik: { type: string, enum: [menunggu, disetujui, ditolak] }
+            kaprodi: { type: string, enum: [menunggu, disetujui, ditolak] }
+            keuangan: { type: string, enum: [menunggu, disetujui, ditolak] }
+            laboratorium: { type: string, enum: [menunggu, disetujui, ditolak] }
+            kemahasiswaan: { type: string, enum: [menunggu, disetujui, ditolak] }
+        submittedAt: { type: string, format: date-time }
+        completedAt: { type: [string, 'null'], format: date-time }
+        updatedAt: { type: string, format: date-time }
+    AdminApplicationDetail:
+      allOf:
+        - $ref: '#/components/schemas/AdminApplicationListItem'
+        - type: object
+          required: [studentEmail, units, permissions]
+          properties:
+            studentEmail: { type: string, format: email }
+            units:
+              type: array
+              items: { $ref: '#/components/schemas/AdminApplicationUnitReview' }
+            permissions:
+              type: object
+              additionalProperties: false
+              required: [canReadSummary, canReadDocuments, canDecide]
+              properties:
+                canReadSummary: { type: boolean }
+                canReadDocuments: { type: boolean }
+                canDecide: { type: boolean }
     OAuthBrowserError:
       type: string
       enum:
@@ -1501,6 +1673,7 @@ components:
                 - PROFILE_ALREADY_COMPLETED
                 - ADMIN_USER_NOT_FOUND
                 - ADMIN_USER_CHANGED
+                - ADMIN_APPLICATION_NOT_FOUND
                 - ACCOUNT_FROZEN
                 - INVALID_OAUTH_STATE
               description: Kode stabil untuk client.

@@ -8,6 +8,7 @@ import { reserveAuthEmail } from "../../src/server/auth/rate-limit";
 import { connectDatabase } from "../../src/server/db";
 import { authAccounts, authVerifications, users } from "../../src/server/db/schema";
 import { createClient, origin, password, signIn, staff, students } from "./fixture";
+import { adminApplicationCases } from "./admin-application-cases";
 import { adminUserCases } from "./admin-user-cases";
 import { googleCases, mockGoogle } from "./google-cases";
 import { localCases } from "./local-cases";
@@ -42,6 +43,7 @@ test("US-01 API with migrations, isolated PostgreSQL, signed Google fixtures, an
         student: await signIn(client, students.first),
       };
       await adminUserCases(db, config, client, codes, before);
+      await adminApplicationCases(db, config, before);
     });
     await t.test("both mail flows lock after five reservations and reopen after eight hours", async () => {
       for (const purpose of ["email-otp-resend", "password-reset-request"] as const) {

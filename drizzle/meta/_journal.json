@@ -36,6 +36,13 @@
       "when": 1797091478227,
       "tag": "0004_admin_account_metadata",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797164001512,
+      "tag": "0005_admin_application_monitoring",
+      "breakpoints": true
     }
   ]
 }

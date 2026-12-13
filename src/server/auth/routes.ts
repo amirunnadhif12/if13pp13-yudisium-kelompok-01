@@ -3,6 +3,7 @@ import { APIError } from "better-auth/api";
 import { uniqueConstraint, type Database } from "../db";
 import { authAccounts, users } from "../db/schema";
 import type { AuthConfig } from "./config";
+import { createAdminApplicationRoutes } from "./admin-applications";
 import { createAdminUserRoutes } from "./admin-users";
 import { createLocalUser, verifyLocalPassword } from "./credentials";
 import type { SendPasswordReset, SendVerificationCode } from "./email-delivery";
@@ -158,6 +159,7 @@ export function createAuthMetaRoutes(db: Database, config: AuthConfig) {
   const auth = createSessionService(db, config);
   return {
     ...createAdminUserRoutes(db, config, auth),
+    ...createAdminApplicationRoutes(db, auth),
     googleLinkStatus: endpoint(async (request) => {
       const { principal } = await requireSession(auth, request.headers);
       const accounts = await db

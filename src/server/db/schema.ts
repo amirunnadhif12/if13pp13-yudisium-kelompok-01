@@ -1,5 +1,6 @@
 import { relations, sql } from "drizzle-orm";
-import { boolean, check, index, pgTable, text, timestamp, unique } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, pgTable, text, timestamp, unique } from "drizzle-orm/pg-core";
+import { APPLICATION_UNIT_STATUSES } from "../../lib/admin-applications";
 import { roles, verifierUnits } from "../auth/policy";
 
 const auditColumns = () => ({
@@ -90,16 +91,85 @@ export const authVerifications = pgTable("auth_verifications", {
   index("auth_verifications_expires_at_idx").on(t.expiresAt),
 ]);
 
+export const yudisiumPeriods = pgTable("yudisium_periods", {
+  id: text().primaryKey(),
+  code: text().notNull(),
+  name: text().notNull(),
+  startsAt: timestamp("starts_at", { withTimezone: true }),
+  endsAt: timestamp("ends_at", { withTimezone: true }),
+  isActive: boolean("is_active").notNull().default(false),
+  ...auditColumns(),
+}, (t) => [
+  unique("yudisium_periods_code_unique").on(t.code),
+  index("yudisium_periods_active_idx").on(t.isActive),
+]).enableRLS();
+
+export const yudisiumApplications = pgTable("yudisium_applications", {
+  id: text().primaryKey(),
+  studentId: text("student_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+  periodId: text("period_id").notNull().references(() => yudisiumPeriods.id, { onDelete: "restrict" }),
+  submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  ...auditColumns(),
+}, (t) => [
+  unique("yudisium_applications_student_period_unique").on(t.studentId, t.periodId),
+  index("yudisium_applications_period_idx").on(t.periodId),
+  index("yudisium_applications_student_idx").on(t.studentId),
+  index("yudisium_applications_submitted_idx").on(t.submittedAt),
+]).enableRLS();
+
+export const applicationUnitReviews = pgTable("application_unit_reviews", {
+  id: text().primaryKey(),
+  applicationId: text("application_id").notNull().references(() => yudisiumApplications.id, { onDelete: "cascade" }),
+  unit: text({ enum: verifierUnits }).notNull(),
+  status: text({ enum: APPLICATION_UNIT_STATUSES }).notNull().default("menunggu"),
+  note: text(),
+  reviewerId: text("reviewer_id").references(() => users.id, { onDelete: "set null" }),
+  reviewerName: text("reviewer_name"),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  resubmittedAt: timestamp("resubmitted_at", { withTimezone: true }),
+  revisionCount: integer("revision_count").notNull().default(0),
+  ...auditColumns(),
+}, (t) => [
+  unique("application_unit_reviews_app_unit_unique").on(t.applicationId, t.unit),
+  index("application_unit_reviews_app_idx").on(t.applicationId),
+  index("application_unit_reviews_unit_status_idx").on(t.unit, t.status),
+  check("application_unit_reviews_unit_check", sql`${t.unit} IN ('perpustakaan','akademik','kaprodi','keuangan','laboratorium','kemahasiswaan')`),
+  check("application_unit_reviews_status_check", sql`${t.status} IN ('menunggu','disetujui','ditolak')`),
+  check("application_unit_reviews_revision_check", sql`${t.revisionCount} >= 0`),
+]).enableRLS();
+
 export const authSchema = { user: users, account: authAccounts, session: sessions, verification: authVerifications };
 export const relationalSchema = {
   ...authSchema,
   userAccessChanges,
-  userRelations: relations(users, ({ many }) => ({ accessChanges: many(userAccessChanges) })),
+  yudisiumPeriods,
+  yudisiumApplications,
+  applicationUnitReviews,
+  userRelations: relations(users, ({ many }) => ({
+    accessChanges: many(userAccessChanges),
+    applications: many(yudisiumApplications),
+  })),
   accessChangeRelations: relations(userAccessChanges, ({ one }) => ({
     user: one(users, { fields: [userAccessChanges.userId], references: [users.id] }),
   })),
   sessionRelations: relations(sessions, ({ one }) => ({
     user: one(users, { fields: [sessions.userId], references: [users.id] }),
   })),
+  periodRelations: relations(yudisiumPeriods, ({ many }) => ({
+    applications: many(yudisiumApplications),
+  })),
+  applicationRelations: relations(yudisiumApplications, ({ one, many }) => ({
+    student: one(users, { fields: [yudisiumApplications.studentId], references: [users.id] }),
+    period: one(yudisiumPeriods, { fields: [yudisiumApplications.periodId], references: [yudisiumPeriods.id] }),
+    unitReviews: many(applicationUnitReviews),
+  })),
+  unitReviewRelations: relations(applicationUnitReviews, ({ one }) => ({
+    application: one(yudisiumApplications, { fields: [applicationUnitReviews.applicationId], references: [yudisiumApplications.id] }),
+    reviewer: one(users, { fields: [applicationUnitReviews.reviewerId], references: [users.id] }),
+  })),
 };
 export type UserRow = typeof users.$inferSelect;
+export type YudisiumPeriodRow = typeof yudisiumPeriods.$inferSelect;
+export type YudisiumApplicationRow = typeof yudisiumApplications.$inferSelect;
+export type ApplicationUnitReviewRow = typeof applicationUnitReviews.$inferSelect;

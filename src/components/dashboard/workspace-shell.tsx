@@ -2,7 +2,7 @@
 
 import { Dialog } from "@animate-ui/react/primitives/base-ui/dialog";
 import * as Sidebar from "@animate-ui/react/primitives/sidebar";
-import { GraduationCap, Link2, ListChecks, Moon, PanelLeftClose, PanelLeftOpen, Sun, Users, X } from "lucide-react";
+import { ClipboardList, GraduationCap, Link2, ListChecks, Moon, PanelLeftClose, PanelLeftOpen, Sun, Users, X } from "lucide-react";
 import { MotionConfig, useReducedMotion } from "motion/react";
 import Image from "next/image";
 import Link from "next/link";
@@ -32,17 +32,21 @@ function SidebarContent({ compact, dark, path, role, title }: {
   const { setOpenMobile } = Sidebar.useSidebar();
   const { googleLinkStatus } = useAuth();
   const pathname = usePathname();
-  const active = pathname === path;
   const canLink = pathname !== "/auth/link" && googleLinkStatus?.canLinkGoogle && !googleLinkStatus.googleLinked;
   const [error, setError] = useState("");
-  const Icon = role === "Admin" ? Users : role.startsWith("Verifikator") ? ListChecks : GraduationCap;
-  const nav = (
-    <Link href={path} onClick={() => setOpenMobile(false)} aria-label={title} aria-current={active ? "page" : undefined}
-      className={`control-focus flex min-h-(--workspace-control) items-center gap-2 rounded-md px-2 font-medium ${active ? "bg-selection-surface text-primary" : "hover:bg-secondary"} ${compact ? "justify-center" : ""}`}>
-      <Icon className="size-4 shrink-0" aria-hidden />
-      {!compact && <span className="min-w-0 truncate">{title}</span>}
-    </Link>
-  );
+  const navItems =
+    role === "Admin"
+      ? [
+          { href: "/dashboard/admin/users", label: "Manajemen Pengguna", Icon: Users },
+          { href: "/dashboard/admin/applications", label: "Pemantauan Pengajuan", Icon: ClipboardList },
+        ]
+      : [
+          {
+            href: path,
+            label: title,
+            Icon: role.startsWith("Verifikator") ? ListChecks : GraduationCap,
+          },
+        ];
   return (
     <Sidebar.Highlight animateOnHover={false} className="flex h-full min-w-0 flex-col gap-3 p-2">
       <div role="img" aria-label="SIYudisium UISI" className="relative h-12 shrink-0">
@@ -51,7 +55,19 @@ function SidebarContent({ compact, dark, path, role, title }: {
         <Image src="/assets/auth/LogoSIYudisium2.png" alt="" width={32} height={32} loading="eager"
           className={`absolute top-1/2 left-0.5 h-auto w-8 max-w-none -translate-y-1/2 motion-safe:transition-opacity motion-safe:duration-150 ${compact ? "opacity-100" : "opacity-0"}`} />
       </div>
-      <nav aria-label="Menu portal">{compact ? <WorkspaceTooltip label={title} trigger={nav} /> : nav}</nav>
+      <nav aria-label="Menu portal" className="flex flex-col gap-1">
+        {navItems.map(({ href, label, Icon }) => {
+          const itemActive = pathname === href;
+          const link = (
+            <Link key={href} href={href} onClick={() => setOpenMobile(false)} aria-label={label} aria-current={itemActive ? "page" : undefined}
+              className={`control-focus flex min-h-(--workspace-control) items-center gap-2 rounded-md px-2 font-medium ${itemActive ? "bg-selection-surface text-primary" : "hover:bg-secondary"} ${compact ? "justify-center" : ""}`}>
+              <Icon className="size-4 shrink-0" aria-hidden />
+              {!compact && <span className="min-w-0 truncate">{label}</span>}
+            </Link>
+          );
+          return compact ? <WorkspaceTooltip key={href} label={label} trigger={link} /> : link;
+        })}
+      </nav>
       {!compact && canLink && (
         <Link href="/auth/link" className="control-focus flex min-h-(--workspace-control) items-center rounded-md px-2 hover:bg-secondary"><span className="min-w-0 truncate">Tautkan Google</span></Link>
       )}
