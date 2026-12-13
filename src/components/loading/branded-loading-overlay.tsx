@@ -92,7 +92,7 @@ function LoadingLayer({
       inert={!present}
       data-branded-loading={scope}
       data-loading-active={present || undefined}
-      className={cn("branded-loading inset-0 z-[100] grid place-items-center overflow-auto p-4 outline-none",
+      className={cn("branded-loading inset-0 z-100 grid place-items-center overflow-auto p-4 outline-none",
         scope === "fullscreen" ? "fixed w-screen" : "absolute", !present && "pointer-events-none")}
       initial={reduced ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
@@ -105,8 +105,8 @@ function LoadingLayer({
         animate={{ scale: 1, opacity: 1, y: 0 }}
         transition={{ duration: reduced ? 0 : 0.22, ease: [0.16, 1, 0.3, 1] }}
       >
-        <div aria-hidden="true" className="branded-loading-lockup mx-auto mb-4 grid h-24 w-full max-w-[13.75rem] grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-3">
-          <div className="branded-loading-symbol relative grid size-[5.5rem] place-items-center rounded-full">
+        <div aria-hidden="true" className="branded-loading-lockup mx-auto mb-4 grid h-24 w-full max-w-55 grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-3">
+          <div className="branded-loading-symbol relative grid size-22 place-items-center rounded-full">
             <Image src="/assets/auth/LogoSIYudisium2.png" width={72} height={72} alt="" loading="eager" className="relative" />
           </div>
           <picture className="branded-loading-wordmark">

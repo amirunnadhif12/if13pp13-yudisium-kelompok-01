@@ -74,6 +74,12 @@ npm run auth:provision
 
 Provisioning transaksi dapat diulang. Akun yang role, unit, dan metode masuknya sudah sesuai dilewati, tanpa merotasi password. Benturan dengan akun lain menggagalkan seluruh batch. Fixture testing dibangkitkan oleh suite terpisah. Daftar akun staf sebenarnya dan prosedur rotasi kredensial awal merupakan tanggung jawab operator.
 
+## Manajemen Pengguna
+
+`/dashboard/admin/users` memakai pola sidebar inset, breadcrumb, tabel, dan paginasi dari template Better Auth Starter. Identitas memakai logo SIYudisium. [Lisensi template](admin-template-license.txt)
+
+Terapkan migration `0003_admin_account_controls` sebelum memakai Manajemen Pengguna. Daftar, detail, penugasan, dan tindakan akun memerlukan sesi Admin. `GET /api/admin/users/detail?userId=…` membaca identitas, status profil, status akses, dan riwayat perubahan. Admin dapat menetapkan semua role pada semua akun. Penugasan Kaprodi wajib menyertakan Program Studi. `POST /api/admin/users` menerima `freeze`, `unfreeze`, dan `delete` setelah konfirmasi. Hapus akun menghapus profil, kredensial, dan sesi. Riwayat tindakan Admin tetap tersimpan.
+
 ## Dokumentasi API interaktif
 
 Buka `/api/docs` untuk Scalar atau `/api/doc` untuk JSON OpenAPI 3.1. Registrasi metadata ada di `src/server/api/routes/auth-docs.ts` dan memakai skema input Zod dari handler. Kontrak YAML tetap menjadi acuan untuk perubahan kontrak.
@@ -152,3 +158,82 @@ Backend siap diajukan ke **In Review** dengan cakupan bukti di atas. Peninjauan 
 
 - Penggunaan data nyata menunggu format resmi dan bukti kepemilikan NIM serta sumber assignment Kaprodi. Nama tampilan awal pengguna Google diisi dari klaim yang valid atau memakai label Mahasiswa sampai onboarding.
 - Jika alamat IP header belum tersedia dari proxy tepercaya, pembatasan memakai bucket global per operasi dan bucket identitas yang relevan. Password lokal mengikuti kontrak tanpa normalisasi Unicode.
+## Pencarian workspace
+
+| Permukaan | Sumber dan cakupan | Strategi |
+| --- | --- | --- |
+| Role, Unit, Program Studi | Pilihan terbatas yang sudah dimuat | Combobox menyaring pilihan di browser |
+| Manajemen Pengguna | Daftar akun yang dapat dibaca Admin | API berhalaman. Server menyaring nama, email, NIM, role, dan unit sebelum mengurutkan dan mengambil halaman |
+| Data Mahasiswa, pengajuan yudisium, verifikasi, dan audit global | Belum ada daftar pencarian khusus di workspace. Riwayat akses hanya tersedia di detail akun Admin | Untuk daftar yang bertambah, jalankan filter di server dengan scope RBAC resource masing-masing |
+
+`GET /api/admin/users` memakai parameter Drizzle `ILIKE` dengan wildcard masukan yang di-escape. NIM dapat dipakai untuk mencocokkan akun tanpa menambahkannya ke respons. Daftar memilih kolom yang diperlukan UI dan nama provider. Urutan memakai ID sebagai pemecah seri. Command dan TanStack Table tidak menyaring ulang baris dari API.
+
+Cache dalam memori melekat pada komponen Admin yang aktif. Entri segar selama 30 detik, entri lewat lima menit dibuang pada akses berikutnya, dan jumlahnya dibatasi 50. Mutasi akun mengosongkan cache. Logout, pergantian identitas, perubahan scope, atau respons 401/403 membuang hasilnya. Perubahan kueri membatalkan request lama. Kesalahan jaringan dan HTTP 502/503/504 bisa dicoba ulang satu kali. Respons API memakai `Cache-Control: no-store`. Log request Next.js development mengecualikan URL pencarian akun. Pada reverse proxy, hilangkan query string endpoint pencarian dari access log.
+
+### Benchmark pencarian
+
+Jalankan `powershell -ExecutionPolicy Bypass -File scripts/test-backend-local.ps1 -SearchPerformance` dengan PostgreSQL 18 lokal. Runner membuat database baru di loopback dan memakai handler API serta sesi asli dengan data sintetis. Angka berikut berasal dari 10 request berurutan per ukuran dan satu batch lima request paralel. Waktu SQL mengukur `EXPLAIN ANALYZE` pada tahap hitung kecocokan, sementara waktu HTTP mencakup otorisasi, hitung, pengambilan halaman, dan serialisasi.
+
+| Akun cocok | Median HTTP | HTTP terlama dari lima paralel | SQL hitung | Payload JSON |
+| ---: | ---: | ---: | ---: | ---: |
+| 20 | 6,55 ms | 74,80 ms | 0,045 ms | 6.537 B |
+| 21 | 5,25 ms | 17,69 ms | 0,050 ms | 6.537 B |
+| 100 | 4,89 ms | 16,75 ms | 0,074 ms | 6.538 B |
+| 1.000 | 5,57 ms | 17,91 ms | 0,361 ms | 6.540 B |
+| 10.000 | 11,51 ms | 21,74 ms | 2,553 ms | 6.542 B |
+
+PostgreSQL memilih sequential scan untuk pola substring yang mencocokkan seluruh cohort. Indeks B-tree yang ada mendukung keunikan ID, email, dan NIM. Pertimbangkan `pg_trgm` GIN jika profil produksi menunjukkan pencarian substring selektif menjadi bottleneck. Benchmark ini mengukur loopback, sehingga latensi Supabase jarak jauh berada di luar angka tersebut.
+
+## Kinerja Detail Akun
+
+### Jalur request dan keputusan
+
+Menu **Lihat detail akun** membuka dialog dari snapshot baris. Dialog mengirim `GET /api/admin/users/detail` melalui efek setelah dibuka. Route Handler Next.js menandai request sebagai dinamis, lalu meneruskannya ke service. Proyek ini tidak punya middleware atau proxy yang mengulang otorisasi untuk route tersebut. Better Auth memeriksa cookie dan masa berlaku sesi lewat database. Aplikasi memeriksa akun beku, aturan verifikasi email, dan role Admin sebelum membaca akun tujuan. Handler memvalidasi `userId`, membaca akun dan riwayat akses, mengubah tanggal ke ISO, lalu memberi respons JSON `Cache-Control: no-store`.
+
+| Tahap | Sebelum | Sesudah |
+| --- | ---: | ---: |
+| Sesi dan pengguna yang sedang masuk | Sesi, pengguna Better Auth, dan pembacaan ulang pengguna aplikasi, total 3 | Sesi dan pengguna dalam satu query Better Auth |
+| Detail akun dan riwayat | `BEGIN`, baca akun, baca riwayat, `COMMIT`, total 4 | Satu query relasional dengan agregasi riwayat dan snapshot per statement |
+| Total operasi PostgreSQL | 7 | 2 |
+
+Unit, kode prodi, dan kelengkapan profil berasal dari kolom akun. Detail tidak meminta sesi milik akun tujuan, kredensial, atau kode verifikasi. Ringkasan metode masuk, waktu masuk terakhir, dan tanggal pembuatan berasal dari baris tabel. Respons detail tetap memakai kontrak yang sama dan menyegarkan field ringkasan yang ada pada kontrak tersebut. Riwayat tetap lengkap, dengan urutan waktu dan ID yang sama.
+
+Pool dipakai ulang per proses, termasuk saat modul Next.js development dimuat ulang dalam proses yang sama. Batas pool tetap 10 koneksi. Timeout koneksi tetap 5 detik, timeout statement 10 detik, dan idle timeout driver 10 detik. Setiap worker/proses punya pool sendiri. Tidak ditemukan bukti kebocoran koneksi atau antrean pool pada uji sekuensial. TLS tetap aktif dengan `verify-full`. Indeks yang diperiksa mencakup PK pengguna, token dan ID pengguna pada sesi, pasangan user–provider, serta user–waktu pada riwayat akses. Tidak ada perubahan indeks atau skema SQL.
+
+### Hasil pengukuran
+
+Baseline dan hasil optimasi menggunakan masing-masing 25 request hangat, sesi Better Auth asli, 10.000 akun sintetis, dan 20 riwayat pada akun yang dibaca. Keduanya memakai handler API yang sama dengan aplikasi, melalui server benchmark HTTP loopback. Baris produksi memakai build Next.js dan database terisolasi yang sama. Angka server lokal mengeluarkan latensi internet.
+
+| Pengukuran | Min | P50 | P95 | Maks |
+| --- | ---: | ---: | ---: | ---: |
+| Handler lokal sebelum | 2,785 ms | 3,962 ms | 5,968 ms | 7,447 ms |
+| Handler lokal sesudah | 2,579 ms | 3,101 ms | 5,972 ms | 6,481 ms |
+| Next.js produksi sesudah | 5,183 ms | 6,156 ms | 8,051 ms | 9,451 ms |
+| Next.js development sesudah | 7,321 ms | 10,801 ms | 24,306 ms | 314,955 ms |
+| Supabase, tujuh perjalanan `SELECT 1` | 733,67 ms | 1.023,72 ms | 1.370,64 ms | 1.384,39 ms |
+| Supabase, dua perjalanan `SELECT 1` | 240,98 ms | 309,11 ms | 458,66 ms | 458,84 ms |
+
+Jumlah waktu SQL median di loopback turun dari 1,726 ms ke 1,069 ms. Median autentikasi turun dari 1,888 ms ke 1,417 ms. Sampel sesudah mencatat autentikasi 1,37 ms, RBAC 0,01 ms, validasi 0,03 ms, query detail termasuk waktu aplikasi 1,00 ms, transformasi 0,02 ms, dan serialisasi 0,06 ms. Payload yang setara tetap 5.425 byte. Pada pasangan pengukuran handler pertama, request dingin 50,75 ms sebelum dan 52,29 ms sesudah. Request pertama pada build produksi terakhir 191,51 ms. `EXPLAIN` pada dua query aktual menggunakan indeks token sesi, PK pengguna, dan indeks user–waktu riwayat. Waktu eksekusi pada sampel terakhir adalah 0,045 ms untuk sesi dan 0,100 ms untuk detail.
+
+Proses aplikasi diuji pada workstation Windows dengan zona waktu Asia/Jakarta. Supabase Session Pooler terkonfigurasi di `ap-northeast-1` pada port 5432. Pembukaan koneksi pertama terukur 622,60 ms, termasuk koneksi jaringan, TLS, dan startup koneksi pooler yang tidak diukur terpisah. Setelah tersambung, pengambilan koneksi dari pool P50 0,04 ms dan `SELECT 1` P50 102,49 ms, P95 188,51 ms. Dua baris Supabase dalam tabel adalah uji biaya round-trip, tanpa sesi atau data akun. Log pengguna 1.989 ms mencatat 30 ms untuk Next.js dan 1.959 ms untuk kode aplikasi, namun tidak punya trace granular. Pengukuran mengonfirmasi biaya round-trip sebagai bottleneck. Status koneksi dan rincian latency dari request asli tetap tidak diketahui.
+
+### Dialog dan cara menjalankan ulang
+
+Dialog langsung merender nama, email, role, unit, dan metadata yang sudah tersedia. Skeleton memakai area riwayat yang tingginya tetap. Riwayat panjang bisa digulir di area tersebut. Saat riwayat gagal, snapshot tetap terbaca dan tombol **Coba lagi** memuat ulang riwayat. Respons 401, 403, dan 404 menyembunyikan snapshot yang tidak lagi tersedia. Cache in-memory berumur 20 detik, memuat maksimal 30 akun, dan melekat pada komponen Admin aktif. Perubahan akun mengosongkannya. Penutupan dialog membatalkan request aktif dan hasil request lama diabaikan. Prefetch saat membuka menu tidak diterapkan karena pembukaan menu juga melayani tindakan lain, sedangkan snapshot sudah bisa ditampilkan saat pengguna memilih detail.
+
+Jalankan `powershell -ExecutionPolicy Bypass -File scripts/test-backend-local.ps1 -DetailPerformance` untuk menjalankan 25 request hangat serta `EXPLAIN (ANALYZE, BUFFERS)` pada query aktual di PostgreSQL lokal. Setelah `npm run build`, set `YUDISIUM_DETAIL_NEXT=start` untuk mengukur Next.js produksi. Pengujian Chrome opsional menerima jalur modul Playwright dari `YUDISIUM_DETAIL_PLAYWRIGHT` dan executable Chrome dari `YUDISIUM_DETAIL_CHROME`. Pada uji Chrome terakhir dengan API dan PostgreSQL lokal, identitas/riwayat muncul dalam 24,1/47,0 ms sejak klik. Saat cache segar, keduanya muncul dalam 25,7/27,2 ms, dengan satu request detail untuk dua kali pembukaan. Uji pembatalan menahan penerusan satu request di browser sampai dialog ditutup dan mengamati event request gagal. Skenario tersebut tidak digunakan sebagai sampel latensi.
+
+Header `Server-Timing` development menampilkan `session`, `rbac`, `validate`, `detail_db`, `transform`, `serialize`, dan `route`. Header produksi tidak memuat pengukuran. Target P50 300 ms dan P95 500 ms belum diverifikasi untuk endpoint terautentikasi melalui Supabase. Jika jalur produksi juga melintasi region, penempatan server aplikasi dekat region database merupakan perubahan infrastruktur yang paling langsung untuk memangkas latensi jaringan.
+
+Pada salinan development terisolasi dengan Webpack dingin, kompilasi route muncul pada log. Request pertama memerlukan 14,61 detik di sisi HTTP, dengan 70,40 ms di dalam Route Handler menurut `Server-Timing`. Ini menunjukkan biaya kompilasi dan startup pada pengujian dingin. Request pengguna yang dilaporkan mencatat hanya 30 ms untuk Next.js, sehingga sampel tersebut berbeda dari kompilasi pertama ini.
+
+### Berkas dan verifikasi
+
+| Bagian | Berkas |
+| --- | --- |
+| Route dan instrumentasi | `src/app/api/admin/users/detail/route.ts`, `src/server/auth/admin-users.ts`, `src/server/auth/require-session.ts` |
+| Sesi dan koneksi | `src/server/auth/session.ts`, `src/server/auth/runtime.ts`, `src/server/db/index.ts`, `src/server/db/schema.ts` |
+| Snapshot, cache, dan loading | `src/components/admin/account-detail-dialog.tsx`, `src/components/admin/users-table.tsx`, `DESIGN.md` |
+| Benchmark dan hasil | `scripts/benchmark-account-detail.mjs`, `scripts/test-backend-local.ps1`, dokumen ini |
+
+`npm run typecheck`, `npm run lint -- --max-warnings 0`, dan `npm run build` lulus. Suite backend memakai PostgreSQL terisolasi dan lulus 28 tes, termasuk verifikasi email, akun beku, pencabutan sesi, otorisasi Admin, serta callback Google dengan fixture bertanda tangan. Chrome menjalankan build produksi terhadap database terisolasi dan memeriksa pemuatan identitas, pemuatan riwayat, cache, pembatalan request, dan lebar dialog pada viewport 390 px. Riwayat akses masih dikirim lengkap. Jika jumlah entri per akun tumbuh besar, ukur biaya payload sebelum memutuskan bentuk paginasi API.

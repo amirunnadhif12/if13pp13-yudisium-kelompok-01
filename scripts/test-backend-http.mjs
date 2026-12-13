@@ -85,6 +85,11 @@ try {
     return res;
   };
   await expect("GET", "/api/auth/me", 401);
+  await expect("GET", "/api/admin/users", 401);
+  await expect("GET", "/api/admin/users/detail?userId=fixture", 401);
+  await expect("PATCH", "/api/admin/users", 401, {});
+  await expect("POST", "/api/admin/users", 401, {});
+  await expect("POST", "/api/admin/users/create", 401, {});
   await expect("GET", "/api/auth/google/link-status", 401);
   const catalog = await expect("GET", "/api/students/study-programs", 200);
   assert.deepEqual((await catalog.json()).data.codes, ["IF", "SI", "DKV", "MN", "AK", "ES", "TK", "TL", "TIP", "MR"]);
@@ -171,14 +176,17 @@ try {
   assert.equal(specResponse.status, 200);
   const spec = await specResponse.json();
   assert.equal(spec.openapi, "3.1.0");
-  assert.equal(Object.keys(spec.paths).length, 15);
+  assert.equal(Object.keys(spec.paths).length, 18);
   for (const [path, method] of [
+    ["/api/health", "get"],
     ["/api/auth/google/authorize", "post"], ["/api/auth/google/link", "post"],
     ["/api/auth/callback/google", "get"], ["/api/auth/sign-in", "post"],
     ["/api/auth/email/verify", "post"], ["/api/auth/email/resend", "post"],
     [requestReset, "post"], [resetPassword, "post"],
     ["/api/auth/me", "get"], ["/api/auth/logout", "post"],
     ["/api/auth/google/link-status", "get"], ["/api/students/study-programs", "get"],
+    ["/api/admin/users", "get"], ["/api/admin/users", "patch"], ["/api/admin/users", "post"], ["/api/admin/users/detail", "get"],
+    ["/api/admin/users/create", "post"],
   ]) assert.ok(spec.paths[path][method]);
   const onboardingSpec = spec.paths["/api/students/me/profile"].put;
   assert.match(onboardingSpec.description, /409 PROFILE_ALREADY_COMPLETED/);

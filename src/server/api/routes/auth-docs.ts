@@ -1,5 +1,8 @@
 import { createRoute, type OpenAPIHono, type RouteConfig, z } from "@hono/zod-openapi";
+import { ADMIN_LINKED_PROVIDERS } from "../../../lib/admin-users";
+import { adminAccountActionInput, adminAssignmentInput, adminCreateInput, adminUserDetailQuery, adminUserQuery } from "../../auth/admin-users";
 import { errors } from "../../auth/http";
+import { roles, verifierUnits } from "../../auth/policy";
 import { emailCodeInput, emptyInput, linkInput, requestPasswordResetInput, resetPasswordInput, signInInput, signUpInput, studentProfileInput } from "../../auth/validation";
 import { authorizationStart, callbackQuery, currentUser, errorBody, signUpResult } from "../schemas/auth";
 
@@ -45,6 +48,30 @@ function failure(first: keyof typeof errors, ...more: (keyof typeof errors)[]) {
 const throttled = failure("RATE_LIMITED");
 const unavailable = failure("SERVICE_UNAVAILABLE");
 const missingSession = failure("UNAUTHENTICATED");
+const adminUser = z.strictObject({
+  id: z.string(),
+  name: z.string(),
+  email: z.email(),
+  role: z.enum(roles),
+  verifierUnit: z.enum(verifierUnits).nullable(),
+  verifierStudyProgramCode: z.string().nullable(),
+  emailVerified: z.boolean(),
+  frozen: z.boolean(),
+  profileComplete: z.boolean().nullable(),
+  updatedAt: z.iso.datetime(),
+}).openapi("AdminUser");
+const adminUserListItem = z.strictObject({
+  ...adminUser.shape,
+  linkedProviders: z.array(z.enum(ADMIN_LINKED_PROVIDERS)),
+  lastSignInAt: z.iso.datetime().nullable(),
+  createdAt: z.iso.datetime(),
+}).openapi("AdminUserListItem");
+const accessChange = z.strictObject({
+  id: z.string(), actorName: z.string(), createdAt: z.iso.datetime(),
+  action: z.enum(["assignment", "freeze", "unfreeze", "delete"]), reason: z.string().nullable(),
+  previousRole: z.enum(roles), previousUnit: z.enum(verifierUnits).nullable(), previousStudyProgramCode: z.string().nullable(),
+  nextRole: z.enum(roles), nextUnit: z.enum(verifierUnits).nullable(), nextStudyProgramCode: z.string().nullable(),
+}).openapi("AdminUserAccessChange");
 const writeErrors = {
   400: failure("BAD_REQUEST"),
   403: failure("CSRF_ORIGIN_REJECTED"),
@@ -64,6 +91,66 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
 
   // The registry generates docs without registering competing HTTP handlers in Hono.
   const operations = [
+    createRoute({
+      method: "get", path: "/admin/users", operationId: "listAdminUsers", tags: ["Admin"],
+      summary: "Cari dan filter akun pengguna",
+      security: [session],
+      request: { query: adminUserQuery },
+      responses: {
+        200: success("Daftar akun, dua puluh per halaman.", z.strictObject({
+          users: z.array(adminUserListItem), page: z.number().int(), total: z.number().int(), totalPages: z.number().int(),
+        })),
+        401: missingSession, 403: failure("FORBIDDEN"), 422: failure("VALIDATION_ERROR"), 503: unavailable,
+      },
+    }),
+    createRoute({
+      method: "post", path: "/admin/users/create", operationId: "createAdminAccount", tags: ["Admin"],
+      summary: "Tambahkan akun dengan kata sandi awal",
+      description: "Pengguna memverifikasi email saat pertama kali masuk. Penugasan Kaprodi memerlukan Program Studi.",
+      parameters: [originParameter], security: [session], request: request(adminCreateInput),
+      responses: {
+        201: success("Akun ditambahkan.", z.strictObject({ id: z.string() })),
+        400: failure("BAD_REQUEST"), 401: missingSession, 403: failure("FORBIDDEN", "CSRF_ORIGIN_REJECTED"),
+        409: failure("EMAIL_ALREADY_REGISTERED"), 415: failure("UNSUPPORTED_MEDIA_TYPE"),
+        422: failure("VALIDATION_ERROR"), 503: unavailable,
+      },
+    }),
+    createRoute({
+      method: "get", path: "/admin/users/detail", operationId: "getAdminUserDetail", tags: ["Admin"],
+      summary: "Lihat detail akun dan riwayat perubahan akses",
+      security: [session], request: { query: adminUserDetailQuery },
+      responses: {
+        200: success("Detail akun dan riwayat terbaru lebih dulu.", z.strictObject({
+          ...adminUser.shape, accessChanges: z.array(accessChange),
+        }).openapi("AdminUserDetail")),
+        401: missingSession, 403: failure("FORBIDDEN"), 404: failure("ADMIN_USER_NOT_FOUND"), 422: failure("VALIDATION_ERROR"), 503: unavailable,
+      },
+    }),
+    createRoute({
+      method: "patch", path: "/admin/users", operationId: "changeVerifierAssignment", tags: ["Admin"],
+      summary: "Ubah role dan penugasan akun",
+      description: "Admin dapat mengubah role semua akun. Penugasan Kaprodi memerlukan Program Studi. Perubahan dicatat dan mencabut sesi akun terkait.",
+      parameters: [originParameter], security: [session], request: request(adminAssignmentInput),
+      responses: {
+        200: success("Penugasan tersimpan.", adminUser),
+        400: failure("BAD_REQUEST"), 401: missingSession,
+        403: failure("FORBIDDEN", "CSRF_ORIGIN_REJECTED"),
+        404: failure("ADMIN_USER_NOT_FOUND"), 409: failure("ADMIN_USER_CHANGED"),
+        415: failure("UNSUPPORTED_MEDIA_TYPE"), 422: failure("VALIDATION_ERROR"), 503: unavailable,
+      },
+    }),
+    createRoute({
+      method: "post", path: "/admin/users", operationId: "manageAdminAccount", tags: ["Admin"],
+      summary: "Nonaktifkan, aktifkan kembali, atau hapus akun",
+      description: "Konfirmasi diperlukan untuk setiap tindakan. Nonaktifkan akses wajib menyertakan alasan.",
+      parameters: [originParameter], security: [session], request: request(adminAccountActionInput),
+      responses: {
+        200: success("Tindakan akun selesai.", z.strictObject({ action: z.enum(["freeze", "unfreeze", "delete"]) })),
+        400: failure("BAD_REQUEST"), 401: missingSession, 403: failure("FORBIDDEN", "CSRF_ORIGIN_REJECTED"),
+        404: failure("ADMIN_USER_NOT_FOUND"), 409: failure("ADMIN_USER_CHANGED"), 415: failure("UNSUPPORTED_MEDIA_TYPE"),
+        422: failure("VALIDATION_ERROR"), 503: unavailable,
+      },
+    }),
     createRoute({
       method: "post", path: "/auth/password/request-reset", operationId: "requestPasswordReset", tags: ["Autentikasi"],
       summary: "Minta tautan reset kata sandi",
@@ -102,7 +189,7 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
         ...writeErrors,
         200: success("Sesi dibuat dan akun aktif dikembalikan.", currentUser, true),
         401: failure("INVALID_CREDENTIALS"),
-        403: { ...failure("CSRF_ORIGIN_REJECTED", "EMAIL_VERIFICATION_REQUIRED"), headers: { ...noStore, ...cookie } },
+        403: { ...failure("CSRF_ORIGIN_REJECTED", "EMAIL_VERIFICATION_REQUIRED", "ACCOUNT_FROZEN"), headers: { ...noStore, ...cookie } },
       },
     }),
     createRoute({

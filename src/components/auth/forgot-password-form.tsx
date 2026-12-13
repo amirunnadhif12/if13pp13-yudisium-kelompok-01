@@ -73,7 +73,7 @@ export function ForgotPasswordForm() {
             setErrors({});
           }}
         />
-        <AuthSubmitButton disabled={sending}>
+        <AuthSubmitButton pending={sending}>
           {sending ? "Meminta tautan…" : "Kirim tautan reset"}
         </AuthSubmitButton>
       </form>

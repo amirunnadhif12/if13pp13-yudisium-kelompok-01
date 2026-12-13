@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ProtectedRouteGuard } from "@/components/auth/route-guard";
 import { PortalShell } from "@/components/dashboard/portal-shell";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   isValidVerifierUnit,
   VERIFIER_UNIT_LABELS,
@@ -31,14 +32,10 @@ async function VerifikatorUnitContent({
       requiredVerifierUnit={unit}
     >
       <PortalShell
-        portalTitle={`Portal Verifikator — ${unitLabel}`}
-        portalSubtitle={`Pemeriksaan dan persetujuan berkas yudisium untuk unit ${unitLabel}.`}
-        roleBadge={`Verifikator • ${unitLabel}`}
+        portalTitle={unitLabel}
+        roleBadge="Verifikator"
       >
-        <div className="rounded-[10px] border border-[#FED7AA] bg-[#FFF7ED] p-4 text-[13px] font-medium text-[#9A3412]">
-          Akses terbatas untuk akun Verifikator unit <strong>{unitLabel}</strong>.
-          Route Guard otomatis mengalihkan unit lain ke portal masing-masing.
-        </div>
+        <p className="text-muted-foreground">Antrean verifikasi belum tersedia.</p>
       </PortalShell>
     </ProtectedRouteGuard>
   );
@@ -52,8 +49,10 @@ export default function VerifikatorUnitDashboardPage({
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] text-[13px] text-[#64748B]">
-          Memuat Portal Verifikator...
+        <div className="grid gap-3 p-5" role="status">
+          <span className="sr-only">Memuat portal Verifikator…</span>
+          <Skeleton className="h-7 w-40" />
+          <Skeleton className="h-16 w-full max-w-3xl" />
         </div>
       }
     >

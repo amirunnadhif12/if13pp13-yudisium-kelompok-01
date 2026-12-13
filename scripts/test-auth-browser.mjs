@@ -453,12 +453,13 @@ async function verifyStaff(browser, origin, staff) {
       assert.equal(user.role, member.role);
       assert.equal(user.verifierUnit, member.verifierUnit);
       assert.equal(user.nextPath, expected);
-      await page.waitForURL(origin + expected);
+      const destination = member.role === "admin" ? "/dashboard/admin/users" : expected;
+      await page.waitForURL(origin + destination);
 
       const otherDashboards = [studentDashboard, "/dashboard/admin", ...verifierUnits.map(verifierDashboard)];
       for (const path of otherDashboards.filter((path) => path !== expected)) {
         await page.goto(origin + path);
-        await page.waitForURL(origin + expected);
+        await page.waitForURL(origin + destination);
       }
       console.log(`PASS: browser dashboard and cross-role/unit guard for ${member.verifierUnit ?? member.role}`);
     } finally {

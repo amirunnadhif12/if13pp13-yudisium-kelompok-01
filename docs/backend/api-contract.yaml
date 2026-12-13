@@ -241,7 +241,7 @@ paths:
                       error:
                         properties:
                           code:
-                            enum: [CSRF_ORIGIN_REJECTED, EMAIL_VERIFICATION_REQUIRED]
+                            enum: [CSRF_ORIGIN_REJECTED, EMAIL_VERIFICATION_REQUIRED, ACCOUNT_FROZEN]
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
@@ -646,6 +646,248 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /api/admin/users:
+    get:
+      operationId: listAdminUsers
+      summary: Cari dan filter akun pengguna
+      tags: [Admin]
+      security:
+        - sessionCookie: []
+      parameters:
+        - { name: q, in: query, description: "Cari nama, email, atau NIM lengkap maupun sebagian. Pencarian mengabaikan kapitalisasi.", schema: { type: string, maxLength: 120 } }
+        - { name: role, in: query, schema: { type: string, enum: [mahasiswa, verifikator, admin] } }
+        - { name: unit, in: query, schema: { type: string, enum: [perpustakaan, akademik, kaprodi, keuangan, laboratorium, kemahasiswaan] } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 100000, default: 1 } }
+        - { name: sort, in: query, schema: { type: string, enum: [name, email, role, unit, emailVerified, profileComplete, lastSignInAt, createdAt], default: name } }
+        - { name: direction, in: query, schema: { type: string, enum: [asc, desc], default: asc } }
+      responses:
+        '200':
+          description: Daftar akun, maksimum dua puluh per halaman.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [users, page, total, totalPages]
+                    properties:
+                      users: { type: array, items: { $ref: '#/components/schemas/AdminUserListItem' } }
+                      page: { type: integer }
+                      total: { type: integer }
+                      totalPages: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403':
+          description: Role Admin diperlukan.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    patch:
+      operationId: changeVerifierAssignment
+      summary: Ubah role dan penugasan akun
+      tags: [Admin]
+      description: Admin dapat mengubah role semua akun. Kaprodi memerlukan Program Studi. Perubahan dicatat dan mencabut sesi akun terkait.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [userId, verifierUnit, studyProgramCode, confirmed, expectedUpdatedAt]
+              properties:
+                userId: { type: string, minLength: 1, maxLength: 128 }
+                role: { type: string, enum: [mahasiswa, verifikator, admin], default: verifikator }
+                verifierUnit: { type: [string, 'null'], enum: [perpustakaan, akademik, kaprodi, keuangan, laboratorium, kemahasiswaan, null] }
+                studyProgramCode: { type: [string, 'null'], description: Kode dari katalog Program Studi untuk Kaprodi. }
+                confirmed: { const: true }
+                expectedUpdatedAt: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Penugasan tersimpan.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/AdminUser' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403':
+          description: Sesi Admin atau Origin tidak memenuhi syarat.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '404':
+          description: Akun tidak ditemukan.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '409':
+          description: Data akun sudah berubah sejak dialog dibuka.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: manageAdminAccount
+      summary: Nonaktifkan, aktifkan kembali, atau hapus akun
+      tags: [Admin]
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [userId, action, confirmed, expectedUpdatedAt]
+              properties:
+                userId: { type: string, minLength: 1, maxLength: 128 }
+                action: { type: string, enum: [freeze, unfreeze, delete] }
+                reason: { type: string, minLength: 1, maxLength: 300, description: Wajib untuk freeze. }
+                confirmed: { const: true }
+                expectedUpdatedAt: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Tindakan akun selesai.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [action]
+                    properties:
+                      action: { type: string, enum: [freeze, unfreeze, delete] }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403':
+          description: Sesi Admin atau Origin tidak memenuhi syarat.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '404':
+          description: Akun tidak ditemukan.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '409':
+          description: Data akun sudah berubah sejak dialog dibuka.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/admin/users/create:
+    post:
+      operationId: createAdminAccount
+      summary: Tambahkan akun dengan kata sandi awal
+      description: Pengguna memverifikasi email saat pertama kali masuk. Penugasan Kaprodi memerlukan Program Studi.
+      tags: [Admin]
+      security:
+        - sessionCookie: []
+      parameters:
+        - { name: Origin, in: header, required: true, schema: { type: string, format: uri } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminCreateInput' }
+      responses:
+        '201':
+          description: Akun ditambahkan.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [id]
+                    properties:
+                      id: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403':
+          description: Role Admin dan origin aplikasi diperlukan.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '409':
+          description: Email sudah terdaftar.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/admin/users/detail:
+    get:
+      operationId: getAdminUserDetail
+      summary: Lihat detail akun dan riwayat perubahan akses
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: userId, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 128 } }
+      responses:
+        '200':
+          description: Detail akun dan riwayat terbaru lebih dulu.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/AdminUserDetail' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403':
+          description: Akses dibatasi untuk Admin.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '404':
+          description: Akun tidak ditemukan.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/students/study-programs:
     get:
       operationId: getStudyProgramCodes
@@ -848,6 +1090,82 @@ components:
         minimum: 1
       description: Jumlah detik sebelum mencoba lagi.
   schemas:
+    AdminUserAccessChange:
+      type: object
+      additionalProperties: false
+      required: [id, actorName, action, reason, createdAt, previousRole, previousUnit, previousStudyProgramCode, nextRole, nextUnit, nextStudyProgramCode]
+      properties:
+        id: { type: string }
+        actorName: { type: string }
+        action: { type: string, enum: [assignment, freeze, unfreeze, delete] }
+        reason: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        previousRole: { type: string, enum: [mahasiswa, verifikator, admin] }
+        previousUnit: { type: [string, 'null'], enum: [perpustakaan, akademik, kaprodi, keuangan, laboratorium, kemahasiswaan, null] }
+        previousStudyProgramCode: { type: [string, 'null'] }
+        nextRole: { type: string, enum: [mahasiswa, verifikator, admin] }
+        nextUnit: { type: [string, 'null'], enum: [perpustakaan, akademik, kaprodi, keuangan, laboratorium, kemahasiswaan, null] }
+        nextStudyProgramCode: { type: [string, 'null'] }
+    AdminUserDetail:
+      type: object
+      additionalProperties: false
+      required: [id, name, email, role, verifierUnit, verifierStudyProgramCode, emailVerified, frozen, profileComplete, updatedAt, accessChanges]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string, format: email }
+        role: { type: string, enum: [mahasiswa, verifikator, admin] }
+        verifierUnit: { type: [string, 'null'], enum: [perpustakaan, akademik, kaprodi, keuangan, laboratorium, kemahasiswaan, null] }
+        verifierStudyProgramCode: { type: [string, 'null'] }
+        emailVerified: { type: boolean }
+        frozen: { type: boolean }
+        profileComplete: { type: [boolean, 'null'] }
+        updatedAt: { type: string, format: date-time }
+        accessChanges: { type: array, items: { $ref: '#/components/schemas/AdminUserAccessChange' } }
+    AdminUser:
+      type: object
+      additionalProperties: false
+      required: [id, name, email, role, verifierUnit, verifierStudyProgramCode, emailVerified, frozen, profileComplete, updatedAt]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string, format: email }
+        role: { type: string, enum: [mahasiswa, verifikator, admin] }
+        verifierUnit: { type: [string, 'null'], enum: [perpustakaan, akademik, kaprodi, keuangan, laboratorium, kemahasiswaan, null] }
+        verifierStudyProgramCode: { type: [string, 'null'] }
+        emailVerified: { type: boolean }
+        frozen: { type: boolean }
+        profileComplete: { type: [boolean, 'null'] }
+        updatedAt: { type: string, format: date-time }
+    AdminUserListItem:
+      type: object
+      additionalProperties: false
+      required: [id, name, email, role, verifierUnit, verifierStudyProgramCode, emailVerified, frozen, profileComplete, updatedAt, linkedProviders, lastSignInAt, createdAt]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string, format: email }
+        role: { type: string, enum: [mahasiswa, verifikator, admin] }
+        verifierUnit: { type: [string, 'null'], enum: [perpustakaan, akademik, kaprodi, keuangan, laboratorium, kemahasiswaan, null] }
+        verifierStudyProgramCode: { type: [string, 'null'] }
+        emailVerified: { type: boolean }
+        frozen: { type: boolean }
+        profileComplete: { type: [boolean, 'null'] }
+        updatedAt: { type: string, format: date-time }
+        linkedProviders: { type: array, items: { type: string, enum: [credential, google] } }
+        lastSignInAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+    AdminCreateInput:
+      type: object
+      additionalProperties: false
+      required: [name, email, password, role, verifierUnit, studyProgramCode]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 8, maxLength: 128, writeOnly: true }
+        role: { type: string, enum: [mahasiswa, verifikator, admin] }
+        verifierUnit: { type: [string, 'null'], enum: [perpustakaan, akademik, kaprodi, keuangan, laboratorium, kemahasiswaan, null] }
+        studyProgramCode: { type: [string, 'null'] }
     Empty:
       type: object
       additionalProperties: false
@@ -1144,6 +1462,7 @@ components:
         - OAUTH_CANCELLED
         - OAUTH_FAILED
         - LINK_SESSION_EXPIRED
+        - ACCOUNT_FROZEN
       description: Kode authError dalam Location untuk callback dengan transaksi valid yang gagal.
     ApiError:
       type: object
@@ -1180,6 +1499,9 @@ components:
                 - FORBIDDEN
                 - NIM_ALREADY_USED
                 - PROFILE_ALREADY_COMPLETED
+                - ADMIN_USER_NOT_FOUND
+                - ADMIN_USER_CHANGED
+                - ACCOUNT_FROZEN
                 - INVALID_OAUTH_STATE
               description: Kode stabil untuk client.
             message:

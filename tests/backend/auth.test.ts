@@ -7,7 +7,8 @@ import { createAuthMetaRoutes, createAuthRoutes } from "../../src/server/auth/ro
 import { reserveAuthEmail } from "../../src/server/auth/rate-limit";
 import { connectDatabase } from "../../src/server/db";
 import { authAccounts, authVerifications, users } from "../../src/server/db/schema";
-import { createClient, origin, password } from "./fixture";
+import { createClient, origin, password, signIn, staff, students } from "./fixture";
+import { adminUserCases } from "./admin-user-cases";
 import { googleCases, mockGoogle } from "./google-cases";
 import { localCases } from "./local-cases";
 
@@ -34,6 +35,14 @@ test("US-01 API with migrations, isolated PostgreSQL, signed Google fixtures, an
       codes.set(email, code);
     }), codes);
     await localCases(t, db, client, codes);
+    await t.test("Admin user listing and assignment enforce role, preserve profiles, audit changes and revoke sessions", async () => {
+      const before = {
+        admin: await signIn(client, staff[0].email, staff[0].password),
+        verifier: await signIn(client, staff[1].email, staff[1].password),
+        student: await signIn(client, students.first),
+      };
+      await adminUserCases(db, config, client, codes, before);
+    });
     await t.test("both mail flows lock after five reservations and reopen after eight hours", async () => {
       for (const purpose of ["email-otp-resend", "password-reset-request"] as const) {
         const headers = new Headers();

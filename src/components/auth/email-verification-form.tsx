@@ -137,8 +137,8 @@ export function EmailVerificationForm() {
           </OTPInput>
           {error && <p id="email-code-error" role="alert" className="text-sm text-destructive">{error}</p>}
         </div>
-        <AuthSubmitButton disabled={Boolean(pending) || expired}>{pending === "verify" ? "Memverifikasi…" : "Verifikasi email"}</AuthSubmitButton>
-        <Button type="button" variant="outline" disabled={Boolean(pending) || expired || Boolean(resendWait)} onClick={() => void submit("resend")}>
+        <AuthSubmitButton pending={pending === "verify"} disabled={Boolean(pending) || expired}>{pending === "verify" ? "Memverifikasi…" : "Verifikasi email"}</AuthSubmitButton>
+        <Button type="button" variant="outline" pending={pending === "resend"} disabled={Boolean(pending) || expired || Boolean(resendWait)} onClick={() => void submit("resend")}>
           {pending === "resend" ? "Mengirim kode…" : "Kirim ulang kode"}
         </Button>
         {resendWait && (

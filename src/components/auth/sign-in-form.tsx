@@ -168,7 +168,7 @@ export function SignInForm({ initialAuthError }: { initialAuthError?: string }) 
             setFieldErrors((current) => ({ ...current, password: undefined }));
           }}
         />
-        <AuthSubmitButton disabled={isSubmitting}>{isSubmitting ? "Sedang masuk…" : "Masuk"}</AuthSubmitButton>
+        <AuthSubmitButton pending={isSubmitting}>{isSubmitting ? "Sedang masuk…" : "Masuk"}</AuthSubmitButton>
       </form>
 
       <AuthDivider />

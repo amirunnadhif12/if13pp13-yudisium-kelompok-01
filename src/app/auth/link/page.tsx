@@ -8,11 +8,12 @@ import { AuthField } from "@/components/auth/auth-field";
 import { AuthLoading } from "@/components/auth/auth-loading";
 import { useAuth } from "@/components/auth/auth-provider";
 import { ProtectedRouteGuard } from "@/components/auth/route-guard";
-import { AuthShell } from "@/components/auth/auth-shell";
-import { Button } from "@/components/ui/button";
+import { WorkspaceShell } from "@/components/dashboard/workspace-shell";
+import { WorkspaceButton as Button } from "@/components/dashboard/workspace-controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { OAUTH_ERROR_MESSAGES } from "@/lib/auth-constants";
-import { resolveSafeNextPath } from "@/lib/auth-types";
+import { resolveSafeNextPath, VERIFIER_UNIT_LABELS } from "@/lib/auth-types";
+import { ADMIN_USER_ROLE_LABELS } from "@/lib/admin-users";
 
 function LinkGoogleContent() {
   const searchParams = useSearchParams();
@@ -87,9 +88,15 @@ function LinkGoogleContent() {
     }
   }
 
+  const role = user?.role ? ADMIN_USER_ROLE_LABELS[user.role] : "Portal";
+  const home = user?.role === "admin" ? "/dashboard/admin/users" : backHref;
+  const navTitle = user?.role === "admin" ? "Manajemen Pengguna"
+    : user?.verifierUnit ? VERIFIER_UNIT_LABELS[user.verifierUnit] : "Portal Mahasiswa";
+
   return (
-    <div className="grid gap-6">
-      <h1 className="text-[1.75rem]/9 font-[650] tracking-[-0.02em]">Tautkan akun Google</h1>
+    <WorkspaceShell path={home} role={role} title="Tautkan Google" navTitle={navTitle}>
+    <main className="grid max-w-lg gap-4 p-(--workspace-padding)">
+      <h1 className="text-[length:var(--workspace-title)] leading-7 font-semibold">Tautkan akun Google</h1>
       {oauthBanner && !errorMessage && (
         <AuthAlert variant={oauthBanner.variant} title={oauthBanner.title}>{oauthBanner.description}</AuthAlert>
       )}
@@ -108,17 +115,18 @@ function LinkGoogleContent() {
       ) : linked ? (
         <AuthAlert variant="success">Akun Google sudah tertaut. Anda dapat menggunakannya untuk masuk.</AuthAlert>
       ) : canLink ? (
-        <form onSubmit={handleSubmit} noValidate className="grid gap-4">
+        <form onSubmit={handleSubmit} noValidate className="grid gap-3">
           <p className="text-muted-foreground">Verifikasi kata sandi akun SIYudisium sebelum melanjutkan ke Google.</p>
           <AuthField
             id="link-password" name="password" label="Kata sandi" type="password" autoComplete="current-password"
+            className="min-h-(--workspace-control) md:text-[length:var(--workspace-text)]"
             value={password} disabled={isSubmitting} error={passwordError}
             onChange={(event) => {
               setPassword(event.currentTarget.value);
               setPasswordError(undefined);
             }}
           />
-          <Button type="submit" disabled={isSubmitting}>
+          <Button type="submit" pending={isSubmitting}>
             {isSubmitting ? "Memverifikasi kata sandi…" : "Verifikasi & lanjutkan ke Google"}
           </Button>
         </form>
@@ -129,18 +137,17 @@ function LinkGoogleContent() {
       <Link href={backHref} className="control-focus justify-self-start text-sm font-semibold text-primary underline underline-offset-4">
         Kembali ke portal
       </Link>
-    </div>
+    </main>
+    </WorkspaceShell>
   );
 }
 
 export default function AuthLinkPage() {
   return (
     <ProtectedRouteGuard>
-      <AuthShell>
-        <Suspense fallback={<AuthLoading label="Memuat halaman penautan Google…" />}>
-          <LinkGoogleContent />
-        </Suspense>
-      </AuthShell>
+      <Suspense fallback={<AuthLoading label="Memuat halaman penautan Google…" />}>
+        <LinkGoogleContent />
+      </Suspense>
     </ProtectedRouteGuard>
   );
 }

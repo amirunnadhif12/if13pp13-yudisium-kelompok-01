@@ -14,6 +14,9 @@ import {
 
 let routes: AuthRoutes | undefined;
 let metaRoutes: AuthMetaRoutes | undefined;
+const processState = globalThis as typeof globalThis & {
+  siyudisiumAuthDatabase?: ReturnType<typeof connectDatabase>;
+};
 
 function ensureServices() {
   if (!routes || !metaRoutes) {
@@ -21,7 +24,7 @@ function ensureServices() {
     const connectionString = process.env.DATABASE_URL;
     if (!connectionString) throw new Error("DATABASE_URL is required");
     const provider = config.google ? createGoogleProvider(config.google) : undefined;
-    const { db } = connectDatabase(connectionString);
+    const { db } = processState.siyudisiumAuthDatabase ??= connectDatabase(connectionString);
     const resetSender = createPasswordResetSender(process.env);
     routes = createAuthRoutes(db, config, provider, createVerificationSender(process.env),
       resetSender && { sender: resetSender, schedule: after });

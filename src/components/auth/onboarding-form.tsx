@@ -250,9 +250,9 @@ export function OnboardingForm() {
                 aria-labelledby="onboarding-prodi-label"
                 aria-invalid={Boolean(fieldErrors.studyProgramCode)}
                 aria-describedby={fieldErrors.studyProgramCode ? "onboarding-prodi-error" : undefined}
-                className="control-focus flex min-h-[var(--control-min-height)] w-full min-w-0 items-center justify-between gap-3 rounded-md border border-input bg-surface px-3 py-2 text-start text-base leading-6 text-foreground motion-safe:transition-colors hover:bg-background disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60 aria-invalid:border-destructive"
+                className="control-focus flex min-h-(--control-min-height) w-full min-w-0 items-center justify-between gap-3 rounded-md border border-input bg-surface px-3 py-2 text-start text-base leading-6 text-foreground motion-safe:transition-colors hover:bg-background disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60 aria-invalid:border-destructive"
               >
-                <Select.Value placeholder="Pilih Program Studi" className="min-w-0 break-words data-[placeholder]:text-muted-foreground" />
+                <Select.Value placeholder="Pilih Program Studi" className="min-w-0 wrap-break-word data-placeholder:text-muted-foreground" />
                 <Select.Icon render={<ChevronDown aria-hidden className="size-4 shrink-0 text-muted-foreground" />} />
               </Select.Trigger>
               <Select.Portal>
@@ -266,12 +266,12 @@ export function OnboardingForm() {
                       {programChoices.map(({ value, name, label }) => (
                         <Select.Item
                           key={value} value={value} label={label} aria-label={label}
-                          className="grid min-h-11 cursor-default grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-2 rounded-md px-2 py-2 text-sm leading-5 outline-none data-[highlighted]:bg-selection-surface data-[selected]:font-semibold"
+                          className="grid min-h-11 cursor-default grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-2 rounded-md px-2 py-2 text-sm leading-5 outline-none data-highlighted:bg-selection-surface data-selected:font-semibold"
                         >
                           <Select.ItemIndicator className="col-start-1 row-start-1 text-primary" aria-hidden>
                             <Check className="size-4" />
                           </Select.ItemIndicator>
-                          <Select.ItemText className="col-start-2 row-start-1 break-words">{name}</Select.ItemText>
+                          <Select.ItemText className="col-start-2 row-start-1 wrap-break-word">{name}</Select.ItemText>
                           {name !== value && <span aria-hidden className="col-start-3 row-start-1 rounded border px-1.5 font-mono text-xs text-muted-foreground">{value}</span>}
                         </Select.Item>
                       ))}
@@ -289,8 +289,8 @@ export function OnboardingForm() {
         ) : (
           <>
             <p className="text-sm text-muted-foreground">Profil hanya bisa disimpan sekali.</p>
-            <Button type="submit" disabled={isSubmitting || isLoadingPrograms || !studyPrograms.length}>
-              {isSubmitting ? "Menyimpan profil…" : "Simpan & Lanjutkan ke Portal"}
+            <Button type="submit" pending={isSubmitting || isLoadingPrograms} disabled={!studyPrograms.length}>
+              {isSubmitting ? "Menyimpan profil…" : isLoadingPrograms ? "Memuat program studi…" : "Simpan & Lanjutkan ke Portal"}
             </Button>
           </>
         )}

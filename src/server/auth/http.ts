@@ -10,6 +10,7 @@ export const errors = {
   SERVICE_UNAVAILABLE: [503, "Layanan sementara tidak tersedia."],
   EMAIL_ALREADY_REGISTERED: [409, "Email sudah terdaftar."],
   EMAIL_VERIFICATION_REQUIRED: [403, "Verifikasi email untuk mengaktifkan akun."],
+  ACCOUNT_FROZEN: [403, "Akses akun dinonaktifkan. Hubungi Admin SIYudisium."],
   EMAIL_VERIFICATION_SESSION_EXPIRED: [401, "Sesi verifikasi berakhir. Masuk dengan email dan kata sandi untuk melanjutkan."],
   INVALID_EMAIL_CODE: [400, "Kode salah, sudah digunakan, atau kedaluwarsa. Periksa kode atau minta kode baru."],
   INVALID_RESET_LINK: [400, "Tautan reset tidak valid, sudah dipakai, atau kedaluwarsa. Minta tautan baru."],
@@ -20,6 +21,8 @@ export const errors = {
   FORBIDDEN: [403, "Anda tidak memiliki izin untuk tindakan ini."],
   NIM_ALREADY_USED: [409, "NIM sudah digunakan."],
   PROFILE_ALREADY_COMPLETED: [409, "Profil sudah dilengkapi."],
+  ADMIN_USER_NOT_FOUND: [404, "Akun tidak ditemukan."],
+  ADMIN_USER_CHANGED: [409, "Akses akun berubah sejak dialog dibuka. Muat ulang daftar dan coba lagi."],
   INVALID_OAUTH_STATE: [400, "Transaksi Google tidak valid atau sudah berakhir."],
 } as const;
 

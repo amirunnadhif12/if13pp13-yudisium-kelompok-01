@@ -25,6 +25,7 @@ export function authUser(row: Identity & {
 
 // The resource and assignment must come from trusted server-side data.
 export function documentScope(user: AuthUser, assignedStudyProgram?: string) {
+  if (user.role === "admin") return { all: true } as const;
   if (user.role === "mahasiswa") return { ownerId: user.id } as const;
   if (user.role !== "verifikator") return null;
   if (user.verifierUnit === "kaprodi") {
@@ -38,17 +39,18 @@ export function canAccessDocument(user: AuthUser, resource: {
 }, assignedStudyProgram?: string): boolean {
   const scope = documentScope(user, assignedStudyProgram);
   if (!scope) return false;
+  if (scope.all) return true;
   if (scope.ownerId !== undefined) return resource.ownerId === scope.ownerId;
   return resource.unit === scope.unit
     && (scope.studyProgramCode === undefined || resource.studyProgramCode === scope.studyProgramCode);
 }
 
 export function canReviewDocument(user: AuthUser, resource: Parameters<typeof canAccessDocument>[1], assignedStudyProgram?: string): boolean {
-  return user.role === "verifikator" && canAccessDocument(user, resource, assignedStudyProgram);
+  return (user.role === "admin" || user.role === "verifikator") && canAccessDocument(user, resource, assignedStudyProgram);
 }
 
 export function canSubmitApplication(user: AuthUser, ownerId: string): boolean {
-  return user.role === "mahasiswa" && user.profileComplete && user.id === ownerId;
+  return user.role === "admin" || (user.role === "mahasiswa" && user.profileComplete && user.id === ownerId);
 }
 
 export function canMonitorApplicants(user: AuthUser): boolean {

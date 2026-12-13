@@ -3,6 +3,7 @@ import { APIError } from "better-auth/api";
 import { uniqueConstraint, type Database } from "../db";
 import { authAccounts, users } from "../db/schema";
 import type { AuthConfig } from "./config";
+import { createAdminUserRoutes } from "./admin-users";
 import { createLocalUser, verifyLocalPassword } from "./credentials";
 import type { SendPasswordReset, SendVerificationCode } from "./email-delivery";
 import { createEmailVerificationChallenge } from "./email-verification";
@@ -74,9 +75,10 @@ export function createAuthRoutes(db: Database, config: AuthConfig, provider?: Go
     signIn: endpoint(async (request, id) => {
       const input = await readInput(request, config.origin, signInInput);
       await limit(request, "sign-in", input.email);
-      const [user] = await db.select({ id: users.id, emailVerified: users.emailVerified,
+      const [user] = await db.select({ id: users.id, emailVerified: users.emailVerified, frozen: users.frozen,
         emailVerificationRequired: users.emailVerificationRequired }).from(users).where(eq(users.email, input.email));
       if (!await verifyLocalPassword(db, auth, user?.id, input.password) || !user) throw new HttpError("INVALID_CREDENTIALS");
+      if (user.frozen) throw new HttpError("ACCOUNT_FROZEN");
       if (user.emailVerificationRequired && !user.emailVerified) {
         return errorResponse(new HttpError("EMAIL_VERIFICATION_REQUIRED"), id, false, await verification.start(user.id));
       }
@@ -155,6 +157,7 @@ export type AuthRoutes = ReturnType<typeof createAuthRoutes>;
 export function createAuthMetaRoutes(db: Database, config: AuthConfig) {
   const auth = createSessionService(db, config);
   return {
+    ...createAdminUserRoutes(db, config, auth),
     googleLinkStatus: endpoint(async (request) => {
       const { principal } = await requireSession(auth, request.headers);
       const accounts = await db

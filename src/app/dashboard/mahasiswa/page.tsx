@@ -11,13 +11,9 @@ export default function MahasiswaDashboardPage() {
     <ProtectedRouteGuard allowedRoles={["mahasiswa"]} requireCompleteProfile>
       <PortalShell
         portalTitle="Portal Mahasiswa"
-        portalSubtitle="Pengajuan berkas yudisium dan pemantauan status verifikasi 6 pihak."
         roleBadge="Mahasiswa"
       >
-        <div className="rounded-[10px] border border-[#BBF7D0] bg-[#F0FDF4] p-4 text-[13px] font-medium text-[#15803D]">
-          Profil Mahasiswa Anda sudah lengkap dan sesi terverifikasi. Route Guard
-          mengizinkan akses ke Portal Mahasiswa.
-        </div>
+        <p className="text-muted-foreground">Informasi pengajuan belum tersedia.</p>
       </PortalShell>
     </ProtectedRouteGuard>
   );
