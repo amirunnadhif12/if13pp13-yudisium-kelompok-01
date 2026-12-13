@@ -1,5 +1,7 @@
 import { createRoute, type OpenAPIHono, type RouteConfig, z } from "@hono/zod-openapi";
+import { APPLICATION_OVERALL_STATUSES, APPLICATION_UNIT_STATUSES } from "../../../lib/admin-applications";
 import { ADMIN_LINKED_PROVIDERS } from "../../../lib/admin-users";
+import { adminApplicationDetailQuery, adminApplicationQuery } from "../../auth/admin-applications";
 import { adminAccountActionInput, adminAssignmentInput, adminCreateInput, adminUserDetailQuery, adminUserQuery } from "../../auth/admin-users";
 import { errors } from "../../auth/http";
 import { roles, verifierUnits } from "../../auth/policy";
@@ -72,6 +74,59 @@ const accessChange = z.strictObject({
   previousRole: z.enum(roles), previousUnit: z.enum(verifierUnits).nullable(), previousStudyProgramCode: z.string().nullable(),
   nextRole: z.enum(roles), nextUnit: z.enum(verifierUnits).nullable(), nextStudyProgramCode: z.string().nullable(),
 }).openapi("AdminUserAccessChange");
+const adminPeriodOption = z.strictObject({
+  id: z.string(),
+  code: z.string(),
+  name: z.string(),
+  isActive: z.boolean(),
+}).openapi("AdminPeriodOption");
+const unitStatusEnum = z.enum(APPLICATION_UNIT_STATUSES);
+const unitStatusesMap = z.strictObject({
+  perpustakaan: unitStatusEnum,
+  akademik: unitStatusEnum,
+  kaprodi: unitStatusEnum,
+  keuangan: unitStatusEnum,
+  laboratorium: unitStatusEnum,
+  kemahasiswaan: unitStatusEnum,
+});
+const adminApplicationListItem = z.strictObject({
+  id: z.string(),
+  studentId: z.string(),
+  studentName: z.string(),
+  nim: z.string(),
+  studyProgramCode: z.string(),
+  periodId: z.string(),
+  periodCode: z.string(),
+  periodName: z.string(),
+  overallStatus: z.enum(APPLICATION_OVERALL_STATUSES),
+  approvedCount: z.number().int(),
+  pendingCount: z.number().int(),
+  rejectedCount: z.number().int(),
+  totalUnits: z.number().int(),
+  unitStatuses: unitStatusesMap,
+  submittedAt: z.iso.datetime(),
+  completedAt: z.iso.datetime().nullable(),
+  updatedAt: z.iso.datetime(),
+}).openapi("AdminApplicationListItem");
+const adminApplicationUnitReview = z.strictObject({
+  unit: z.enum(verifierUnits),
+  status: unitStatusEnum,
+  note: z.string().nullable(),
+  reviewerName: z.string().nullable(),
+  decidedAt: z.iso.datetime().nullable(),
+  resubmittedAt: z.iso.datetime().nullable(),
+  revisionCount: z.number().int(),
+}).openapi("AdminApplicationUnitReview");
+const adminApplicationDetail = z.strictObject({
+  ...adminApplicationListItem.shape,
+  studentEmail: z.email(),
+  units: z.array(adminApplicationUnitReview),
+  permissions: z.strictObject({
+    canReadSummary: z.boolean(),
+    canReadDocuments: z.boolean(),
+    canDecide: z.boolean(),
+  }),
+}).openapi("AdminApplicationDetail");
 const writeErrors = {
   400: failure("BAD_REQUEST"),
   403: failure("CSRF_ORIGIN_REJECTED"),
@@ -149,6 +204,34 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
         400: failure("BAD_REQUEST"), 401: missingSession, 403: failure("FORBIDDEN", "CSRF_ORIGIN_REJECTED"),
         404: failure("ADMIN_USER_NOT_FOUND"), 409: failure("ADMIN_USER_CHANGED"), 415: failure("UNSUPPORTED_MEDIA_TYPE"),
         422: failure("VALIDATION_ERROR"), 503: unavailable,
+      },
+    }),
+    createRoute({
+      method: "get", path: "/admin/applications", operationId: "listAdminApplications", tags: ["Admin"],
+      summary: "Pantau daftar pengajuan yudisium lintas unit",
+      description: "Cari berdasarkan nama atau NIM serta filter berdasarkan periode, Program Studi, dan status keseluruhan (menunggu, ditolak, lengkap).",
+      security: [session],
+      request: { query: adminApplicationQuery },
+      responses: {
+        200: success("Daftar pengajuan lintas unit beserta progres enam unit.", z.strictObject({
+          applications: z.array(adminApplicationListItem),
+          periods: z.array(adminPeriodOption),
+          page: z.number().int(),
+          total: z.number().int(),
+          totalPages: z.number().int(),
+        })),
+        401: missingSession, 403: failure("FORBIDDEN"), 422: failure("VALIDATION_ERROR"), 503: unavailable,
+      },
+    }),
+    createRoute({
+      method: "get", path: "/admin/applications/detail", operationId: "getAdminApplicationDetail", tags: ["Admin"],
+      summary: "Lihat detail ringkasan pengajuan dan status enam unit",
+      description: "Menampilkan status Menunggu, Disetujui, atau Ditolak untuk setiap unit serta hak akses sesuai matriks RBAC.",
+      security: [session],
+      request: { query: adminApplicationDetailQuery },
+      responses: {
+        200: success("Detail pengajuan dan status keenam unit.", adminApplicationDetail),
+        401: missingSession, 403: failure("FORBIDDEN"), 404: failure("ADMIN_APPLICATION_NOT_FOUND"), 422: failure("VALIDATION_ERROR"), 503: unavailable,
       },
     }),
     createRoute({

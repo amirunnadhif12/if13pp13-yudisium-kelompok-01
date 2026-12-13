@@ -23,6 +23,7 @@ export const errors = {
   PROFILE_ALREADY_COMPLETED: [409, "Profil sudah dilengkapi."],
   ADMIN_USER_NOT_FOUND: [404, "Akun tidak ditemukan."],
   ADMIN_USER_CHANGED: [409, "Akses akun berubah sejak dialog dibuka. Muat ulang daftar dan coba lagi."],
+  ADMIN_APPLICATION_NOT_FOUND: [404, "Pengajuan yudisium tidak ditemukan."],
   INVALID_OAUTH_STATE: [400, "Transaksi Google tidak valid atau sudah berakhir."],
 } as const;
 

@@ -2,7 +2,7 @@
 
 import { Dialog } from "@animate-ui/react/primitives/base-ui/dialog";
 import { useReducedMotion } from "motion/react";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { AuthAlert } from "@/components/auth/auth-alert";
 import { WorkspaceButton as Button, WorkspaceCombobox, WorkspaceField } from "@/components/dashboard/workspace-controls";
 import { ADMIN_USER_ROLE_LABELS, type AdminUser } from "@/lib/admin-users";
@@ -29,6 +29,7 @@ export function AssignmentDialog({ user, returnFocus, onClose, onReload, onSaved
   const [error, setError] = useState("");
   const [reloadRequired, setReloadRequired] = useState(false);
   const [outcome, close] = useState<"cancel" | "reload" | "save">();
+  const cancel = useRef<HTMLButtonElement>(null);
   const needsUnit = role === "verifikator";
   const needsProgram = needsUnit && unit === "kaprodi";
   const canSave = role && (!needsUnit || unit) && (!needsProgram || program) && confirmed && !saving;
@@ -75,7 +76,7 @@ export function AssignmentDialog({ user, returnFocus, onClose, onReload, onSaved
       }}>
       <Dialog.Portal>
         <Dialog.Backdrop transition={{ duration: reduced ? 0 : 0.16 }} className="fixed inset-0 z-40 bg-black/35" />
-        <Dialog.Popup finalFocus={() => returnFocus} transition={{ duration: reduced ? 0 : 0.16 }}
+        <Dialog.Popup initialFocus={cancel} finalFocus={() => returnFocus} transition={{ duration: reduced ? 0 : 0.16 }}
           className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border bg-popover p-5 text-[length:var(--workspace-text)] text-foreground filter-none! transform-none!">
       <form onSubmit={save} className="grid gap-3">
         <header>
@@ -114,7 +115,7 @@ export function AssignmentDialog({ user, returnFocus, onClose, onReload, onSaved
         <p className="text-xs leading-4 text-muted-foreground">Pengguna perlu masuk kembali setelah penugasan disimpan.</p>
         {error && <AuthAlert variant="error" role="alert">{error}</AuthAlert>}
         <div className="flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="outline" onClick={() => close("cancel")} disabled={saving}>Batal</Button>
+          <Button ref={cancel} type="button" variant="outline" onClick={() => close("cancel")} disabled={saving}>Batal</Button>
           {reloadRequired ? (
             <Button type="button" onClick={() => close("reload")}>Muat ulang daftar</Button>
           ) : (

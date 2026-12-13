@@ -28,7 +28,13 @@ export function CreateAccountDialog({ onCreated }: { onCreated: () => void }) {
   return (
     <Dialog.Root open={open} onOpenChange={(next) => { if (!saving) setOpen(next); }}>
       <Dialog.Trigger asChild>
-        <WorkspaceButton><Plus aria-hidden /> Tambahkan Akun</WorkspaceButton>
+        <WorkspaceButton
+          aria-label="Tambahkan akun"
+          className="shrink-0 max-[479px]:size-11 max-[479px]:px-0 max-[479px]:[&_svg]:size-4"
+        >
+          <Plus aria-hidden />
+          <span className="max-[479px]:sr-only">Tambahkan Akun</span>
+        </WorkspaceButton>
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay transition={transition} exitTransition={transition} className="fixed inset-0 z-40 bg-black/40" />

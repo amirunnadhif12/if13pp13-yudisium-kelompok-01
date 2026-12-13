@@ -236,4 +236,30 @@ Pada salinan development terisolasi dengan Webpack dingin, kompilasi route muncu
 | Snapshot, cache, dan loading | `src/components/admin/account-detail-dialog.tsx`, `src/components/admin/users-table.tsx`, `DESIGN.md` |
 | Benchmark dan hasil | `scripts/benchmark-account-detail.mjs`, `scripts/test-backend-local.ps1`, dokumen ini |
 
+## Pemantauan Pengajuan Yudisium Lintas Unit (#127)
+
+### Skema dan migrasi
+
+Migrasi `drizzle/0005_admin_application_monitoring.sql` menambahkan tiga tabel ber-RLS untuk pemantauan pengajuan lintas enam unit:
+
+- `yudisium_periods`: daftar periode yudisium (`code` unik, `name`, `starts_at`, `ends_at`, `is_active`).
+- `yudisium_applications`: satu pengajuan per mahasiswa per periode (`UNIQUE (student_id, period_id)`), mencatat `submitted_at` dan `completed_at`.
+- `application_unit_reviews`: status aktif untuk masing-masing enam unit (`UNIQUE (application_id, unit)`), dengan `CHECK` status `menunggu`, `disetujui`, atau `ditolak`, catatan penolakan/verifikasi (`note`), pemeriksa (`reviewer_id`, `reviewer_name`), waktu keputusan (`decided_at`), serta waktu & jumlah pengiriman ulang (`resubmitted_at`, `revision_count`).
+
+### Endpoint dan aturan status
+
+- `GET /api/admin/applications`: khusus Admin (`401` bila anonim, `403` bila bukan Admin). Menyaring berdasarkan pencarian Nama atau NIM (`q`), periode (`periodId`), Program Studi (`studyProgramCode`), dan status keseluruhan (`status`: `menunggu`, `ditolak`, `lengkap`) dengan paginasi 20 baris per halaman.
+- `GET /api/admin/applications/detail?applicationId=...`: khusus Admin (`404 ADMIN_APPLICATION_NOT_FOUND` bila tidak ditemukan). Mengembalikan ringkasan pengajuan, status **Menunggu / Disetujui / Ditolak** untuk seluruh 6 unit secara independen tanpa menunggu unit lain, catatan penolakan, serta `permissions` sesuai matriks RBAC.
+- Pengajuan dinyatakan `lengkap` hanya setelah seluruh **6/6 unit** menyetujui (`deriveApplicationProgress` di `src/lib/admin-applications.ts`). Pengiriman ulang bagian yang ditolak (`applyRejectedUnitResubmission`) hanya mengembalikan status unit tersebut menjadi `menunggu` tanpa mengubah keputusan unit lain.
+
+### Berkas utama
+
+| Bagian | Berkas |
+| --- | --- |
+| Domain & aturan 6 unit | `src/lib/admin-applications.ts` |
+| Skema & migrasi | `src/server/db/schema.ts`, `drizzle/0005_admin_application_monitoring.sql` |
+| API & OpenAPI | `src/server/auth/admin-applications.ts`, `src/app/api/admin/applications/**`, `src/server/api/routes/auth-docs.ts`, `docs/backend/api-contract.yaml` |
+| UI Dashboard Admin | `src/app/dashboard/admin/applications/page.tsx`, `src/components/admin/applications-table.tsx`, `src/components/admin/application-detail-dialog.tsx`, `src/components/dashboard/workspace-shell.tsx` |
+| Pengujian | `tests/backend/application-status.test.ts`, `tests/backend/admin-application-cases.ts`, `tests/backend/auth.test.ts` |
+
 `npm run typecheck`, `npm run lint -- --max-warnings 0`, dan `npm run build` lulus. Suite backend memakai PostgreSQL terisolasi dan lulus 28 tes, termasuk verifikasi email, akun beku, pencabutan sesi, otorisasi Admin, serta callback Google dengan fixture bertanda tangan. Chrome menjalankan build produksi terhadap database terisolasi dan memeriksa pemuatan identitas, pemuatan riwayat, cache, pembatalan request, dan lebar dialog pada viewport 390 px. Riwayat akses masih dikirim lengkap. Jika jumlah entri per akun tumbuh besar, ukur biaya payload sebelum memutuskan bentuk paginasi API.
