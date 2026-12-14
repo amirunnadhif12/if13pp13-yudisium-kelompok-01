@@ -44,6 +44,72 @@ export const APPLICATION_OVERALL_STATUS_DESCRIPTIONS: Record<ApplicationOverallS
   lengkap: "Seluruh unit telah menyetujui pengajuan.",
 };
 
+export const APPLICATION_VERIFICATION_EVENT_TYPES = [
+  "approved",
+  "rejected",
+  "resubmitted",
+] as const;
+
+export type ApplicationVerificationEventType =
+  (typeof APPLICATION_VERIFICATION_EVENT_TYPES)[number];
+
+export const APPLICATION_VERIFICATION_EVENT_LABELS: Record<
+  ApplicationVerificationEventType,
+  string
+> = {
+  approved: "Disetujui",
+  rejected: "Ditolak",
+  resubmitted: "Diajukan Ulang",
+};
+
+export const APPLICATION_VERIFICATION_ACTOR_ROLES = [
+  "verifikator",
+  "mahasiswa",
+] as const;
+
+export type ApplicationVerificationActorRole =
+  (typeof APPLICATION_VERIFICATION_ACTOR_ROLES)[number];
+
+export interface AdminApplicationVerificationEvent {
+  id: string;
+  applicationId: string;
+  unit: VerifierUnit;
+  eventType: ApplicationVerificationEventType;
+  decisionStatus: ApplicationUnitStatus;
+  reason: string | null;
+  actorId: string | null;
+  actorName: string;
+  actorEmail: string | null;
+  actorRole: ApplicationVerificationActorRole;
+  createdAt: string;
+}
+
+export interface AdminApplicationHistoryResponse {
+  applicationId: string;
+  unit: VerifierUnit | null;
+  events: AdminApplicationVerificationEvent[];
+}
+
+/**
+ * Returns verification events sorted chronologically (oldest to newest,
+ * tie-broken by ID) and optionally filtered by verifier unit.
+ */
+export function filterVerificationEventsChronologically(
+  events: ReadonlyArray<AdminApplicationVerificationEvent>,
+  unit?: VerifierUnit | null
+): AdminApplicationVerificationEvent[] {
+  const filtered = unit
+    ? events.filter((event) => event.unit === unit)
+    : [...events];
+
+  return filtered.sort((left, right) => {
+    const timeDiff =
+      new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime();
+    if (timeDiff !== 0) return timeDiff;
+    return left.id.localeCompare(right.id);
+  });
+}
+
 export interface UnitReviewState {
   unit: VerifierUnit;
   status: ApplicationUnitStatus;

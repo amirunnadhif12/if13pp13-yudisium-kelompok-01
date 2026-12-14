@@ -262,4 +262,22 @@ Migrasi `drizzle/0005_admin_application_monitoring.sql` menambahkan tiga tabel b
 | UI Dashboard Admin | `src/app/dashboard/admin/applications/page.tsx`, `src/components/admin/applications-table.tsx`, `src/components/admin/application-detail-dialog.tsx`, `src/components/dashboard/workspace-shell.tsx` |
 | Pengujian | `tests/backend/application-status.test.ts`, `tests/backend/admin-application-cases.ts`, `tests/backend/auth.test.ts` |
 
+## Riwayat Keputusan Verifikator di Dashboard Admin (#129)
+
+### Skema append-only dan migrasi
+
+Migrasi `drizzle/0006_application_verification_history.sql` menambahkan tabel `application_verification_events` (dengan RLS aktif) untuk menyimpan jejak audit append-only setiap keputusan verifikator dan pengajuan ulang mahasiswa:
+
+- Kolom utama: `application_id` (FK cascade ke `yudisium_applications`), `unit` (6 unit verifikator), `event_type` (`approved`, `rejected`, `resubmitted`), `decision_status` (`disetujui`, `ditolak`, `menunggu`), `reason` (wajib terisi saat `rejected` melalui `CHECK` constraint), snapshot identitas pelaku (`actor_id`, `actor_name`, `actor_email`, `actor_role`), dan `created_at`.
+- Indeks `(application_id, created_at)` dan `(application_id, unit, created_at)` mendukung pembacaan kronologis dan filter per unit.
+
+### Layanan transaksi dan endpoint
+
+- `src/server/yudisium/verification-history.ts`:
+  - `recordVerifierDecision`: memastikan hanya akun Verifikator aktif sesuai `unit` (dan `verifierStudyProgramCode` yang cocok untuk `kaprodi`) yang berwenang mengambil keputusan; mewajibkan alasan non-kosong saat `ditolak`; memperbarui `application_unit_reviews`, menambahkan baris baru ke `application_verification_events`, dan menyinkronkan `yudisium_applications.completed_at`.
+  - `recordStudentResubmission`: memastikan periode revisi terbuka (`requireOpenYudisiumPeriod`), mereset hanya unit berstatus `ditolak` menjadi `menunggu`, dan menambahkan peristiwa `resubmitted` tanpa mengubah catatan keputusan sebelumnya.
+  - `listVerificationEvents`: membaca seluruh riwayat secara kronologis (`created_at ASC, id ASC`) dengan filter `unit` opsional.
+- `GET /api/admin/applications/history?applicationId=...&unit=...`: endpoint read-only khusus Admin (`401` anonim, `403` non-Admin, `404 ADMIN_APPLICATION_NOT_FOUND`, `422` validasi query, header `Cache-Control: no-store`). Terdaftar di `src/server/api/routes/auth-docs.ts` (`/api/docs`) dan `docs/backend/api-contract.yaml`.
+- UI `src/components/admin/application-history-section.tsx` terintegrasi pada `ApplicationDetailDialog` dengan filter unit (`WorkspaceCombobox`), timeline kronologis read-only, badge status berbasis token `light-dark(...)`, serta penanganan loading, empty state, dan error/retry.
+
 `npm run typecheck`, `npm run lint -- --max-warnings 0`, dan `npm run build` lulus. Suite backend memakai PostgreSQL terisolasi dan lulus 28 tes, termasuk verifikasi email, akun beku, pencabutan sesi, otorisasi Admin, serta callback Google dengan fixture bertanda tangan. Chrome menjalankan build produksi terhadap database terisolasi dan memeriksa pemuatan identitas, pemuatan riwayat, cache, pembatalan request, dan lebar dialog pada viewport 390 px. Riwayat akses masih dikirim lengkap. Jika jumlah entri per akun tumbuh besar, ukur biaya payload sebelum memutuskan bentuk paginasi API.

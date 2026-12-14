@@ -1,6 +1,10 @@
 import { relations, sql } from "drizzle-orm";
 import { boolean, check, index, integer, pgTable, text, timestamp, unique } from "drizzle-orm/pg-core";
-import { APPLICATION_UNIT_STATUSES } from "../../lib/admin-applications";
+import {
+  APPLICATION_UNIT_STATUSES,
+  APPLICATION_VERIFICATION_ACTOR_ROLES,
+  APPLICATION_VERIFICATION_EVENT_TYPES,
+} from "../../lib/admin-applications";
 import { roles, verifierUnits } from "../auth/policy";
 
 const auditColumns = () => ({
@@ -139,6 +143,28 @@ export const applicationUnitReviews = pgTable("application_unit_reviews", {
   check("application_unit_reviews_revision_check", sql`${t.revisionCount} >= 0`),
 ]).enableRLS();
 
+export const applicationVerificationEvents = pgTable("application_verification_events", {
+  id: text().primaryKey(),
+  applicationId: text("application_id").notNull().references(() => yudisiumApplications.id, { onDelete: "cascade" }),
+  unit: text({ enum: verifierUnits }).notNull(),
+  eventType: text("event_type", { enum: APPLICATION_VERIFICATION_EVENT_TYPES }).notNull(),
+  decisionStatus: text("decision_status", { enum: APPLICATION_UNIT_STATUSES }).notNull(),
+  reason: text(),
+  actorId: text("actor_id").references(() => users.id, { onDelete: "set null" }),
+  actorName: text("actor_name").notNull(),
+  actorEmail: text("actor_email"),
+  actorRole: text("actor_role", { enum: APPLICATION_VERIFICATION_ACTOR_ROLES }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index("application_verification_events_app_created_idx").on(t.applicationId, t.createdAt),
+  index("application_verification_events_app_unit_created_idx").on(t.applicationId, t.unit, t.createdAt),
+  check("application_verification_events_unit_check", sql`${t.unit} IN ('perpustakaan','akademik','kaprodi','keuangan','laboratorium','kemahasiswaan')`),
+  check(
+    "application_verification_events_type_status_check",
+    sql`((${t.eventType} = 'approved' AND ${t.decisionStatus} = 'disetujui' AND ${t.actorRole} = 'verifikator') OR (${t.eventType} = 'rejected' AND ${t.decisionStatus} = 'ditolak' AND ${t.actorRole} = 'verifikator' AND ${t.reason} IS NOT NULL AND btrim(${t.reason}) <> '') OR (${t.eventType} = 'resubmitted' AND ${t.decisionStatus} = 'menunggu' AND ${t.actorRole} = 'mahasiswa'))`,
+  ),
+]).enableRLS();
+
 export const authSchema = { user: users, account: authAccounts, session: sessions, verification: authVerifications };
 export const relationalSchema = {
   ...authSchema,
@@ -146,6 +172,7 @@ export const relationalSchema = {
   yudisiumPeriods,
   yudisiumApplications,
   applicationUnitReviews,
+  applicationVerificationEvents,
   userRelations: relations(users, ({ many }) => ({
     accessChanges: many(userAccessChanges),
     applications: many(yudisiumApplications),
@@ -163,13 +190,19 @@ export const relationalSchema = {
     student: one(users, { fields: [yudisiumApplications.studentId], references: [users.id] }),
     period: one(yudisiumPeriods, { fields: [yudisiumApplications.periodId], references: [yudisiumPeriods.id] }),
     unitReviews: many(applicationUnitReviews),
+    verificationEvents: many(applicationVerificationEvents),
   })),
   unitReviewRelations: relations(applicationUnitReviews, ({ one }) => ({
     application: one(yudisiumApplications, { fields: [applicationUnitReviews.applicationId], references: [yudisiumApplications.id] }),
     reviewer: one(users, { fields: [applicationUnitReviews.reviewerId], references: [users.id] }),
+  })),
+  verificationEventRelations: relations(applicationVerificationEvents, ({ one }) => ({
+    application: one(yudisiumApplications, { fields: [applicationVerificationEvents.applicationId], references: [yudisiumApplications.id] }),
+    actor: one(users, { fields: [applicationVerificationEvents.actorId], references: [users.id] }),
   })),
 };
 export type UserRow = typeof users.$inferSelect;
 export type YudisiumPeriodRow = typeof yudisiumPeriods.$inferSelect;
 export type YudisiumApplicationRow = typeof yudisiumApplications.$inferSelect;
 export type ApplicationUnitReviewRow = typeof applicationUnitReviews.$inferSelect;
+export type ApplicationVerificationEventRow = typeof applicationVerificationEvents.$inferSelect;

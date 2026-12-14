@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { AdminApplicationDetail, AdminApplicationListItem, UnitReviewState } from "@/lib/admin-applications";
 import { VERIFIER_UNIT_LABELS } from "@/lib/auth-types";
 import { mapStudyProgramCodes } from "@/lib/study-programs";
+import { ApplicationHistorySection } from "./application-history-section";
 import { ApplicationStatusBadge } from "./application-status";
 import { AdminCard } from "./admin-results";
 
@@ -287,6 +288,12 @@ export function ApplicationDetailDialog({
                   </ul>
                 )}
               </section>
+
+              <ApplicationHistorySection
+                applicationId={application.id}
+                open={open}
+                onAccessLost={onAccessLost}
+              />
             </>
           )}
           </div>
