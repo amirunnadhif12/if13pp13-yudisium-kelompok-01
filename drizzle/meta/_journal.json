@@ -43,6 +43,13 @@
       "when": 1797164001512,
       "tag": "0005_admin_application_monitoring",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797233997538,
+      "tag": "0006_application_verification_history",
+      "breakpoints": true
     }
   ]
 }

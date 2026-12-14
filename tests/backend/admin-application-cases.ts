@@ -10,6 +10,10 @@ import {
   yudisiumPeriods,
 } from "../../src/server/db/schema";
 import { VERIFIER_UNITS } from "../../src/lib/auth-types";
+import {
+  recordStudentResubmission,
+  recordVerifierDecision,
+} from "../../src/server/yudisium/verification-history";
 import { assertContract } from "./api-contract";
 import { origin, type signIn } from "./fixture";
 
@@ -27,6 +31,7 @@ export async function adminApplicationCases(
   const routes = createAuthMetaRoutes(db, config);
   const listPath = "/api/admin/applications";
   const detailPath = "/api/admin/applications/detail";
+  const historyPath = "/api/admin/applications/history";
 
   async function list(status: number, cookies?: string[], query = "") {
     const response = await routes.adminApplications(
@@ -61,6 +66,25 @@ export async function adminApplicationCases(
     return response.json();
   }
 
+  async function history(
+    status: number,
+    cookies: string[] | undefined,
+    params: Record<string, string>
+  ) {
+    const query = new URLSearchParams(params);
+    const response = await routes.adminApplicationHistory(
+      new Request(`${origin}${historyPath}?${query}`, {
+        method: "GET",
+        headers: {
+          Cookie: cookies?.join("; ") ?? "",
+        },
+      })
+    );
+    assert.equal(response.status, status, await response.clone().text());
+    await assertContract(historyPath, "GET", response);
+    return response.json();
+  }
+
   // RBAC: unauthenticated -> 401, mahasiswa & verifikator -> 403
   await list(401);
   await list(403, accounts.student.session);
@@ -68,6 +92,9 @@ export async function adminApplicationCases(
   await detail(401, undefined, "missing-app");
   await detail(403, accounts.student.session, "missing-app");
   await detail(403, accounts.verifier.session, "missing-app");
+  await history(401, undefined, { applicationId: "missing-app" });
+  await history(403, accounts.student.session, { applicationId: "missing-app" });
+  await history(403, accounts.verifier.session, { applicationId: "missing-app" });
 
   // Seed two periods and two completed student profiles
   const activePeriodId = "period-2026-gasal";
@@ -230,4 +257,220 @@ export async function adminApplicationCases(
     afterResubmit.data.units.find((u: { unit: string }) => u.unit === "keuangan").status,
     "menunggu"
   );
+
+  // Issue #129: Verification decision history (append-only, chronological, unit filter, decision authority)
+  await history(422, admin, { applicationId: "   " });
+  await history(422, admin, { applicationId: appAId, unit: "invalid-unit" });
+  await history(404, admin, { applicationId: "nonexistent-app-id" });
+
+  const studentCId = "hist-student-if";
+  const verifPerpusId = "hist-verif-perpus";
+  const verifKeuId = "hist-verif-keu";
+  const verifKaprodiIfId = "hist-verif-kaprodi-if";
+  const verifKaprodiSiId = "hist-verif-kaprodi-si";
+
+  await db.insert(users).values([
+    {
+      id: studentCId,
+      name: "Citra Lestari",
+      email: "citra.lestari@example.test",
+      role: "mahasiswa",
+      emailVerified: true,
+      nim: "3012310077",
+      studyProgramCode: "IF",
+    },
+    {
+      id: verifPerpusId,
+      name: "Staf Perpustakaan Riwayat",
+      email: "perpus.hist@example.test",
+      role: "verifikator",
+      verifierUnit: "perpustakaan",
+      emailVerified: true,
+    },
+    {
+      id: verifKeuId,
+      name: "Staf Keuangan Riwayat",
+      email: "keuangan.hist@example.test",
+      role: "verifikator",
+      verifierUnit: "keuangan",
+      emailVerified: true,
+    },
+    {
+      id: verifKaprodiIfId,
+      name: "Kaprodi IF Riwayat",
+      email: "kaprodi.if@example.test",
+      role: "verifikator",
+      verifierUnit: "kaprodi",
+      verifierStudyProgramCode: "IF",
+      emailVerified: true,
+    },
+    {
+      id: verifKaprodiSiId,
+      name: "Kaprodi SI Riwayat",
+      email: "kaprodi.si@example.test",
+      role: "verifikator",
+      verifierUnit: "kaprodi",
+      verifierStudyProgramCode: "SI",
+      emailVerified: true,
+    },
+  ]);
+
+  const appCId = "app-hist-c";
+  await db.insert(yudisiumApplications).values({
+    id: appCId,
+    studentId: studentCId,
+    periodId: activePeriodId,
+  });
+
+  const emptyHistory = await history(200, admin, { applicationId: appCId });
+  assert.equal(emptyHistory.data.applicationId, appCId);
+  assert.equal(emptyHistory.data.unit, null);
+  assert.deepEqual(emptyHistory.data.events, []);
+
+  // AC 4: Only active Verifikator assigned to the unit (and matching studyProgram for Kaprodi) may decide
+  await assert.rejects(
+    () =>
+      recordVerifierDecision(db, {
+        applicationId: appCId,
+        unit: "keuangan",
+        verifierId: accounts.admin.data.id,
+        decision: "disetujui",
+      }),
+    (error: unknown) => (error as { code?: string }).code === "FORBIDDEN"
+  );
+  await assert.rejects(
+    () =>
+      recordVerifierDecision(db, {
+        applicationId: appCId,
+        unit: "keuangan",
+        verifierId: verifPerpusId,
+        decision: "disetujui",
+      }),
+    (error: unknown) => (error as { code?: string }).code === "FORBIDDEN"
+  );
+  await assert.rejects(
+    () =>
+      recordVerifierDecision(db, {
+        applicationId: appCId,
+        unit: "kaprodi",
+        verifierId: verifKaprodiSiId,
+        decision: "disetujui",
+      }),
+    (error: unknown) => (error as { code?: string }).code === "FORBIDDEN"
+  );
+
+  // AC 1: Rejection requires non-empty reason
+  await assert.rejects(
+    () =>
+      recordVerifierDecision(db, {
+        applicationId: appCId,
+        unit: "keuangan",
+        verifierId: verifKeuId,
+        decision: "ditolak",
+        reason: "   ",
+      }),
+    (error: unknown) => (error as { code?: string }).code === "VALIDATION_ERROR"
+  );
+
+  // Record chronological decisions across units
+  await recordVerifierDecision(db, {
+    applicationId: appCId,
+    unit: "kaprodi",
+    verifierId: verifKaprodiIfId,
+    decision: "disetujui",
+    decidedAt: new Date("2026-12-10T08:00:00.000Z"),
+  });
+  await recordVerifierDecision(db, {
+    applicationId: appCId,
+    unit: "keuangan",
+    verifierId: verifKeuId,
+    decision: "ditolak",
+    reason: "Bukti pelunasan UKT belum jelas",
+    decidedAt: new Date("2026-12-10T09:00:00.000Z"),
+  });
+  await recordVerifierDecision(db, {
+    applicationId: appCId,
+    unit: "perpustakaan",
+    verifierId: verifPerpusId,
+    decision: "disetujui",
+    decidedAt: new Date("2026-12-10T09:30:00.000Z"),
+  });
+
+  // AC 3: Resubmitting an already-approved unit is rejected; resubmitting rejected unit appends history
+  await assert.rejects(
+    () =>
+      recordStudentResubmission(db, {
+        applicationId: appCId,
+        unit: "perpustakaan",
+        studentId: studentCId,
+      }),
+    (error: unknown) => (error as { code?: string }).code === "VALIDATION_ERROR"
+  );
+
+  await recordStudentResubmission(db, {
+    applicationId: appCId,
+    unit: "keuangan",
+    studentId: studentCId,
+    note: "Unggah ulang bukti UKT terbaru",
+    resubmittedAt: new Date("2026-12-11T08:00:00.000Z"),
+  });
+
+  const detailCAfterResubmit = await detail(200, admin, appCId);
+  assert.equal(
+    detailCAfterResubmit.data.units.find((u: { unit: string }) => u.unit === "keuangan").status,
+    "menunggu"
+  );
+  assert.equal(
+    detailCAfterResubmit.data.units.find((u: { unit: string }) => u.unit === "kaprodi").status,
+    "disetujui"
+  );
+
+  // Subsequent decision on keuangan appends a new event without overwriting prior rejection
+  await recordVerifierDecision(db, {
+    applicationId: appCId,
+    unit: "keuangan",
+    verifierId: verifKeuId,
+    decision: "disetujui",
+    decidedAt: new Date("2026-12-12T10:00:00.000Z"),
+  });
+
+  // AC 2: Admin reads full chronological history and filters by unit
+  const allHistory = await history(200, admin, { applicationId: appCId });
+  assert.equal(allHistory.data.unit, null);
+  assert.equal(allHistory.data.events.length, 5);
+  assert.deepEqual(
+    allHistory.data.events.map((event: { unit: string; eventType: string }) => `${event.unit}:${event.eventType}`),
+    [
+      "kaprodi:approved",
+      "keuangan:rejected",
+      "perpustakaan:approved",
+      "keuangan:resubmitted",
+      "keuangan:approved",
+    ]
+  );
+  assert.equal(allHistory.data.events[0].actorName, "Kaprodi IF Riwayat");
+  assert.equal(allHistory.data.events[0].actorEmail, "kaprodi.if@example.test");
+  assert.equal(allHistory.data.events[1].reason, "Bukti pelunasan UKT belum jelas");
+  assert.equal(allHistory.data.events[3].actorRole, "mahasiswa");
+  assert.equal(allHistory.data.events[3].actorName, "Citra Lestari");
+
+  const keuanganHistory = await history(200, admin, {
+    applicationId: appCId,
+    unit: "keuangan",
+  });
+  assert.equal(keuanganHistory.data.unit, "keuangan");
+  assert.deepEqual(
+    keuanganHistory.data.events.map((event: { eventType: string }) => event.eventType),
+    ["rejected", "resubmitted", "approved"]
+  );
+  assert.equal(keuanganHistory.data.events[0].reason, "Bukti pelunasan UKT belum jelas");
+  assert.equal(keuanganHistory.data.events[1].reason, "Unggah ulang bukti UKT terbaru");
+  assert.equal(keuanganHistory.data.events[2].reason, null);
+
+  const emptyUnitHistory = await history(200, admin, {
+    applicationId: appCId,
+    unit: "laboratorium",
+  });
+  assert.equal(emptyUnitHistory.data.unit, "laboratorium");
+  assert.deepEqual(emptyUnitHistory.data.events, []);
 }

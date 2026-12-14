@@ -3,15 +3,19 @@ import test from "node:test";
 import {
   applyRejectedUnitResubmission,
   deriveApplicationProgress,
+  filterVerificationEventsChronologically,
   normalizeUnitReviews,
+  type AdminApplicationVerificationEvent,
   type UnitReviewState,
 } from "../../src/lib/admin-applications";
 import { VERIFIER_UNITS } from "../../src/lib/auth-types";
 import {
   adminApplicationDetailQuery,
+  adminApplicationHistoryQuery,
   adminApplicationQuery,
 } from "../../src/server/auth/admin-applications";
 import { canMonitorApplicants } from "../../src/server/auth/policy";
+import { assertContract } from "./api-contract";
 
 test("deriveApplicationProgress treats missing units as menunggu and shows independent unit decisions immediately", () => {
   const progress = deriveApplicationProgress([
@@ -167,4 +171,166 @@ test("canMonitorApplicants permits only admin role", () => {
     }),
     false
   );
+});
+
+test("filterVerificationEventsChronologically orders events oldest-first and filters by unit while preserving prior records", () => {
+  const events: AdminApplicationVerificationEvent[] = [
+    {
+      id: "evt-3",
+      applicationId: "app-1",
+      unit: "keuangan",
+      eventType: "approved",
+      decisionStatus: "disetujui",
+      reason: null,
+      actorId: "verif-keu",
+      actorName: "Staf Keuangan",
+      actorEmail: "keuangan@uisi.ac.id",
+      actorRole: "verifikator",
+      createdAt: "2026-12-12T08:00:00.000Z",
+    },
+    {
+      id: "evt-1",
+      applicationId: "app-1",
+      unit: "keuangan",
+      eventType: "rejected",
+      decisionStatus: "ditolak",
+      reason: "Bukti pelunasan UKT belum jelas",
+      actorId: "verif-keu",
+      actorName: "Staf Keuangan",
+      actorEmail: "keuangan@uisi.ac.id",
+      actorRole: "verifikator",
+      createdAt: "2026-12-10T09:00:00.000Z",
+    },
+    {
+      id: "evt-2",
+      applicationId: "app-1",
+      unit: "keuangan",
+      eventType: "resubmitted",
+      decisionStatus: "menunggu",
+      reason: "Unggah ulang bukti UKT PDF",
+      actorId: "mhs-1",
+      actorName: "Nadia Kusuma",
+      actorEmail: "nadia@student.uisi.ac.id",
+      actorRole: "mahasiswa",
+      createdAt: "2026-12-11T10:00:00.000Z",
+    },
+    {
+      id: "evt-perpus",
+      applicationId: "app-1",
+      unit: "perpustakaan",
+      eventType: "approved",
+      decisionStatus: "disetujui",
+      reason: null,
+      actorId: "verif-perpus",
+      actorName: "Staf Perpus",
+      actorEmail: "perpus@uisi.ac.id",
+      actorRole: "verifikator",
+      createdAt: "2026-12-10T08:30:00.000Z",
+    },
+  ];
+
+  const chronological = filterVerificationEventsChronologically(events);
+  assert.deepEqual(
+    chronological.map((item) => item.id),
+    ["evt-perpus", "evt-1", "evt-2", "evt-3"]
+  );
+
+  const keuanganOnly = filterVerificationEventsChronologically(events, "keuangan");
+  assert.deepEqual(
+    keuanganOnly.map((item) => item.eventType),
+    ["rejected", "resubmitted", "approved"]
+  );
+  assert.equal(keuanganOnly[0]?.reason, "Bukti pelunasan UKT belum jelas");
+});
+
+test("adminApplicationHistoryQuery validates required applicationId and optional verifier unit", () => {
+  const allUnits = adminApplicationHistoryQuery.safeParse({
+    applicationId: "app-123",
+  });
+  assert.equal(allUnits.success, true);
+  if (allUnits.success) {
+    assert.equal(allUnits.data.applicationId, "app-123");
+    assert.equal(allUnits.data.unit, undefined);
+  }
+
+  const singleUnit = adminApplicationHistoryQuery.safeParse({
+    applicationId: "app-123",
+    unit: "keuangan",
+  });
+  assert.equal(singleUnit.success, true);
+  if (singleUnit.success) {
+    assert.equal(singleUnit.data.unit, "keuangan");
+  }
+
+  const invalidUnit = adminApplicationHistoryQuery.safeParse({
+    applicationId: "app-123",
+    unit: "rektorat",
+  });
+  assert.equal(invalidUnit.success, false);
+
+  const missingApplicationId = adminApplicationHistoryQuery.safeParse({
+    applicationId: "   ",
+  });
+  assert.equal(missingApplicationId.success, false);
+});
+
+test("GET /api/admin/applications/history OpenAPI contract validates chronological history responses", async () => {
+  const response = new Response(
+    JSON.stringify({
+      data: {
+        applicationId: "app-1",
+        unit: "keuangan",
+        events: [
+          {
+            id: "evt-1",
+            applicationId: "app-1",
+            unit: "keuangan",
+            eventType: "rejected",
+            decisionStatus: "ditolak",
+            reason: "Bukti pelunasan UKT belum jelas",
+            actorId: "verif-keu",
+            actorName: "Staf Keuangan",
+            actorEmail: "keuangan@uisi.ac.id",
+            actorRole: "verifikator",
+            createdAt: "2026-12-10T09:00:00.000Z",
+          },
+          {
+            id: "evt-2",
+            applicationId: "app-1",
+            unit: "keuangan",
+            eventType: "resubmitted",
+            decisionStatus: "menunggu",
+            reason: null,
+            actorId: null,
+            actorName: "Nadia Kusuma",
+            actorEmail: null,
+            actorRole: "mahasiswa",
+            createdAt: "2026-12-11T10:00:00.000Z",
+          },
+          {
+            id: "evt-3",
+            applicationId: "app-1",
+            unit: "keuangan",
+            eventType: "approved",
+            decisionStatus: "disetujui",
+            reason: null,
+            actorId: "verif-keu",
+            actorName: "Staf Keuangan",
+            actorEmail: "keuangan@uisi.ac.id",
+            actorRole: "verifikator",
+            createdAt: "2026-12-12T08:00:00.000Z",
+          },
+        ],
+      },
+    }),
+    {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+      },
+    }
+  );
+
+  await assertContract("/api/admin/applications/history", "GET", response);
 });

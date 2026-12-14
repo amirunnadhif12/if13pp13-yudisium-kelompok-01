@@ -1,7 +1,16 @@
 import { createRoute, type OpenAPIHono, type RouteConfig, z } from "@hono/zod-openapi";
-import { APPLICATION_OVERALL_STATUSES, APPLICATION_UNIT_STATUSES } from "../../../lib/admin-applications";
+import {
+  APPLICATION_OVERALL_STATUSES,
+  APPLICATION_UNIT_STATUSES,
+  APPLICATION_VERIFICATION_ACTOR_ROLES,
+  APPLICATION_VERIFICATION_EVENT_TYPES,
+} from "../../../lib/admin-applications";
 import { ADMIN_LINKED_PROVIDERS } from "../../../lib/admin-users";
-import { adminApplicationDetailQuery, adminApplicationQuery } from "../../auth/admin-applications";
+import {
+  adminApplicationDetailQuery,
+  adminApplicationHistoryQuery,
+  adminApplicationQuery,
+} from "../../auth/admin-applications";
 import { adminAccountActionInput, adminAssignmentInput, adminCreateInput, adminUserDetailQuery, adminUserQuery } from "../../auth/admin-users";
 import { errors } from "../../auth/http";
 import { roles, verifierUnits } from "../../auth/policy";
@@ -127,6 +136,24 @@ const adminApplicationDetail = z.strictObject({
     canDecide: z.boolean(),
   }),
 }).openapi("AdminApplicationDetail");
+const adminApplicationVerificationEvent = z.strictObject({
+  id: z.string(),
+  applicationId: z.string(),
+  unit: z.enum(verifierUnits),
+  eventType: z.enum(APPLICATION_VERIFICATION_EVENT_TYPES),
+  decisionStatus: unitStatusEnum,
+  reason: z.string().nullable(),
+  actorId: z.string().nullable(),
+  actorName: z.string(),
+  actorEmail: z.email().nullable(),
+  actorRole: z.enum(APPLICATION_VERIFICATION_ACTOR_ROLES),
+  createdAt: z.iso.datetime(),
+}).openapi("AdminApplicationVerificationEvent");
+const adminApplicationHistory = z.strictObject({
+  applicationId: z.string(),
+  unit: z.enum(verifierUnits).nullable(),
+  events: z.array(adminApplicationVerificationEvent),
+});
 const writeErrors = {
   400: failure("BAD_REQUEST"),
   403: failure("CSRF_ORIGIN_REJECTED"),
@@ -231,6 +258,17 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
       request: { query: adminApplicationDetailQuery },
       responses: {
         200: success("Detail pengajuan dan status keenam unit.", adminApplicationDetail),
+        401: missingSession, 403: failure("FORBIDDEN"), 404: failure("ADMIN_APPLICATION_NOT_FOUND"), 422: failure("VALIDATION_ERROR"), 503: unavailable,
+      },
+    }),
+    createRoute({
+      method: "get", path: "/admin/applications/history", operationId: "getAdminApplicationHistory", tags: ["Admin"],
+      summary: "Lihat riwayat kronologis keputusan verifikator pada pengajuan",
+      description: "Menampilkan catatan kronologis append-only untuk keputusan disetujui, ditolak (beserta alasan), dan pengajuan ulang mahasiswa. Dapat difilter berdasarkan unit verifikator. Hanya dapat dibaca oleh Admin.",
+      security: [session],
+      request: { query: adminApplicationHistoryQuery },
+      responses: {
+        200: success("Riwayat peristiwa verifikasi pengajuan secara kronologis.", adminApplicationHistory),
         401: missingSession, 403: failure("FORBIDDEN"), 404: failure("ADMIN_APPLICATION_NOT_FOUND"), 422: failure("VALIDATION_ERROR"), 503: unavailable,
       },
     }),

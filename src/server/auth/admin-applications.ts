@@ -7,6 +7,7 @@ import {
   deriveApplicationProgress,
   normalizeUnitReviews,
   type AdminApplicationDetail,
+  type AdminApplicationHistoryResponse,
   type AdminApplicationListItem,
   type AdminApplicationPage,
   type AdminPeriodOption,
@@ -21,8 +22,9 @@ import {
   yudisiumPeriods,
 } from "../db/schema";
 import { isYudisiumPeriodOpen } from "../yudisium/period-status";
+import { listVerificationEvents } from "../yudisium/verification-history";
 import { endpoint, HttpError, ok } from "./http";
-import { canMonitorApplicants } from "./policy";
+import { canMonitorApplicants, verifierUnits } from "./policy";
 import { requireSession } from "./require-session";
 import type { SessionService } from "./session";
 
@@ -56,6 +58,19 @@ export const adminApplicationQuery = z.object({
 
 export const adminApplicationDetailQuery = z.object({
   applicationId: z.string().trim().min(1).max(128),
+});
+
+export const adminApplicationHistoryQuery = z.object({
+  applicationId: z
+    .string()
+    .trim()
+    .min(1)
+    .max(128)
+    .describe("ID pengajuan yudisium."),
+  unit: z
+    .enum(verifierUnits)
+    .describe("Filter riwayat keputusan berdasarkan unit verifikator tertentu.")
+    .optional(),
 });
 
 function escapeLike(value: string) {
@@ -304,6 +319,37 @@ export function createAdminApplicationRoutes(
       };
 
       return ok(detail);
+    }),
+
+    adminApplicationHistory: endpoint(async (request) => {
+      const { principal } = await requireSession(auth, request.headers, "admin");
+      if (!canMonitorApplicants(principal)) {
+        throw new HttpError("FORBIDDEN");
+      }
+
+      const query = parseQuery(request, adminApplicationHistoryQuery);
+
+      const [application] = await db
+        .select({ id: yudisiumApplications.id })
+        .from(yudisiumApplications)
+        .where(eq(yudisiumApplications.id, query.applicationId));
+
+      if (!application) {
+        throw new HttpError("ADMIN_APPLICATION_NOT_FOUND");
+      }
+
+      const events = await listVerificationEvents(
+        db,
+        application.id,
+        query.unit
+      );
+
+      const response: AdminApplicationHistoryResponse = {
+        applicationId: application.id,
+        unit: query.unit ?? null,
+        events,
+      };
+      return ok(response);
     }),
   };
 }
