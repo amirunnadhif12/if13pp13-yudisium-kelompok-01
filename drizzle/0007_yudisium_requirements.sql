@@ -1,0 +1,2 @@
+ALTER TABLE "yudisium_applications" ADD COLUMN "requirements_snapshot" jsonb DEFAULT '{}'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "yudisium_periods" ADD COLUMN "requirements" jsonb DEFAULT '{}'::jsonb NOT NULL;

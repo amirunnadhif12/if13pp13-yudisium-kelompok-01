@@ -5,6 +5,7 @@ import { authAccounts, users } from "../db/schema";
 import type { AuthConfig } from "./config";
 import { createAdminApplicationRoutes } from "./admin-applications";
 import { createYudisiumPeriodRoutes } from "./yudisium-periods";
+import { createYudisiumRequirementRoutes } from "./yudisium-requirements";
 import { createAdminUserRoutes } from "./admin-users";
 import { createLocalUser, verifyLocalPassword } from "./credentials";
 import type { SendPasswordReset, SendVerificationCode } from "./email-delivery";
@@ -162,6 +163,7 @@ export function createAuthMetaRoutes(db: Database, config: AuthConfig) {
     ...createAdminUserRoutes(db, config, auth),
     ...createAdminApplicationRoutes(db, auth),
     ...createYudisiumPeriodRoutes(db, config, auth),
+    ...createYudisiumRequirementRoutes(db, config, auth),
     googleLinkStatus: endpoint(async (request) => {
       const { principal } = await requireSession(auth, request.headers);
       const accounts = await db
