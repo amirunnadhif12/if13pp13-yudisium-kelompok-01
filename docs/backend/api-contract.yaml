@@ -888,6 +888,121 @@ paths:
               schema: { $ref: '#/components/schemas/ApiError' }
         '422': { $ref: '#/components/responses/InvalidInput' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /api/admin/yudisium-periods:
+    get:
+      operationId: listYudisiumPeriods
+      summary: Daftar periode yudisium untuk Admin
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
+      responses:
+        '200':
+          description: Maksimal 20 periode dari yang terbaru.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [periods, hasNext, total]
+                    properties:
+                      periods:
+                        type: array
+                        maxItems: 20
+                        items: { $ref: '#/components/schemas/YudisiumPeriod' }
+                      hasNext: { type: boolean }
+                      total: { type: integer, minimum: 0 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/YudisiumPeriodError' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: createYudisiumPeriod
+      summary: Buat periode beserta jadwal dengan status awal tertutup
+      security: [{ sessionCookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, name, startsAt, endsAt]
+              additionalProperties: false
+              properties:
+                code: { type: string, minLength: 1, maxLength: 32, pattern: '^[A-Za-z0-9][A-Za-z0-9/-]*$' }
+                name: { type: string, minLength: 1, maxLength: 120 }
+                startsAt: { type: string, format: date-time }
+                endsAt: { type: string, format: date-time, description: Harus setelah startsAt. }
+      responses:
+        '201': { $ref: '#/components/responses/YudisiumPeriodSaved' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/YudisiumPeriodError' }
+        '409': { $ref: '#/components/responses/YudisiumPeriodError' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    patch:
+      operationId: setYudisiumPeriodStatus
+      summary: Ubah jadwal atau status penerimaan pengajuan baru dan revisi
+      security: [{ sessionCookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [periodId, isActive, expectedUpdatedAt, confirmed]
+                  additionalProperties: false
+                  properties:
+                    periodId: { type: string, minLength: 1, maxLength: 128 }
+                    isActive: { type: boolean }
+                    expectedUpdatedAt: { type: string, format: date-time }
+                    confirmed: { const: true }
+                - type: object
+                  required: [periodId, startsAt, endsAt, expectedUpdatedAt, confirmed]
+                  additionalProperties: false
+                  properties:
+                    periodId: { type: string, minLength: 1, maxLength: 128 }
+                    startsAt: { type: string, format: date-time }
+                    endsAt: { type: string, format: date-time, description: Harus setelah startsAt. }
+                    expectedUpdatedAt: { type: string, format: date-time }
+                    confirmed: { const: true }
+      responses:
+        '200': { $ref: '#/components/responses/YudisiumPeriodSaved' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/YudisiumPeriodError' }
+        '404': { $ref: '#/components/responses/YudisiumPeriodError' }
+        '409': { $ref: '#/components/responses/YudisiumPeriodError' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/students/yudisium-availability:
+    get:
+      operationId: getYudisiumSubmissionAvailability
+      summary: Periksa apakah ada periode yang sedang menerima pengajuan baru dan revisi
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200':
+          description: Status penerimaan pengajuan.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [isOpen]
+                    properties:
+                      isOpen: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/YudisiumPeriodError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/admin/applications:
     get:
       operationId: listAdminApplications
@@ -1533,6 +1648,19 @@ components:
             properties:
               nextPath:
                 const: /dashboard/verifikator/kemahasiswaan
+    YudisiumPeriod:
+      type: object
+      additionalProperties: false
+      required: [id, code, name, isActive, startsAt, endsAt, status, updatedAt]
+      properties:
+        id: { type: string }
+        code: { type: string }
+        name: { type: string }
+        isActive: { type: boolean, description: Penerimaan diaktifkan oleh Admin. }
+        startsAt: { type: [string, 'null'], format: date-time }
+        endsAt: { type: [string, 'null'], format: date-time }
+        status: { type: string, enum: [open, scheduled, closed] }
+        updatedAt: { type: string, format: date-time }
     AdminPeriodOption:
       type: object
       additionalProperties: false
@@ -1541,7 +1669,7 @@ components:
         id: { type: string }
         code: { type: string }
         name: { type: string }
-        isActive: { type: boolean }
+        isActive: { type: boolean, description: Periode sedang menerima pengajuan. }
     AdminApplicationUnitReview:
       type: object
       additionalProperties: false
@@ -1674,6 +1802,12 @@ components:
                 - ADMIN_USER_NOT_FOUND
                 - ADMIN_USER_CHANGED
                 - ADMIN_APPLICATION_NOT_FOUND
+                - YUDISIUM_PERIOD_CODE_EXISTS
+                - YUDISIUM_PERIOD_NOT_FOUND
+                - YUDISIUM_PERIOD_CHANGED
+                - YUDISIUM_PERIOD_CLOSED
+                - YUDISIUM_REVISION_CLOSED
+                - YUDISIUM_APPLICATION_EXISTS
                 - ACCOUNT_FROZEN
                 - INVALID_OAUTH_STATE
               description: Kode stabil untuk client.
@@ -1696,6 +1830,20 @@ components:
               type: string
               minLength: 1
   responses:
+    YudisiumPeriodSaved:
+      description: Periode yudisium tersimpan.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data: { $ref: '#/components/schemas/YudisiumPeriod' }
+    YudisiumPeriodError:
+      description: Akses ditolak, periode tidak ditemukan, kode sudah digunakan, atau status berubah sejak daftar dimuat.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
     BadRequest:
       description: Request rusak atau parameter protokol tidak sesuai.
       headers:

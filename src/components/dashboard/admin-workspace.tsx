@@ -7,11 +7,16 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { ProtectedRouteGuard } from "@/components/auth/route-guard";
 import { WorkspaceShell } from "./workspace-shell";
 
+const titles: Record<string, string> = {
+  "/dashboard/admin/applications": "Pemantauan Pengajuan",
+  "/dashboard/admin/periods": "Periode Yudisium",
+};
+
 export function AdminWorkspace({ children }: { children: ReactNode }) {
   const path = usePathname();
   const { status, user } = useAuth();
   const authorized = status === "authenticated" && user?.role === "admin";
-  const title = path === "/dashboard/admin/applications" ? "Pemantauan Pengajuan" : "Manajemen Pengguna";
+  const title = titles[path] ?? "Manajemen Pengguna";
 
   if (!authorized) {
     return (

@@ -20,6 +20,7 @@ import {
   yudisiumApplications,
   yudisiumPeriods,
 } from "../db/schema";
+import { isYudisiumPeriodOpen } from "../yudisium/period-status";
 import { endpoint, HttpError, ok } from "./http";
 import { canMonitorApplicants } from "./policy";
 import { requireSession } from "./require-session";
@@ -131,11 +132,11 @@ export function createAdminApplicationRoutes(
             id: yudisiumPeriods.id,
             code: yudisiumPeriods.code,
             name: yudisiumPeriods.name,
-            isActive: yudisiumPeriods.isActive,
+            isActive: isYudisiumPeriodOpen,
           })
           .from(yudisiumPeriods)
           .orderBy(
-            desc(yudisiumPeriods.isActive),
+            desc(isYudisiumPeriodOpen),
             desc(yudisiumPeriods.startsAt),
             desc(yudisiumPeriods.createdAt)
           ),

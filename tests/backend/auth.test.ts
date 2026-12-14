@@ -12,6 +12,7 @@ import { adminApplicationCases } from "./admin-application-cases";
 import { adminUserCases } from "./admin-user-cases";
 import { googleCases, mockGoogle } from "./google-cases";
 import { localCases } from "./local-cases";
+import { yudisiumPeriodCases } from "./yudisium-period-cases";
 
 test("US-01 API with migrations, isolated PostgreSQL, signed Google fixtures, and approved OpenAPI", async (t) => {
   const dbUrl = process.env.YUDISIUM_TEST_DATABASE_URL;
@@ -36,12 +37,14 @@ test("US-01 API with migrations, isolated PostgreSQL, signed Google fixtures, an
       codes.set(email, code);
     }), codes);
     await localCases(t, db, client, codes);
-    await t.test("Admin user listing and assignment enforce role, preserve profiles, audit changes and revoke sessions", async () => {
+    await t.test("Admin user listing and assignment enforce role, preserve profiles, audit changes and revoke sessions", async (adminTests) => {
       const before = {
         admin: await signIn(client, staff[0].email, staff[0].password),
         verifier: await signIn(client, staff[1].email, staff[1].password),
         student: await signIn(client, students.first),
       };
+      await adminTests.test("Yudisium period access, confirmation, history and concurrent submission", () =>
+        yudisiumPeriodCases(db, config, before));
       await adminUserCases(db, config, client, codes, before);
       await adminApplicationCases(db, config, before);
     });
