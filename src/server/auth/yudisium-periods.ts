@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { count, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
-  YUDISIUM_PERIOD_CODE_MAX, YUDISIUM_PERIOD_NAME_MAX, YUDISIUM_PERIOD_PAGE_SIZE,
+  isYudisiumPeriodScheduleOrdered, YUDISIUM_PERIOD_CODE_MAX, YUDISIUM_PERIOD_NAME_MAX,
+  YUDISIUM_PERIOD_ORDER_ERROR, YUDISIUM_PERIOD_PAGE_SIZE,
 } from "../../lib/yudisium-periods";
 import type { Database } from "../db";
 import { yudisiumPeriods } from "../db/schema";
@@ -42,8 +43,8 @@ const updateInput = z.union([
 const pageInput = z.coerce.number().int().min(1).max(10000);
 
 function validateSchedule({ startsAt, endsAt }: { startsAt: Date; endsAt: Date }) {
-  if (!(startsAt < endsAt)) {
-    throw new HttpError("VALIDATION_ERROR", [{ field: "endsAt", message: "Waktu selesai harus setelah waktu mulai." }]);
+  if (!isYudisiumPeriodScheduleOrdered(startsAt.getTime(), endsAt.getTime())) {
+    throw new HttpError("VALIDATION_ERROR", [{ field: "endsAt", message: YUDISIUM_PERIOD_ORDER_ERROR }]);
   }
 }
 

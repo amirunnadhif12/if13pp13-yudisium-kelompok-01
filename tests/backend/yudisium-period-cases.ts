@@ -50,7 +50,11 @@ export async function yudisiumPeriodCases(db: Database, config: AuthConfig, acco
   await call("POST", 403, admin, draft, "https://example.test");
   await call("POST", 422, admin, { ...draft, isActive: true });
   await call("POST", 422, admin, { code: draft.code, name: draft.name });
-  await call("POST", 422, admin, { ...draft, endsAt: draft.startsAt });
+  const januaryStartWib = "2027-01-01T00:15:00+07:00";
+  const previousYearUtc = "2026-12-31T17:15:00Z";
+  const orderError = [{ field: "endsAt", message: "Batas pendaftaran harus setelah waktu mulai pendaftaran." }];
+  const equalInstants = await call("POST", 422, admin, { ...draft, startsAt: januaryStartWib, endsAt: previousYearUtc });
+  assert.deepEqual(equalInstants.error.fields, orderError);
   await call("POST", 422, admin, { ...draft, startsAt: "2027-01-01T08:00" });
   const { data: period } = await call("POST", 201, admin, draft);
   const fixtures = Array.from({ length: 20 }, (_, index) => ({
@@ -95,7 +99,8 @@ export async function yudisiumPeriodCases(db: Database, config: AuthConfig, acco
     await assert.rejects(db.transaction((tx) => requireOpenYudisiumPeriod(tx, period.id, "revision")), { code: "YUDISIUM_REVISION_CLOSED" });
 
     const schedule = { periodId: period.id, expectedUpdatedAt: scheduled.updatedAt, confirmed: true, startsAt: date(-2), endsAt: date(-1) };
-    await call("PATCH", 422, admin, { ...schedule, endsAt: date(-3) });
+    const earlierEnd = await call("PATCH", 422, admin, { ...schedule, startsAt: januaryStartWib, endsAt: "2026-12-31T17:14:00Z" });
+    assert.deepEqual(earlierEnd.error.fields, orderError);
     await call("PATCH", 409, admin, { ...schedule, expectedUpdatedAt: period.updatedAt });
     const { data: expired } = await call("PATCH", 200, admin, schedule);
     assert.equal(expired.isActive, true);

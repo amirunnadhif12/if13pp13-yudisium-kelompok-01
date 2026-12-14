@@ -7,8 +7,11 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AuthAlert } from "@/components/auth/auth-alert";
 import { WorkspaceButton, WorkspaceField } from "@/components/dashboard/workspace-controls";
 import { Input } from "@/components/ui/input";
-import { normalizePeriodTime, periodStatusAction, YUDISIUM_PERIOD_CODE_MAX, YUDISIUM_PERIOD_NAME_MAX, type YudisiumPeriod } from "@/lib/yudisium-periods";
-import { wibDateTime, YudisiumPeriodDateTime } from "./yudisium-period-date-time";
+import {
+  isYudisiumPeriodScheduleOrdered, normalizePeriodTime, periodStatusAction, YUDISIUM_PERIOD_CODE_MAX,
+  YUDISIUM_PERIOD_NAME_MAX, YUDISIUM_PERIOD_ORDER_ERROR, type YudisiumPeriod,
+} from "@/lib/yudisium-periods";
+import { wibDateTime, YudisiumPeriodDateTime, type PeriodDateTime } from "./yudisium-period-date-time";
 
 export type PeriodAction = { trigger: HTMLButtonElement } & (
   { kind: "create"; period?: never } | { kind: "schedule" | "status"; period: YudisiumPeriod }
@@ -16,23 +19,35 @@ export type PeriodAction = { trigger: HTMLButtonElement } & (
 
 type ScheduleField = "startsAt" | "endsAt";
 type ScheduleError = { field: ScheduleField; target: "date" | "time"; message: string };
+type ScheduleDraft = Record<ScheduleField, PeriodDateTime>;
 
-function scheduleTimestamp(value: string, previous?: string | null) {
-  return previous && value === wibDateTime(previous) ? previous : `${value}:00+07:00`;
+function dateTimeDraft(value?: string | null): PeriodDateTime {
+  const [date, time = ""] = wibDateTime(value).split("T");
+  return { date, time };
 }
 
-function readSchedule(fields: FormData, period?: YudisiumPeriod) {
+function preserveTimestamp(value: string, previous?: string | null) {
+  return previous && wibDateTime(previous) === value.slice(0, 16) ? previous : value;
+}
+
+function readSchedule(draft: ScheduleDraft) {
+  const { startsAt, endsAt } = draft;
+  const minimumTime = startsAt.date && startsAt.date === endsAt.date ? normalizePeriodTime(startsAt.time) : null;
+  if (endsAt.date && (endsAt.date < startsAt.date || minimumTime === "23:59")) {
+    return { issue: { field: "endsAt", target: "date", message: YUDISIUM_PERIOD_ORDER_ERROR } satisfies ScheduleError, live: true };
+  }
+
   const schedule = { startsAt: "", endsAt: "" };
   for (const field of ["startsAt", "endsAt"] as const) {
-    const date = String(fields.get(`${field}Date`) ?? "");
-    const time = normalizePeriodTime(String(fields.get(`${field}Time`) ?? ""));
+    const { date, time: typedTime } = draft[field];
+    const time = normalizePeriodTime(typedTime);
     const label = field === "startsAt" ? "mulai" : "batas";
     if (!date) return { issue: { field, target: "date", message: `Pilih tanggal ${label} pendaftaran.` } satisfies ScheduleError };
-    if (!time) return { issue: { field, target: "time", message: `Masukkan jam ${label} dalam format 24 jam, misalnya 07:00.` } satisfies ScheduleError };
-    schedule[field] = scheduleTimestamp(`${date}T${time}`, period?.[field]);
+    if (!time) return { issue: { field, target: "time", message: `Masukkan jam ${label} dalam format 24 jam, misalnya 07:00.` } satisfies ScheduleError, timeFormat: Boolean(typedTime.trim()) };
+    schedule[field] = `${date}T${time}:00+07:00`;
   }
-  if (!(Date.parse(schedule.startsAt) < Date.parse(schedule.endsAt))) {
-    return { issue: { field: "endsAt", target: "time", message: "Batas pendaftaran harus setelah waktu mulai." } satisfies ScheduleError };
+  if (!isYudisiumPeriodScheduleOrdered(Date.parse(schedule.startsAt), Date.parse(schedule.endsAt))) {
+    return { issue: { field: "endsAt", target: "time", message: YUDISIUM_PERIOD_ORDER_ERROR } satisfies ScheduleError, live: true };
   }
   return { schedule };
 }
@@ -48,6 +63,7 @@ export function YudisiumPeriodDialog({ action, onClose, onSaved, onReload }: {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [scheduleError, setScheduleError] = useState<ScheduleError>();
+  const [draft, setDraft] = useState<ScheduleDraft>(() => ({ startsAt: dateTimeDraft(period?.startsAt), endsAt: dateTimeDraft(period?.endsAt) }));
   const [stale, setStale] = useState(false);
   const request = useRef(false);
   const result = useRef<YudisiumPeriod>(null);
@@ -57,6 +73,9 @@ export function YudisiumPeriodDialog({ action, onClose, onSaved, onReload }: {
   const reduced = useReducedMotion();
   const transition = { duration: reduced ? 0 : 0.16 };
   const statusChange = kind === "status";
+  const validation = statusChange ? undefined : readSchedule(draft);
+  const liveError = scheduleError ?? (validation?.live ? validation.issue : undefined);
+  const timeFormatError = validation?.timeFormat ? validation.issue : undefined;
   const verb = statusChange ? periodStatusAction(action.period) : kind === "schedule" ? "Simpan jadwal" : "Buat periode";
 
   useEffect(() => {
@@ -69,15 +88,19 @@ export function YudisiumPeriodDialog({ action, onClose, onSaved, onReload }: {
     event.preventDefault();
     if (request.current || stale || result.current) return;
     const fields = new FormData(event.currentTarget);
-    const { schedule, issue } = statusChange ? {} : readSchedule(fields, period);
+    const { schedule, issue } = validation ?? {};
     if (issue) {
       setScheduleError(issue);
       return;
     }
+    const changes = schedule && {
+      startsAt: preserveTimestamp(schedule.startsAt, period?.startsAt),
+      endsAt: preserveTimestamp(schedule.endsAt, period?.endsAt),
+    };
     const input = period ? {
       periodId: period.id, expectedUpdatedAt: period.updatedAt, confirmed: true,
-      ...(statusChange ? { isActive: !period.isActive } : schedule),
-    } : { code: String(fields.get("code") ?? "").trim(), name: String(fields.get("name") ?? "").trim(), ...schedule };
+      ...(statusChange ? { isActive: !period.isActive } : changes),
+    } : { code: String(fields.get("code") ?? "").trim(), name: String(fields.get("name") ?? "").trim(), ...changes };
     request.current = true;
     setPending(true);
     setError("");
@@ -109,7 +132,10 @@ export function YudisiumPeriodDialog({ action, onClose, onSaved, onReload }: {
     }
   }
 
-  function clearScheduleError() { setScheduleError(undefined); }
+  function updateDraft(field: ScheduleField, part: keyof PeriodDateTime, value: string) {
+    setDraft((current) => current[field][part] === value ? current : { ...current, [field]: { ...current[field], [part]: value } });
+    setScheduleError(undefined);
+  }
 
   return (
     <Dialog.Root open={open} onOpenChange={(next) => { if (!request.current) setOpen(next); }}
@@ -149,10 +175,15 @@ export function YudisiumPeriodDialog({ action, onClose, onSaved, onReload }: {
             </>}
             {!statusChange && (
               <div className="grid gap-4">
-                <YudisiumPeriodDateTime field="startsAt" label="Mulai pendaftaran" value={period?.startsAt} disabled={pending}
-                  error={scheduleError?.field === "startsAt" ? scheduleError : undefined} onChange={clearScheduleError} />
-                <YudisiumPeriodDateTime field="endsAt" label="Batas pendaftaran" value={period?.endsAt} disabled={pending}
-                  error={scheduleError?.field === "endsAt" ? scheduleError : undefined} onChange={clearScheduleError} />
+                <YudisiumPeriodDateTime field="startsAt" label="Mulai pendaftaran" value={draft.startsAt} disabled={pending}
+                  error={liveError?.field === "startsAt" ? liveError : undefined}
+                  timeFormatError={timeFormatError?.field === "startsAt" ? timeFormatError.message : undefined}
+                  onChange={(part, value) => updateDraft("startsAt", part, value)} />
+                <YudisiumPeriodDateTime field="endsAt" label="Batas pendaftaran" value={draft.endsAt} disabled={pending}
+                  minDate={draft.startsAt.date} minExclusiveTime={draft.startsAt.date === draft.endsAt.date ? normalizePeriodTime(draft.startsAt.time) : null}
+                  error={liveError?.field === "endsAt" ? liveError : undefined}
+                  timeFormatError={timeFormatError?.field === "endsAt" ? timeFormatError.message : undefined}
+                  onChange={(part, value) => updateDraft("endsAt", part, value)} />
                 <p className="text-xs text-muted-foreground">Waktu menggunakan WIB (UTC+7).{kind === "schedule" && !period.isActive && " Jadwal berlaku setelah pendaftaran diaktifkan."}</p>
               </div>
             )}
@@ -162,7 +193,7 @@ export function YudisiumPeriodDialog({ action, onClose, onSaved, onReload }: {
               {stale ? (
                 <WorkspaceButton onClick={() => { reload.current = true; setOpen(false); }}>Muat ulang daftar</WorkspaceButton>
               ) : (
-                <WorkspaceButton type="submit" variant={statusChange && period?.isActive ? "destructive" : "default"} pending={pending}>{verb}</WorkspaceButton>
+                <WorkspaceButton type="submit" variant={statusChange && period?.isActive ? "destructive" : "default"} pending={pending} disabled={Boolean(validation?.issue)}>{verb}</WorkspaceButton>
               )}
             </div>
           </form>

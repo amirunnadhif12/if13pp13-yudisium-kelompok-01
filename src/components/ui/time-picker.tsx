@@ -576,6 +576,7 @@ export type TimePickerProps = {
   defaultValue?: string | null
   /** Fires with the new value in the same format, or `null` when cleared. */
   onValueChange?: (value: string | null) => void
+  onCommit?: (value: string | null) => void
   open?: boolean
   defaultOpen?: boolean
   onOpenChange?: (open: boolean) => void
@@ -620,6 +621,7 @@ export function TimePicker({
   value,
   defaultValue = null,
   onValueChange,
+  onCommit,
   open: openProp,
   defaultOpen = false,
   onOpenChange,
@@ -700,6 +702,7 @@ export function TimePicker({
     setDraft(null)
     setInputRevision((revision) => revision + 1)
     const nextValue = next ? formatTimeValue(next, granularity) : null
+    onCommit?.(nextValue)
     if (nextValue === raw) return
     if (value === undefined) setUncontrolled(nextValue)
     onValueChange?.(nextValue)
@@ -936,6 +939,7 @@ export type TimePickerInputProps = Omit<
   "value" | "defaultValue"
 > & {
   parseInput?: (text: string) => string | null
+  onEditCancel?: (value: string) => void
   inputClassName?: string
 }
 
@@ -951,6 +955,7 @@ export function TimePickerInput({
   onKeyDown,
   onChange,
   parseInput,
+  onEditCancel,
   inputClassName,
   ref,
   ...props
@@ -1012,7 +1017,9 @@ export function TimePickerInput({
     }
     /* Snaps to the steps as well as the bounds: an enabled time on the grid
        is its own nearest. */
-    const next = nearestEnabled(grid, truncated)
+    const next = parseInput
+      ? (isEnabled(grid, truncated) ? truncated : null)
+      : nearestEnabled(grid, truncated)
     if (next) context.commit(next)
   }
 
@@ -1064,6 +1071,7 @@ export function TimePickerInput({
           } else if (event.key === "Escape" && text !== null) {
             event.preventDefault()
             event.stopPropagation()
+            onEditCancel?.(time ? context.format(time) : "")
             setEdit(null)
           } else if (event.altKey && event.key === "ArrowDown") {
             event.preventDefault()
@@ -1082,7 +1090,6 @@ export function TimePickerInput({
               : direction === 1
                 ? context.firstEnabled
                 : walkEnabled(grid, gridSize(grid) - 1, -1, true)
-            setEdit(null)
             if (next) context.commit(next)
           }
         }}

@@ -28,6 +28,11 @@ export function periodStatusAction(period: YudisiumPeriod) {
 }
 
 export const YUDISIUM_TIME_ZONE = "Asia/Jakarta";
+export const YUDISIUM_PERIOD_ORDER_ERROR = "Batas pendaftaran harus setelah waktu mulai pendaftaran.";
+
+export function isYudisiumPeriodScheduleOrdered(startsAt: number, endsAt: number) {
+  return startsAt < endsAt;
+}
 
 export function normalizePeriodTime(value: string) {
   const match = /^([01]\d|2[0-3]):?([0-5]\d)$/.exec(value.trim());
