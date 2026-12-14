@@ -4,7 +4,7 @@ import { Dialog } from "@animate-ui/react/primitives/base-ui/dialog";
 import { Slide } from "@animate-ui/react/primitives/effects/slide";
 import * as Sidebar from "@animate-ui/react/primitives/sidebar";
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import { ClipboardList, GraduationCap, Link2, ListChecks, Moon, PanelLeftClose, PanelLeftOpen, Sun, Users, X } from "lucide-react";
+import { CalendarDays, ClipboardList, GraduationCap, Link2, ListChecks, Moon, PanelLeftClose, PanelLeftOpen, Sun, Users, X } from "lucide-react";
 import { MotionConfig, useReducedMotion } from "motion/react";
 import Image from "next/image";
 import Link from "next/link";
@@ -41,6 +41,7 @@ function SidebarContent({ compact, dark, path, role, title, mobile = false }: {
       ? [
           { href: "/dashboard/admin/users", label: "Manajemen Pengguna", Icon: Users },
           { href: "/dashboard/admin/applications", label: "Pemantauan Pengajuan", Icon: ClipboardList },
+          { href: "/dashboard/admin/periods", label: "Periode Yudisium", Icon: CalendarDays },
         ]
       : [
           {

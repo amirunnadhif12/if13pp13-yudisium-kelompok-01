@@ -24,6 +24,12 @@ export const errors = {
   ADMIN_USER_NOT_FOUND: [404, "Akun tidak ditemukan."],
   ADMIN_USER_CHANGED: [409, "Akses akun berubah sejak dialog dibuka. Muat ulang daftar dan coba lagi."],
   ADMIN_APPLICATION_NOT_FOUND: [404, "Pengajuan yudisium tidak ditemukan."],
+  YUDISIUM_PERIOD_CODE_EXISTS: [409, "Kode periode sudah digunakan."],
+  YUDISIUM_PERIOD_NOT_FOUND: [404, "Periode yudisium tidak ditemukan."],
+  YUDISIUM_PERIOD_CHANGED: [409, "Periode sudah berubah. Muat ulang daftar periode."],
+  YUDISIUM_PERIOD_CLOSED: [409, "Penerimaan ditutup. Pengajuan baru tidak dapat dikirim."],
+  YUDISIUM_REVISION_CLOSED: [409, "Penerimaan ditutup. Revisi tidak dapat dikirim."],
+  YUDISIUM_APPLICATION_EXISTS: [409, "Anda sudah mengirim pengajuan untuk periode ini."],
   INVALID_OAUTH_STATE: [400, "Transaksi Google tidak valid atau sudah berakhir."],
 } as const;
 
