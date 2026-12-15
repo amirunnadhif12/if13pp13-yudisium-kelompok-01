@@ -10,6 +10,7 @@ import { WorkspaceShell } from "./workspace-shell";
 const titles: Record<string, string> = {
   "/dashboard/admin/applications": "Pemantauan Pengajuan",
   "/dashboard/admin/periods": "Periode Yudisium",
+  "/dashboard/admin/requirements": "Persyaratan Yudisium",
 };
 
 export function AdminWorkspace({ children }: { children: ReactNode }) {

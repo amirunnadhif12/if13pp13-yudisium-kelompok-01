@@ -1,11 +1,12 @@
 import { relations, sql } from "drizzle-orm";
-import { boolean, check, index, integer, pgTable, text, timestamp, unique } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, jsonb, pgTable, text, timestamp, unique } from "drizzle-orm/pg-core";
 import {
   APPLICATION_UNIT_STATUSES,
   APPLICATION_VERIFICATION_ACTOR_ROLES,
   APPLICATION_VERIFICATION_EVENT_TYPES,
 } from "../../lib/admin-applications";
 import { roles, verifierUnits } from "../auth/policy";
+import type { PeriodRequirements } from "../../lib/yudisium-requirements";
 
 const auditColumns = () => ({
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -102,6 +103,7 @@ export const yudisiumPeriods = pgTable("yudisium_periods", {
   startsAt: timestamp("starts_at", { withTimezone: true }),
   endsAt: timestamp("ends_at", { withTimezone: true }),
   isActive: boolean("is_active").notNull().default(false),
+  requirements: jsonb().$type<PeriodRequirements>().notNull().default({}),
   ...auditColumns(),
 }, (t) => [
   unique("yudisium_periods_code_unique").on(t.code),
@@ -114,6 +116,7 @@ export const yudisiumApplications = pgTable("yudisium_applications", {
   periodId: text("period_id").notNull().references(() => yudisiumPeriods.id, { onDelete: "restrict" }),
   submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
   completedAt: timestamp("completed_at", { withTimezone: true }),
+  requirementsSnapshot: jsonb("requirements_snapshot").$type<PeriodRequirements>().notNull().default({}),
   ...auditColumns(),
 }, (t) => [
   unique("yudisium_applications_student_period_unique").on(t.studentId, t.periodId),

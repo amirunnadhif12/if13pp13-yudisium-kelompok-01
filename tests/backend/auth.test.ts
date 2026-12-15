@@ -13,6 +13,7 @@ import { adminUserCases } from "./admin-user-cases";
 import { googleCases, mockGoogle } from "./google-cases";
 import { localCases } from "./local-cases";
 import { yudisiumPeriodCases } from "./yudisium-period-cases";
+import { yudisiumRequirementCases } from "./yudisium-requirement-cases";
 
 test("US-01 API with migrations, isolated PostgreSQL, signed Google fixtures, and approved OpenAPI", async (t) => {
   const dbUrl = process.env.YUDISIUM_TEST_DATABASE_URL;
@@ -45,8 +46,23 @@ test("US-01 API with migrations, isolated PostgreSQL, signed Google fixtures, an
       };
       await adminTests.test("Yudisium period access, confirmation, history and concurrent submission", () =>
         yudisiumPeriodCases(db, config, before));
+      const otherStudent = await signIn(client, "catalog-si@example.test");
+      await adminTests.test("Yudisium requirements respect period snapshots, role and program scope", async () => {
+        const kaprodi = staff.find((member) => member.verifierUnit === "kaprodi")!;
+        await yudisiumRequirementCases(db, config, {
+          ...before,
+          otherStudent,
+          kaprodi: await signIn(client, kaprodi.email, kaprodi.password),
+        });
+      });
       await adminUserCases(db, config, client, codes, before);
-      await adminApplicationCases(db, config, before);
+      await client("me", 401, { cookies: before.student.session });
+      await adminTests.test("Admin application monitoring and history enforce role and resource scope", async () => {
+        await adminApplicationCases(db, config, {
+          ...before,
+          student: otherStudent,
+        });
+      });
     });
     await t.test("both mail flows lock after five reservations and reopen after eight hours", async () => {
       for (const purpose of ["email-otp-resend", "password-reset-request"] as const) {

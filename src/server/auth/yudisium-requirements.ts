@@ -1,0 +1,107 @@
+import { and, desc, eq, isNotNull, or, sql } from "drizzle-orm";
+import { z } from "zod";
+import {
+  REQUIREMENT_INSTRUCTIONS_MAX, REQUIREMENT_NAME_MAX, REQUIREMENTS_PER_UNIT,
+  type PeriodRequirements, type Requirement,
+} from "../../lib/yudisium-requirements";
+import type { Database } from "../db";
+import { applicationUnitReviews, users, yudisiumApplications, yudisiumPeriods } from "../db/schema";
+import { isYudisiumPeriodOpen } from "../yudisium/period-status";
+import type { AuthConfig } from "./config";
+import { audit, endpoint, HttpError, ok, readInput } from "./http";
+import { documentScope, verifierUnits } from "./policy";
+import { requireSession } from "./require-session";
+import type { SessionService } from "./session";
+
+const periodId = z.string().min(1).max(128).refine((id) => !id.includes("\0"));
+const requirement = z.strictObject({
+  name: z.string().trim().min(1).max(REQUIREMENT_NAME_MAX)
+    .refine((value) => Array.from(value).every((character) => character.charCodeAt(0) >= 32)),
+  instructions: z.string().trim().min(1).max(REQUIREMENT_INSTRUCTIONS_MAX).refine((value) => !value.includes("\0")),
+});
+export const saveRequirementsInput = z.strictObject({
+  periodId,
+  unit: z.enum(verifierUnits),
+  expectedUpdatedAt: z.iso.datetime({ precision: 3 }),
+  requirements: z.array(requirement).max(REQUIREMENTS_PER_UNIT),
+});
+const pageInput = z.coerce.number().int().min(1).max(10000);
+const pageSize = 20;
+const periods = yudisiumPeriods;
+const applications = yudisiumApplications;
+const periodFields = { requirements: periods.requirements, updatedAt: periods.updatedAt };
+const locked = sql<boolean>`(${periods.isActive} or coalesce(${periods.endsAt} <= statement_timestamp(), false)
+  or exists (select 1 from yudisium_applications where period_id = yudisium_periods.id))`;
+
+function requestedPage(request: Request) {
+  const page = pageInput.safeParse(new URL(request.url).searchParams.get("page") ?? 1);
+  if (!page.success) throw new HttpError("VALIDATION_ERROR");
+  return (page.data - 1) * pageSize;
+}
+
+function paged<T>(rows: T[]) {
+  return ok({ rows: rows.slice(0, pageSize), hasNext: rows.length > pageSize });
+}
+
+export function createYudisiumRequirementRoutes(db: Database, config: AuthConfig, auth: SessionService) {
+  return {
+    adminYudisiumRequirements: endpoint(async (request) => {
+      await requireSession(auth, request.headers, "admin");
+      const input = periodId.safeParse(new URL(request.url).searchParams.get("periodId"));
+      if (!input.success) throw new HttpError("VALIDATION_ERROR");
+      const [period] = await db.select({ ...periodFields, locked }).from(periods).where(eq(periods.id, input.data));
+      if (!period) throw new HttpError("YUDISIUM_PERIOD_NOT_FOUND");
+      return ok(period);
+    }),
+    saveYudisiumRequirements: endpoint(async (request, requestId) => {
+      const { principal } = await requireSession(auth, request.headers, "admin");
+      const input = await readInput(request, config.origin, saveRequirementsInput);
+      const result = await db.transaction(async (tx) => {
+        const match = eq(periods.id, input.periodId);
+        const [current] = await tx.select(periodFields).from(periods).where(match).for("update");
+        if (!current) throw new HttpError("YUDISIUM_PERIOD_NOT_FOUND");
+        const [state] = await tx.select({ locked }).from(periods).where(match);
+        if (state.locked) throw new HttpError("YUDISIUM_REQUIREMENTS_LOCKED");
+        if (current.updatedAt.toISOString() !== input.expectedUpdatedAt) throw new HttpError("YUDISIUM_PERIOD_CHANGED");
+        const requirements = { ...current.requirements, [input.unit]: input.requirements };
+        const updatedAt = new Date(Math.max(Date.now(), current.updatedAt.getTime() + 1));
+        const [updated] = await tx.update(periods).set({ requirements, updatedAt }).where(match).returning(periodFields);
+        return { ...updated, locked: false };
+      });
+      audit("YUDISIUM_REQUIREMENTS_UPDATED", requestId, principal.id);
+      return ok(result);
+    }),
+    studentYudisiumRequirements: endpoint(async (request) => {
+      const { principal } = await requireSession(auth, request.headers, "mahasiswa");
+      if (principal.role !== "mahasiswa" || !principal.profileComplete) throw new HttpError("FORBIDDEN");
+      const offset = requestedPage(request);
+      const rows = await db.select({
+        id: periods.id, period: periods.name,
+        submitted: isNotNull(applications.id),
+        requirements: sql<PeriodRequirements>`coalesce(${applications.requirementsSnapshot}, ${periods.requirements})`,
+      }).from(periods).leftJoin(applications, and(eq(applications.periodId, periods.id), eq(applications.studentId, principal.id)))
+        .where(or(isNotNull(applications.id), isYudisiumPeriodOpen))
+        .orderBy(sql`${periods.startsAt} desc nulls last`, desc(periods.id)).limit(pageSize + 1).offset(offset);
+      return paged(rows);
+    }),
+    verifierYudisiumRequirements: endpoint(async (request) => {
+      const { principal } = await requireSession(auth, request.headers, "verifikator");
+      const offset = requestedPage(request);
+      const [assignment] = principal.verifierUnit === "kaprodi"
+        ? await db.select({ program: users.verifierStudyProgramCode }).from(users)
+          .where(and(eq(users.id, principal.id), eq(users.verifierUnit, "kaprodi")))
+        : [];
+      const scope = documentScope(principal, assignment?.program ?? undefined);
+      if (!scope?.unit) throw new HttpError("FORBIDDEN");
+      const rows = await db.select({
+        id: applications.id, period: periods.name, student: users.name, nim: users.nim,
+        requirements: sql<Requirement[]>`coalesce(${applications.requirementsSnapshot} -> ${scope.unit}::text, '[]'::jsonb)`,
+      }).from(applications).innerJoin(periods, eq(periods.id, applications.periodId))
+        .innerJoin(users, eq(users.id, applications.studentId))
+        .innerJoin(applicationUnitReviews, and(eq(applicationUnitReviews.applicationId, applications.id), eq(applicationUnitReviews.unit, scope.unit)))
+        .where(scope.studyProgramCode ? eq(users.studyProgramCode, scope.studyProgramCode) : undefined)
+        .orderBy(desc(applications.submittedAt), desc(applications.id)).limit(pageSize + 1).offset(offset);
+      return paged(rows);
+    }),
+  };
+}

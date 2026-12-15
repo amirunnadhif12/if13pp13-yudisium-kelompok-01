@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ProtectedRouteGuard } from "@/components/auth/route-guard";
 import { PortalShell } from "@/components/dashboard/portal-shell";
+import { PortalYudisiumRequirements } from "@/components/dashboard/portal-yudisium-requirements";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   isValidVerifierUnit,
@@ -35,7 +36,7 @@ async function VerifikatorUnitContent({
         portalTitle={unitLabel}
         roleBadge="Verifikator"
       >
-        <p className="text-muted-foreground">Antrean verifikasi belum tersedia.</p>
+        <PortalYudisiumRequirements role="verifier" />
       </PortalShell>
     </ProtectedRouteGuard>
   );

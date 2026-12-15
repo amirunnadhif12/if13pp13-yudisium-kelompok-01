@@ -6,6 +6,7 @@ import {
   APPLICATION_VERIFICATION_EVENT_TYPES,
 } from "../../../lib/admin-applications";
 import { ADMIN_LINKED_PROVIDERS } from "../../../lib/admin-users";
+import { REQUIREMENT_INSTRUCTIONS_MAX, REQUIREMENT_NAME_MAX, REQUIREMENTS_PER_UNIT } from "../../../lib/yudisium-requirements";
 import {
   adminApplicationDetailQuery,
   adminApplicationHistoryQuery,
@@ -13,6 +14,7 @@ import {
 } from "../../auth/admin-applications";
 import { adminAccountActionInput, adminAssignmentInput, adminCreateInput, adminUserDetailQuery, adminUserQuery } from "../../auth/admin-users";
 import { errors } from "../../auth/http";
+import { saveRequirementsInput } from "../../auth/yudisium-requirements";
 import { roles, verifierUnits } from "../../auth/policy";
 import { emailCodeInput, emptyInput, linkInput, requestPasswordResetInput, resetPasswordInput, signInInput, signUpInput, studentProfileInput } from "../../auth/validation";
 import { authorizationStart, callbackQuery, currentUser, errorBody, signUpResult } from "../schemas/auth";
@@ -161,6 +163,18 @@ const writeErrors = {
   422: failure("VALIDATION_ERROR"),
   429: throttled,
   503: unavailable,
+};
+const requirementList = z.array(z.strictObject({
+  name: z.string().min(1).max(REQUIREMENT_NAME_MAX),
+  instructions: z.string().min(1).max(REQUIREMENT_INSTRUCTIONS_MAX),
+})).max(REQUIREMENTS_PER_UNIT);
+const requirementGroups = z.partialRecord(z.enum(verifierUnits), requirementList);
+const adminRequirements = z.strictObject({
+  requirements: requirementGroups, updatedAt: z.iso.datetime(), locked: z.boolean(),
+});
+const requirementPageQuery = z.object({ page: z.coerce.number().int().min(1).max(10000).optional() });
+const requirementReadErrors = {
+  401: missingSession, 403: failure("FORBIDDEN"), 422: failure("VALIDATION_ERROR"), 503: unavailable,
 };
 
 export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
@@ -438,4 +452,46 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
   ];
 
   for (const operation of operations) registry.registerPath(operation);
+
+  registry.registerPath(createRoute({
+    method: "get", path: "/admin/yudisium-requirements", operationId: "getYudisiumRequirements",
+    tags: ["Persyaratan Yudisium"], summary: "Ambil daftar satu periode untuk Admin",
+    security: [session], request: { query: z.object({ periodId: z.string().min(1).max(128) }) },
+    responses: { ...requirementReadErrors, 200: success("Daftar periode.", adminRequirements), 404: failure("YUDISIUM_PERIOD_NOT_FOUND") },
+  }));
+  registry.registerPath(createRoute({
+    method: "put", path: "/admin/yudisium-requirements", operationId: "saveYudisiumRequirements",
+    tags: ["Persyaratan Yudisium"], summary: "Simpan daftar satu unit",
+    parameters: [originParameter], security: [session], request: request(saveRequirementsInput),
+    responses: {
+      200: success("Daftar tersimpan.", adminRequirements),
+      400: failure("BAD_REQUEST"), 401: missingSession, 403: failure("FORBIDDEN", "CSRF_ORIGIN_REJECTED"),
+      404: failure("YUDISIUM_PERIOD_NOT_FOUND"), 409: failure("YUDISIUM_PERIOD_CHANGED", "YUDISIUM_REQUIREMENTS_LOCKED"),
+      415: failure("UNSUPPORTED_MEDIA_TYPE"), 422: failure("VALIDATION_ERROR"), 503: unavailable,
+    },
+  }));
+  registry.registerPath(createRoute({
+    method: "get", path: "/students/yudisium-requirements", operationId: "getStudentYudisiumRequirements",
+    tags: ["Persyaratan Yudisium"], summary: "Ambil daftar periode terbuka dan pengajuan sendiri",
+    security: [session], request: { query: requirementPageQuery },
+    responses: {
+      ...requirementReadErrors,
+      200: success("Persyaratan Mahasiswa.", z.strictObject({
+        rows: z.array(z.strictObject({ id: z.string(), period: z.string(), submitted: z.boolean(), requirements: requirementGroups })).max(20),
+        hasNext: z.boolean(),
+      })),
+    },
+  }));
+  registry.registerPath(createRoute({
+    method: "get", path: "/verifiers/yudisium-requirements", operationId: "getVerifierYudisiumRequirements",
+    tags: ["Persyaratan Yudisium"], summary: "Ambil salinan persyaratan unit pemeriksa",
+    security: [session], request: { query: requirementPageQuery },
+    responses: {
+      ...requirementReadErrors,
+      200: success("Persyaratan untuk unit Verifikator.", z.strictObject({
+        rows: z.array(z.strictObject({ id: z.string(), period: z.string(), student: z.string(), nim: z.string().nullable(), requirements: requirementList })).max(20),
+        hasNext: z.boolean(),
+      })),
+    },
+  }));
 }

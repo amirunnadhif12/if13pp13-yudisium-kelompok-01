@@ -888,6 +888,111 @@ paths:
               schema: { $ref: '#/components/schemas/ApiError' }
         '422': { $ref: '#/components/responses/InvalidInput' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /api/admin/yudisium-requirements:
+    get:
+      operationId: getYudisiumRequirements
+      summary: Daftar satu periode untuk Admin.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: periodId, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 128 } }
+      responses:
+        '200':
+          description: Daftar persyaratan.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/AdminYudisiumRequirements' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/YudisiumRequirementsError' }
+        '422': { $ref: '#/components/responses/YudisiumRequirementsError' }
+        '503': { $ref: '#/components/responses/YudisiumRequirementsError' }
+        '404': { $ref: '#/components/responses/YudisiumRequirementsError' }
+    put:
+      operationId: saveYudisiumRequirements
+      summary: Simpan daftar satu unit pada periode yang belum dikunci.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: Origin, in: header, required: true, schema: { type: string, format: uri } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [periodId, unit, expectedUpdatedAt, requirements]
+              properties:
+                periodId: { type: string, minLength: 1, maxLength: 128 }
+                unit: { type: string, enum: [perpustakaan, akademik, kaprodi, keuangan, laboratorium, kemahasiswaan] }
+                expectedUpdatedAt: { type: string, format: date-time }
+                requirements: { $ref: '#/components/schemas/YudisiumRequirementList' }
+      responses:
+        '200':
+          description: Daftar persyaratan.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/AdminYudisiumRequirements' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/YudisiumRequirementsError' }
+        '422': { $ref: '#/components/responses/YudisiumRequirementsError' }
+        '503': { $ref: '#/components/responses/YudisiumRequirementsError' }
+        '404': { $ref: '#/components/responses/YudisiumRequirementsError' }
+        '400': { $ref: '#/components/responses/YudisiumRequirementsError' }
+        '409': { $ref: '#/components/responses/YudisiumRequirementsError' }
+        '415': { $ref: '#/components/responses/YudisiumRequirementsError' }
+  /api/students/yudisium-requirements:
+    get:
+      operationId: getStudentYudisiumRequirements
+      summary: Daftar periode terbuka dan salinan persyaratan pengajuan milik Mahasiswa.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
+      responses:
+        '200':
+          description: Daftar persyaratan.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/StudentYudisiumRequirementsPage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/YudisiumRequirementsError' }
+        '422': { $ref: '#/components/responses/YudisiumRequirementsError' }
+        '503': { $ref: '#/components/responses/YudisiumRequirementsError' }
+  /api/verifiers/yudisium-requirements:
+    get:
+      operationId: getVerifierYudisiumRequirements
+      summary: Salinan pengajuan untuk unit Verifikator dan program studi Kaprodi.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
+      responses:
+        '200':
+          description: Daftar persyaratan.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/VerifierYudisiumRequirementsPage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/YudisiumRequirementsError' }
+        '422': { $ref: '#/components/responses/YudisiumRequirementsError' }
+        '503': { $ref: '#/components/responses/YudisiumRequirementsError' }
   /api/admin/yudisium-periods:
     get:
       operationId: listYudisiumPeriods
@@ -1701,6 +1806,65 @@ components:
             properties:
               nextPath:
                 const: /dashboard/verifikator/kemahasiswaan
+    YudisiumRequirementList:
+      type: array
+      maxItems: 8
+      items:
+        type: object
+        additionalProperties: false
+        required: [name, instructions]
+        properties:
+          name: { type: string, minLength: 1, maxLength: 90 }
+          instructions: { type: string, minLength: 1, maxLength: 220 }
+    YudisiumRequirementGroups:
+      type: object
+      propertyNames: { enum: [perpustakaan, akademik, kaprodi, keuangan, laboratorium, kemahasiswaan] }
+      additionalProperties: { $ref: '#/components/schemas/YudisiumRequirementList' }
+    AdminYudisiumRequirements:
+      type: object
+      additionalProperties: false
+      required: [requirements, updatedAt, locked]
+      properties:
+        requirements: { $ref: '#/components/schemas/YudisiumRequirementGroups' }
+        updatedAt: { type: string, format: date-time }
+        locked: { type: boolean }
+    StudentYudisiumRequirementsPage:
+      type: object
+      additionalProperties: false
+      required: [rows, hasNext]
+      properties:
+        hasNext: { type: boolean }
+        rows:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, period, submitted, requirements]
+            properties:
+              id: { type: string }
+              period: { type: string }
+              submitted: { type: boolean }
+              requirements: { $ref: '#/components/schemas/YudisiumRequirementGroups' }
+    VerifierYudisiumRequirementsPage:
+      type: object
+      additionalProperties: false
+      required: [rows, hasNext]
+      properties:
+        hasNext: { type: boolean }
+        rows:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, period, student, nim, requirements]
+            properties:
+              id: { type: string }
+              period: { type: string }
+              student: { type: string }
+              nim: { type: [string, 'null'] }
+              requirements: { $ref: '#/components/schemas/YudisiumRequirementList' }
     YudisiumPeriod:
       type: object
       additionalProperties: false
@@ -1896,6 +2060,7 @@ components:
                 - YUDISIUM_PERIOD_CLOSED
                 - YUDISIUM_REVISION_CLOSED
                 - YUDISIUM_APPLICATION_EXISTS
+                - YUDISIUM_REQUIREMENTS_LOCKED
                 - ACCOUNT_FROZEN
                 - INVALID_OAUTH_STATE
               description: Kode stabil untuk client.
@@ -1927,6 +2092,11 @@ components:
             required: [data]
             properties:
               data: { $ref: '#/components/schemas/YudisiumPeriod' }
+    YudisiumRequirementsError:
+      description: Pembacaan atau penyimpanan persyaratan ditolak.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
     YudisiumPeriodError:
       description: Akses ditolak, periode tidak ditemukan, kode sudah digunakan, atau status berubah sejak daftar dimuat.
       content:

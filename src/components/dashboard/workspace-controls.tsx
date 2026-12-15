@@ -67,10 +67,10 @@ export function OverflowText({ children, className }: { children: string; classN
   return overflow ? <WorkspaceTooltip label={children} trigger={trigger} /> : trigger;
 }
 
-type Option = { value: string; label: string; description?: string };
+type Option = { value: string; label: string; description?: string; detail?: string };
 const mobileFilterText = "max-md:text-sm/5 max-md:font-normal";
 
-export function WorkspaceCombobox({ id, label, options, value, onChange, disabled, icon, optionIcon, portalContainer, mobileFilter }: {
+export function WorkspaceCombobox({ id, label, options, value, onChange, disabled, icon, optionIcon, portalContainer, mobileFilter, compact }: {
   id: string;
   label: string;
   options: Option[];
@@ -81,6 +81,7 @@ export function WorkspaceCombobox({ id, label, options, value, onChange, disable
   optionIcon?: (value: string) => ReactNode;
   portalContainer?: HTMLElement | null;
   mobileFilter?: boolean;
+  compact?: boolean;
 }) {
   const reduced = useReducedMotion();
   const [open, setOpen] = useState(false);
@@ -92,14 +93,14 @@ export function WorkspaceCombobox({ id, label, options, value, onChange, disable
       onOpenChange={setOpen} disabled={disabled} openOnInputClick>
       <div data-slot="workspace-combobox" className="relative min-w-0">
         {icon && <span data-slot="workspace-combobox-icon" className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-muted-foreground">
-          {typeof icon === "function" ? icon(animate) : icon === "role" ? <Users size={15} animate={animate} aria-hidden /> : <Layers size={15} animate={animate} animation="default-loop" aria-hidden />}
+          {typeof icon === "function" ? icon(animate) : icon === "role" ? <Users size={15} animate={animate} aria-hidden /> : <Layers size={compact ? 16 : 15} animate={animate} animation="default-loop" aria-hidden />}
         </span>}
         <Combobox.Input id={id} placeholder={label} aria-label={label} title={selected?.label}
           className={cn("control-focus min-h-(--workspace-control) w-full rounded-md border border-input bg-control-surface py-1 pr-8 text-base leading-[1.125rem] md:text-[length:var(--workspace-text)] disabled:opacity-50",
-            icon ? "pl-8" : "pl-2.5", mobileFilter && mobileFilterText)} />
+            icon ? "pl-8" : "pl-2.5", mobileFilter && mobileFilterText, compact && "max-md:min-h-11 max-md:text-[length:var(--workspace-text)]")} />
         <Combobox.Trigger aria-label={`Buka pilihan ${label.toLowerCase()}`}
           className="control-focus absolute inset-y-0 right-0 grid w-8 cursor-pointer place-items-center rounded-md text-muted-foreground">
-          <ChevronDown className="size-3.5" aria-hidden />
+          <ChevronDown className={compact ? "size-4" : "size-3.5"} aria-hidden />
         </Combobox.Trigger>
       </div>
       <Combobox.Portal container={portalContainer}>
@@ -112,7 +113,10 @@ export function WorkspaceCombobox({ id, label, options, value, onChange, disable
                 const content = (
                   <span className="flex min-w-0 flex-1 items-center gap-2 wrap-anywhere">
                     {optionIcon?.(option.value)}
-                    {option.label}
+                    {option.detail ? <span>
+                      {option.label}
+                      <span className="block text-xs text-muted-foreground">{option.detail}</span>
+                    </span> : option.label}
                   </span>
                 );
                 return (

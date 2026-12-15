@@ -42,6 +42,7 @@ function SidebarContent({ compact, dark, path, role, title, mobile = false }: {
           { href: "/dashboard/admin/users", label: "Manajemen Pengguna", Icon: Users },
           { href: "/dashboard/admin/applications", label: "Pemantauan Pengajuan", Icon: ClipboardList },
           { href: "/dashboard/admin/periods", label: "Periode Yudisium", Icon: CalendarDays },
+          { href: "/dashboard/admin/requirements", label: "Persyaratan Yudisium", Icon: ListChecks },
         ]
       : [
           {
