@@ -9,6 +9,7 @@ import { connectDatabase } from "../../src/server/db";
 import { authAccounts, authVerifications, users } from "../../src/server/db/schema";
 import { createClient, origin, password, signIn, staff, students } from "./fixture";
 import { adminApplicationCases } from "./admin-application-cases";
+import { adminDashboardCases } from "./admin-dashboard-cases";
 import { adminUserCases } from "./admin-user-cases";
 import { googleCases, mockGoogle } from "./google-cases";
 import { localCases } from "./local-cases";
@@ -46,6 +47,8 @@ test("US-01 API with migrations, isolated PostgreSQL, signed Google fixtures, an
       };
       await adminTests.test("Yudisium period access, confirmation, history and concurrent submission", () =>
         yudisiumPeriodCases(db, config, before));
+      await adminTests.test("Admin dashboard matches period data and enforces access", () =>
+        adminDashboardCases(db, config, before));
       const otherStudent = await signIn(client, "catalog-si@example.test");
       await adminTests.test("Yudisium requirements respect period snapshots, role and program scope", async () => {
         const kaprodi = staff.find((member) => member.verifierUnit === "kaprodi")!;
