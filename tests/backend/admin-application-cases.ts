@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { AuthConfig } from "../../src/server/auth/config";
 import { createAuthMetaRoutes } from "../../src/server/auth/routes";
 import type { Database } from "../../src/server/db";
@@ -211,6 +211,38 @@ export async function adminApplicationCases(
   const byStatusComplete = await list(200, admin, "?status=lengkap");
   assert.equal(byStatusComplete.data.applications.length, 1);
   assert.equal(byStatusComplete.data.applications[0].id, appBId);
+
+  const pagingPeriodId = "test-application-pagination";
+  const pagingIds = Array.from({ length: 22 }, (_, index) =>
+    `pagination-app-${String(index).padStart(2, "0")}`);
+  const pagingStudentIds = pagingIds.map((id) => `${id}-student`);
+  try {
+    await db.insert(yudisiumPeriods).values({ id: pagingPeriodId, code: "APP-PAGING", name: "Pagination fixture" });
+    await db.insert(users).values(pagingStudentIds.map((id) => ({ id, name: id, email: `${id}@example.test` })));
+    const timestamp = new Date("2026-01-01T00:00:00.000Z");
+    await db.insert(yudisiumApplications).values(pagingIds.map((id, index) => ({
+      id, studentId: pagingStudentIds[index], periodId: pagingPeriodId, submittedAt: timestamp, updatedAt: timestamp,
+    })));
+    await db.insert(applicationUnitReviews).values({
+      id: "pagination-app-rejected", applicationId: pagingIds[21], unit: "akademik", status: "ditolak",
+    });
+
+    const query = `?periodId=${pagingPeriodId}&status=menunggu`;
+    const firstPage = (await list(200, admin, query)).data;
+    const lastPage = (await list(200, admin, `${query}&page=99`)).data;
+    assert.equal(firstPage.total, 21);
+    assert.deepEqual(firstPage.applications.map((row: { id: string }) => row.id), pagingIds.slice(1, 21).reverse());
+    assert.equal(lastPage.page, 2);
+    assert.deepEqual(lastPage.applications.map((row: { id: string }) => row.id), [pagingIds[0]]);
+    const empty = (await list(200, admin, `?periodId=${pagingPeriodId}&status=lengkap&page=99`)).data;
+    assert.equal(empty.total, 0);
+    assert.equal(empty.page, 1);
+    assert.deepEqual(empty.applications, []);
+  } finally {
+    await db.delete(yudisiumApplications).where(inArray(yudisiumApplications.id, pagingIds));
+    await db.delete(users).where(inArray(users.id, pagingStudentIds));
+    await db.delete(yudisiumPeriods).where(eq(yudisiumPeriods.id, pagingPeriodId));
+  }
 
   // Invalid studyProgramCode -> 422
   await list(422, admin, "?studyProgramCode=INVALID");

@@ -3,7 +3,13 @@ import { Pool } from "pg";
 import { relationalSchema } from "./schema";
 
 export function connectDatabase(connectionString: string) {
-  const pool = new Pool({ connectionString, max: 10, connectionTimeoutMillis: 5_000, statement_timeout: 10_000 });
+  const pool = new Pool({
+    connectionString,
+    max: 10,
+    connectionTimeoutMillis: 5_000,
+    statement_timeout: 10_000,
+    idleTimeoutMillis: process.env.NODE_ENV === "development" ? 30_000 : 10_000,
+  });
   return { db: drizzle(pool, { schema: relationalSchema }), close: () => pool.end() };
 }
 

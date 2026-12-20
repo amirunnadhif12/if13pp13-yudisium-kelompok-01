@@ -89,7 +89,7 @@ function LinkGoogleContent() {
   }
 
   const role = user?.role ? ADMIN_USER_ROLE_LABELS[user.role] : "Portal";
-  const home = user?.role === "admin" ? "/dashboard/admin/users" : backHref;
+  const home = user?.role === "admin" ? "/dashboard/admin" : backHref;
   const navTitle = user?.role === "admin" ? "Manajemen Pengguna"
     : user?.verifierUnit ? VERIFIER_UNIT_LABELS[user.verifierUnit] : "Portal Mahasiswa";
 

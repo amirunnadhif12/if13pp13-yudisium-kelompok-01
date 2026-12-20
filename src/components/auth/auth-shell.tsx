@@ -1,8 +1,22 @@
 import type { ReactNode } from "react";
-import Image from "next/image";
+import Image, { getImageProps } from "next/image";
 import { AuthParticles } from "@/components/auth/auth-particles";
 import { ToastSlot } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+
+const {
+  props: { srcSet: graduationSources, sizes: graduationSizes, alt: graduationAlt, ...graduationImage },
+} = getImageProps({
+  src: "/assets/auth/wisuda.webp",
+  alt: "Ilustrasi wisudawan di kampus UISI",
+  fill: true,
+  sizes: "40vw",
+  loading: "eager",
+  fetchPriority: "high",
+  className: "object-cover object-[65%_65%]",
+});
+
+const transparentPixel = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
 export function AuthShell({
   children,
@@ -45,13 +59,10 @@ export function AuthShell({
         </header>
         {withPhoto && (
           <div className="absolute inset-0 hidden lg:block">
-            <Image
-              src="/assets/auth/wisuda.webp"
-              fill
-              sizes="(min-width: 1024px) 40vw, 0px"
-              alt="Ilustrasi wisudawan di kampus UISI"
-              className="object-cover object-[65%_65%]"
-            />
+            <picture>
+              <source media="(min-width: 1024px)" srcSet={graduationSources} sizes={graduationSizes} />
+              <img {...graduationImage} src={transparentPixel} alt={graduationAlt} />
+            </picture>
             {animateParticles && <AuthParticles />}
           </div>
         )}

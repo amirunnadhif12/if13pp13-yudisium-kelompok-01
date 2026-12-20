@@ -55,13 +55,15 @@ function UnitReviewCard({ review }: { review: UnitReviewState }) {
 }
 
 export function ApplicationDetailDialog({
+  applicationId,
   application,
   returnFocus,
   fallbackFocus,
   onClose,
   onAccessLost,
 }: {
-  application: AdminApplicationListItem;
+  applicationId: string;
+  application?: AdminApplicationListItem;
   returnFocus: HTMLButtonElement | null;
   fallbackFocus: HTMLElement | null;
   onClose: () => void;
@@ -77,7 +79,7 @@ export function ApplicationDetailDialog({
   useEffect(() => {
     if (!open) return;
     const abort = new AbortController();
-    const query = new URLSearchParams({ applicationId: application.id });
+    const query = new URLSearchParams({ applicationId });
 
     async function load() {
       try {
@@ -113,15 +115,15 @@ export function ApplicationDetailDialog({
       }
     }
 
-    queueMicrotask(() => void load());
+    queueMicrotask(() => { if (!abort.signal.aborted) void load(); });
     return () => abort.abort();
-  }, [application.id, attempt, onAccessLost, open]);
+  }, [applicationId, attempt, onAccessLost, open]);
 
   const detail = result && "data" in result ? result.data : undefined;
   const error = result && "error" in result ? result : undefined;
   const summary = detail ?? application;
   const studyProgramName =
-    summary.studyProgramCode !== "-"
+    summary && summary.studyProgramCode !== "-"
       ? mapStudyProgramCodes([summary.studyProgramCode])[0]?.name ??
         summary.studyProgramCode
       : "-";
@@ -150,14 +152,14 @@ export function ApplicationDetailDialog({
                 <Dialog.Title className="text-(length:--workspace-section) leading-6 font-semibold">
                   Detail Pengajuan Yudisium
                 </Dialog.Title>
-                {!error?.hideSnapshot && (
+                {!error?.hideSnapshot && summary && (
                   <ApplicationStatusBadge status={summary.overallStatus} />
                 )}
               </div>
               <Dialog.Description className="mt-1 wrap-anywhere text-sm text-muted-foreground">
                 {error?.hideSnapshot
                   ? "Informasi pengajuan tidak tersedia."
-                  : `${summary.studentName} · NIM ${summary.nim}`}
+                  : summary ? `${summary.studentName} · NIM ${summary.nim}` : "Detail dan riwayat pengajuan."}
               </Dialog.Description>
             </div>
             <Dialog.Close
@@ -174,7 +176,7 @@ export function ApplicationDetailDialog({
             <AuthAlert variant="error" role="alert">
               {error.error}
             </AuthAlert>
-          ) : (
+          ) : summary ? (
             <>
               <dl className="grid grid-cols-2 gap-3 rounded-md border bg-surface p-3 text-(length:--workspace-text) wrap-anywhere">
                 <div>
@@ -289,12 +291,27 @@ export function ApplicationDetailDialog({
                 )}
               </section>
 
-              <ApplicationHistorySection
-                applicationId={application.id}
-                open={open}
-                onAccessLost={onAccessLost}
-              />
             </>
+          ) : error ? (
+            <div className="space-y-2">
+              <AuthAlert variant="error" role="alert">{error.error}</AuthAlert>
+              <Button variant="outline" onClick={() => {
+                setResult(undefined);
+                setAttempt((value) => value + 1);
+              }}>Coba lagi</Button>
+            </div>
+          ) : (
+            <div role="status">
+              <span className="sr-only">Memuat detail pengajuan…</span>
+              <Skeleton className="h-32 rounded-md" />
+            </div>
+          )}
+          {!error?.hideSnapshot && (
+            <ApplicationHistorySection
+              applicationId={applicationId}
+              open={open}
+              onAccessLost={onAccessLost}
+            />
           )}
           </div>
         </Dialog.Popup>

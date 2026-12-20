@@ -41,27 +41,24 @@ export function OnboardingForm() {
   const notify = useToast();
 
   useEffect(() => {
-    let active = true;
-    fetchStudyPrograms()
-      .then((options) => {
-        if (!active) return;
+    const controller = new AbortController();
+    async function load() {
+      if (controller.signal.aborted) return;
+      try {
+        const options = await fetchStudyPrograms(controller.signal);
+        if (controller.signal.aborted) return;
         setStudyPrograms(options);
         setProgramsError(null);
-      })
-      .catch((error: unknown) => {
-        if (!active) return;
-        setProgramsError(
-          error instanceof Error
-            ? error.message
-            : "Gagal memuat daftar Program Studi."
-        );
-      })
-      .finally(() => {
-        if (active) setIsLoadingPrograms(false);
-      });
-    return () => {
-      active = false;
-    };
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setProgramsError(error instanceof Error ? error.message : "Gagal memuat daftar Program Studi.");
+        }
+      } finally {
+        if (!controller.signal.aborted) setIsLoadingPrograms(false);
+      }
+    }
+    queueMicrotask(() => void load());
+    return () => controller.abort();
   }, [programAttempt]);
 
   function validate(): FieldErrors {
