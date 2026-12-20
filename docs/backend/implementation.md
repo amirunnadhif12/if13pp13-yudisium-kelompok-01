@@ -289,3 +289,9 @@ Migrasi `drizzle/0006_application_verification_history.sql` menambahkan tabel `a
 - Portal Mahasiswa menampilkan daftar periode terbuka serta salinan pengajuan miliknya. `StudentRequirementChecklist` adalah komponen yang dapat dipakai formulir FR-01. Portal Verifikator menampilkan salinan unitnya dengan pembatasan program studi untuk Kaprodi. Kedua daftar dipaginasi, maksimal 20 baris per respons, dan respons menggunakan `Cache-Control: no-store`.
 - Daftar produksi diisi setelah disepakati dengan unit terkait. Migrasi tidak memasukkan persyaratan contoh ke database.
 - Pengujian backend terisolasi memakai fixture #130 berisi 21 contoh dari enam unit. Periode yang sudah berakhir menguji daftar baca-saja dan unit kosong. Periode draf menguji penyuntingan. Fixture hanya menyisipkan periode uji dengan ID tetap dan melewati benturan tanpa perubahan.
+
+## Ringkasan Dashboard Admin
+
+`GET /api/admin/dashboard` memeriksa sesi Admin dan mengembalikan respons privat dengan `Cache-Control: no-store`. Tanpa `periodId`, periode yang sedang menerima pengajuan dipilih berdasarkan tanggal mulai, tanggal pembuatan, lalu ID. Bila tidak ada periode buka, respons berisi periode kosong dan statistik nol.
+
+Satu statement PostgreSQL menghitung statistik status pengajuan, antrean per unit, daftar perhatian, dan aktivitas untuk periode yang sama. Review yang belum dibuat dihitung sebagai menunggu. Daftar perhatian memuat maksimal 20 pengajuan tertua yang belum memiliki keputusan, revisi, maupun peristiwa verifikasi. Lama menunggu dihitung dalam hari penuh sejak pengajuan dikirim. Aktivitas memuat maksimal 10 entri terbaru dengan `applicationId` untuk tautan ke pemantauan pengajuan.

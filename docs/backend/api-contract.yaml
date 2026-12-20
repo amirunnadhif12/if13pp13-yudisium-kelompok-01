@@ -1108,6 +1108,34 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/YudisiumPeriodError' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /api/admin/dashboard:
+    get:
+      operationId: getAdminDashboard
+      summary: Ambil statistik dan ringkasan pengajuan yudisium
+      description: Memakai periode terbuka jika periodId tidak diisi. Jika tidak ada periode terbuka, period bernilai null dan statistik bernilai nol.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - name: periodId
+          in: query
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200':
+          description: Ringkasan periode untuk Admin.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/AdminDashboard' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/AdminDashboardError' }
+        '404': { $ref: '#/components/responses/AdminDashboardError' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/admin/applications:
     get:
       operationId: listAdminApplications
@@ -1903,9 +1931,78 @@ components:
         decidedAt: { type: [string, 'null'], format: date-time }
         resubmittedAt: { type: [string, 'null'], format: date-time }
         revisionCount: { type: integer, minimum: 0 }
-    AdminApplicationListItem:
+    AdminDashboard:
       type: object
       additionalProperties: false
+      required: [period, statistics, unitQueues, unattendedApplications, recentActivities]
+      properties:
+        period:
+          type: [object, 'null']
+          additionalProperties: false
+          required: [id, code, name, isActive]
+          properties:
+            id: { type: string }
+            code: { type: string }
+            name: { type: string }
+            isActive: { type: boolean }
+        statistics:
+          type: object
+          additionalProperties: false
+          required: [total, menunggu, ditolak, lengkap]
+          properties:
+            total: { type: integer, minimum: 0 }
+            menunggu: { type: integer, minimum: 0 }
+            ditolak: { type: integer, minimum: 0 }
+            lengkap: { type: integer, minimum: 0 }
+        unitQueues:
+          type: array
+          minItems: 6
+          maxItems: 6
+          items:
+            type: object
+            additionalProperties: false
+            required: [unit, menunggu]
+            properties:
+              unit: { type: string, enum: [perpustakaan, akademik, kaprodi, keuangan, laboratorium, kemahasiswaan] }
+              menunggu: { type: integer, minimum: 0 }
+        unattendedApplications:
+          description: Maksimal 20 pengajuan tanpa tindakan, dari yang paling lama menunggu.
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required: [applicationId, studentName, nim, submittedAt, waitingDays, status]
+            properties:
+              applicationId: { type: string }
+              studentName: { type: string }
+              nim: { type: [string, 'null'] }
+              submittedAt: { type: string, format: date-time }
+              waitingDays: { type: integer, minimum: 0 }
+              status: { const: menunggu }
+        recentActivities:
+          description: Maksimal 10 aktivitas terbaru pada periode terpilih.
+          type: array
+          maxItems: 10
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, applicationId, unit, eventType, decisionStatus, actorName, actorRole, createdAt]
+            properties:
+              id: { type: string }
+              applicationId: { type: string }
+              unit: { type: string, enum: [perpustakaan, akademik, kaprodi, keuangan, laboratorium, kemahasiswaan] }
+              eventType: { type: string, enum: [approved, rejected, resubmitted] }
+              decisionStatus: { type: string, enum: [menunggu, disetujui, ditolak] }
+              actorName: { type: string }
+              actorRole: { type: string, enum: [verifikator, mahasiswa] }
+              createdAt: { type: string, format: date-time }
+    AdminApplicationListItem:
+      allOf:
+        - $ref: '#/components/schemas/AdminApplicationFields'
+      unevaluatedProperties: false
+    AdminApplicationFields:
+      type: object
       required:
         - id
         - studentId
@@ -1954,7 +2051,7 @@ components:
         updatedAt: { type: string, format: date-time }
     AdminApplicationDetail:
       allOf:
-        - $ref: '#/components/schemas/AdminApplicationListItem'
+        - $ref: '#/components/schemas/AdminApplicationFields'
         - type: object
           required: [studentEmail, units, permissions]
           properties:
@@ -1970,6 +2067,7 @@ components:
                 canReadSummary: { type: boolean }
                 canReadDocuments: { type: boolean }
                 canDecide: { type: boolean }
+      unevaluatedProperties: false
     AdminApplicationVerificationEvent:
       type: object
       additionalProperties: false
@@ -2083,6 +2181,13 @@ components:
               type: string
               minLength: 1
   responses:
+    AdminDashboardError:
+      description: Akses ditolak atau periode tidak ditemukan.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
     YudisiumPeriodSaved:
       description: Periode yudisium tersimpan.
       content:

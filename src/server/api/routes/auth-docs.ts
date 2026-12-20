@@ -14,6 +14,7 @@ import {
 } from "../../auth/admin-applications";
 import { adminAccountActionInput, adminAssignmentInput, adminCreateInput, adminUserDetailQuery, adminUserQuery } from "../../auth/admin-users";
 import { errors } from "../../auth/http";
+import { adminDashboardQuery, adminDashboardResponse } from "../../auth/admin-dashboard";
 import { saveRequirementsInput } from "../../auth/yudisium-requirements";
 import { roles, verifierUnits } from "../../auth/policy";
 import { emailCodeInput, emptyInput, linkInput, requestPasswordResetInput, resetPasswordInput, signInInput, signUpInput, studentProfileInput } from "../../auth/validation";
@@ -452,6 +453,20 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
   ];
 
   for (const operation of operations) registry.registerPath(operation);
+
+  registry.registerPath(createRoute({
+    method: "get", path: "/admin/dashboard", operationId: "getAdminDashboard", tags: ["Dashboard Admin"],
+    summary: "Ambil statistik dan ringkasan pengajuan yudisium",
+    security: [session], request: { query: adminDashboardQuery },
+    responses: {
+      200: success("Ringkasan periode. Jika tidak ada periode terbuka, period bernilai null.", adminDashboardResponse),
+      401: missingSession,
+      403: failure("FORBIDDEN"),
+      404: failure("YUDISIUM_PERIOD_NOT_FOUND"),
+      422: failure("VALIDATION_ERROR"),
+      503: unavailable,
+    },
+  }));
 
   registry.registerPath(createRoute({
     method: "get", path: "/admin/yudisium-requirements", operationId: "getYudisiumRequirements",
