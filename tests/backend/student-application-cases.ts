@@ -1,0 +1,364 @@
+import assert from "node:assert/strict";
+import { eq } from "drizzle-orm";
+import type { AuthConfig } from "../../src/server/auth/config";
+import { createAuthMetaRoutes } from "../../src/server/auth/routes";
+import type { Database } from "../../src/server/db";
+import {
+  applicationDocuments,
+  users,
+  yudisiumApplications,
+  yudisiumPeriods,
+} from "../../src/server/db/schema";
+import { assertContract } from "./api-contract";
+import { origin, password, signIn, type Client } from "./fixture";
+
+type SignedIn = Awaited<ReturnType<typeof signIn>>;
+
+const VALID_PDF = new Uint8Array(
+  Buffer.from("%PDF-1.7\n1 0 obj\n<<>>\nendobj\n", "utf8")
+);
+const VALID_PNG = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+]);
+
+export async function studentApplicationCases(
+  db: Database,
+  config: AuthConfig,
+  client: Client,
+  accounts: {
+    admin: SignedIn;
+    verifier: SignedIn;
+    student: SignedIn;
+  }
+) {
+  const routes = createAuthMetaRoutes(db, config);
+  const appPath = "/api/students/me/application";
+
+  async function overview(expectedStatus: number, cookies?: string[]) {
+    const response = await routes.studentApplicationOverview(
+      new Request(origin + appPath, {
+        method: "GET",
+        headers: { Cookie: cookies?.join("; ") ?? "" },
+      })
+    );
+    assert.equal(
+      response.status,
+      expectedStatus,
+      await response.clone().text()
+    );
+    await assertContract(appPath, "GET", response);
+    return response.json();
+  }
+
+  async function submitMultipart(
+    expectedStatus: number,
+    cookies: string[] | undefined,
+    formData: FormData,
+    requestOrigin = origin
+  ) {
+    const response = await routes.submitStudentApplication(
+      new Request(origin + appPath, {
+        method: "POST",
+        headers: {
+          Cookie: cookies?.join("; ") ?? "",
+          Origin: requestOrigin,
+        },
+        body: formData,
+      })
+    );
+    assert.equal(
+      response.status,
+      expectedStatus,
+      await response.clone().text()
+    );
+    await assertContract(appPath, "POST", response);
+    return response.json();
+  }
+
+  async function fetchDocument(
+    expectedStatus: number,
+    cookies: string[] | undefined,
+    documentId: string
+  ) {
+    const response = await routes.applicationDocument(
+      new Request(`${origin}/api/documents/${encodeURIComponent(documentId)}`, {
+        method: "GET",
+        headers: { Cookie: cookies?.join("; ") ?? "" },
+      })
+    );
+    assert.equal(
+      response.status,
+      expectedStatus,
+      expectedStatus === 200 ? "Expected binary document 200" : await response.clone().text()
+    );
+    if (expectedStatus !== 200) {
+      await assertContract("/api/documents/{documentId}", "GET", response);
+    }
+    return response;
+  }
+
+  // Seed second student (complete profile) + incomplete student via public sign-up
+  const peerEmail = "sub-peer@example.test";
+  await client("signUp", 201, {
+    input: { name: "Mahasiswa Kedua", email: peerEmail, password },
+  });
+  const peerSignedIn = await signIn(client, peerEmail, password);
+  await client("profile", 200, {
+    cookies: peerSignedIn.session,
+    input: {
+      name: "Mahasiswa Kedua",
+      nim: "3012310777",
+      studyProgramCode: "IF",
+    },
+  });
+
+  const incompleteEmail = "sub-incomplete@example.test";
+  await client("signUp", 201, {
+    input: { name: "Belum Onboarding", email: incompleteEmail, password },
+  });
+  const incompleteSignedIn = await signIn(client, incompleteEmail, password);
+
+  // Seed a Kaprodi SI verifier (mismatched studyProgram with IF student) to verify cross-prodi document guard
+  const kaprodiSiEmail = "sub-kaprodi-si@example.test";
+  await client("signUp", 201, {
+    input: { name: "Kaprodi SI", email: kaprodiSiEmail, password },
+  });
+  await db
+    .update(users)
+    .set({
+      role: "verifikator",
+      verifierUnit: "kaprodi",
+      verifierStudyProgramCode: "SI",
+    })
+    .where(eq(users.email, kaprodiSiEmail));
+  const kaprodiSi = await signIn(client, kaprodiSiEmail, password);
+
+  // RBAC: unauthenticated -> 401; admin, verifier, incomplete student -> 403
+  await overview(401);
+  await overview(403, accounts.admin.session);
+  await overview(403, accounts.verifier.session);
+  await overview(403, incompleteSignedIn.session);
+
+  // Origin & Media-Type guards on POST
+  const emptyForm = new FormData();
+  emptyForm.set("periodId", "missing-period");
+  await submitMultipart(403, peerSignedIn.session, emptyForm, "https://evil.test");
+  await submitMultipart(403, accounts.admin.session, emptyForm);
+
+  const nonMultipart = await routes.submitStudentApplication(
+    new Request(origin + appPath, {
+      method: "POST",
+      headers: {
+        Cookie: peerSignedIn.session.join("; "),
+        Origin: origin,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ periodId: "missing-period" }),
+    })
+  );
+  assert.equal(nonMultipart.status, 415);
+  await assertContract(appPath, "POST", nonMultipart);
+
+  // Seed open and closed periods with configured unit requirements
+  const openPeriodId = "sub-period-open";
+  const closedPeriodId = "sub-period-closed";
+  const now = Date.now();
+  const day = 24 * 60 * 60 * 1000;
+
+  await db.insert(yudisiumPeriods).values([
+    {
+      id: openPeriodId,
+      code: "SUB-2026-OPEN",
+      name: "Yudisium Terbuka 2026",
+      startsAt: new Date(now - day),
+      endsAt: new Date(now + 10 * day),
+      isActive: true,
+      requirements: {
+        perpustakaan: [
+          {
+            name: "Surat Bebas Pustaka",
+            instructions: "Unggah PDF bebas pustaka.",
+          },
+        ],
+        kaprodi: [
+          {
+            name: "Lembar Pengesahan TA",
+            instructions: "Unggah PNG/JPG pengesahan.",
+          },
+        ],
+      },
+    },
+    {
+      id: closedPeriodId,
+      code: "SUB-2026-CLOSED",
+      name: "Yudisium Tertutup 2026",
+      startsAt: new Date(now - 20 * day),
+      endsAt: new Date(now - 5 * day),
+      isActive: true,
+      requirements: {
+        perpustakaan: [
+          {
+            name: "Surat Bebas Pustaka",
+            instructions: "Unggah PDF bebas pustaka.",
+          },
+        ],
+      },
+    },
+  ]);
+
+  try {
+    const initial = await overview(200, peerSignedIn.session);
+    assert.equal(initial.data.isOpen, true);
+    const targetPeriod = initial.data.openPeriods.find(
+      (p: { id: string }) => p.id === openPeriodId
+    );
+    assert.ok(targetPeriod);
+    assert.equal(targetPeriod.alreadySubmitted, false);
+
+    // Closed period rejects submission with 409 YUDISIUM_PERIOD_CLOSED
+    const closedForm = new FormData();
+    closedForm.set("periodId", closedPeriodId);
+    closedForm.set(
+      "file:perpustakaan:0",
+      new File([VALID_PDF], "bebas.pdf", { type: "application/pdf" })
+    );
+    const closedRes = await submitMultipart(409, peerSignedIn.session, closedForm);
+    assert.equal(closedRes.error.code, "YUDISIUM_PERIOD_CLOSED");
+
+    // Missing required file -> 422 VALIDATION_ERROR on kaprodi:0
+    const missingFileForm = new FormData();
+    missingFileForm.set("periodId", openPeriodId);
+    missingFileForm.set(
+      "file:perpustakaan:0",
+      new File([VALID_PDF], "bebas.pdf", { type: "application/pdf" })
+    );
+    const missingRes = await submitMultipart(
+      422,
+      peerSignedIn.session,
+      missingFileForm
+    );
+    assert.equal(missingRes.error.code, "VALIDATION_ERROR");
+    assert.ok(
+      missingRes.error.fields.some(
+        (f: { field: string }) => f.field === "kaprodi:0"
+      )
+    );
+
+    // Disguised executable pretending to be PDF -> 422 VALIDATION_ERROR
+    const spoofedForm = new FormData();
+    spoofedForm.set("periodId", openPeriodId);
+    spoofedForm.set(
+      "file:perpustakaan:0",
+      new File([Buffer.from("MZ\x90\x00exe")], "virus.pdf", {
+        type: "application/pdf",
+      })
+    );
+    spoofedForm.set(
+      "file:kaprodi:0",
+      new File([VALID_PNG], "pengesahan.png", { type: "image/png" })
+    );
+    const spoofedRes = await submitMultipart(422, peerSignedIn.session, spoofedForm);
+    assert.equal(spoofedRes.error.code, "VALIDATION_ERROR");
+
+    // Valid submission -> 201 + initializes 6 units + saves 2 documents
+    const validForm = new FormData();
+    validForm.set("periodId", openPeriodId);
+    validForm.set(
+      "file:perpustakaan:0",
+      new File([VALID_PDF], "bebas-pustaka.pdf", { type: "application/pdf" })
+    );
+    validForm.set(
+      "file:kaprodi:0",
+      new File([VALID_PNG], "pengesahan-ta.png", { type: "image/png" })
+    );
+
+    const created = await submitMultipart(201, peerSignedIn.session, validForm);
+    assert.equal(created.data.periodId, openPeriodId);
+    assert.equal(created.data.units.length, 6);
+    assert.equal(created.data.progress.overallStatus, "menunggu");
+    assert.equal(created.data.documents.length, 2);
+
+    const perpusDoc = created.data.documents.find(
+      (d: { unit: string }) => d.unit === "perpustakaan"
+    );
+    const kaprodiDoc = created.data.documents.find(
+      (d: { unit: string }) => d.unit === "kaprodi"
+    );
+    assert.ok(perpusDoc);
+    assert.ok(kaprodiDoc);
+
+    // Duplicate submission for the same period -> 409 YUDISIUM_APPLICATION_EXISTS
+    const dupRes = await submitMultipart(409, peerSignedIn.session, validForm);
+    assert.equal(dupRes.error.code, "YUDISIUM_APPLICATION_EXISTS");
+
+    // Overview now reflects alreadySubmitted: true and lists the submitted application
+    const afterSubmit = await overview(200, peerSignedIn.session);
+    const updatedOpen = afterSubmit.data.openPeriods.find(
+      (p: { id: string }) => p.id === openPeriodId
+    );
+    assert.equal(updatedOpen?.alreadySubmitted, true);
+    assert.equal(afterSubmit.data.applications.length, 1);
+    assert.equal(afterSubmit.data.applications[0].documents.length, 2);
+
+    // Submitted application is immediately visible in Admin monitoring
+    const adminList = await routes.adminApplications(
+      new Request(`${origin}/api/admin/applications?periodId=${openPeriodId}`, {
+        headers: { Cookie: accounts.admin.session.join("; ") },
+      })
+    );
+    assert.equal(adminList.status, 200);
+    const adminJson = await adminList.json();
+    assert.equal(adminJson.data.applications.length, 1);
+    assert.equal(adminJson.data.applications[0].id, created.data.id);
+
+    // Document RBAC checks
+    await fetchDocument(401, undefined, perpusDoc.id);
+    await fetchDocument(404, accounts.admin.session, "nonexistent-doc-id");
+
+    // Owner student can read own PDF
+    const ownerRes = await fetchDocument(200, peerSignedIn.session, perpusDoc.id);
+    assert.equal(ownerRes.headers.get("content-type"), "application/pdf");
+    assert.equal(ownerRes.headers.get("cache-control"), "no-store");
+    assert.equal(ownerRes.headers.get("x-content-type-options"), "nosniff");
+    const ownerBytes = new Uint8Array(await ownerRes.arrayBuffer());
+    assert.deepEqual(ownerBytes, VALID_PDF);
+
+    // Another student cannot access peer's document
+    await fetchDocument(403, accounts.student.session, perpusDoc.id);
+
+    // Admin can access documents across units
+    const adminDocRes = await fetchDocument(200, accounts.admin.session, kaprodiDoc.id);
+    assert.equal(adminDocRes.headers.get("content-type"), "image/png");
+
+    // Perpustakaan verifier can access perpustakaan document, NOT kaprodi document
+    await fetchDocument(200, accounts.verifier.session, perpusDoc.id);
+    await fetchDocument(403, accounts.verifier.session, kaprodiDoc.id);
+
+    // Kaprodi SI cannot access IF student's kaprodi document
+    await fetchDocument(403, kaprodiSi.session, kaprodiDoc.id);
+  } finally {
+    await db
+      .delete(applicationDocuments)
+      .where(
+        eq(
+          applicationDocuments.applicationId,
+          // Clean up if created
+          (
+            await db
+              .select({ id: yudisiumApplications.id })
+              .from(yudisiumApplications)
+              .where(eq(yudisiumApplications.periodId, openPeriodId))
+          )[0]?.id ?? "__none__"
+        )
+      );
+    await db
+      .delete(yudisiumApplications)
+      .where(eq(yudisiumApplications.periodId, openPeriodId));
+    await db
+      .delete(yudisiumPeriods)
+      .where(eq(yudisiumPeriods.id, openPeriodId));
+    await db
+      .delete(yudisiumPeriods)
+      .where(eq(yudisiumPeriods.id, closedPeriodId));
+  }
+}

@@ -13,6 +13,7 @@ import { adminDashboardCases } from "./admin-dashboard-cases";
 import { adminUserCases } from "./admin-user-cases";
 import { googleCases, mockGoogle } from "./google-cases";
 import { localCases } from "./local-cases";
+import { studentApplicationCases } from "./student-application-cases";
 import { yudisiumPeriodCases } from "./yudisium-period-cases";
 import { yudisiumRequirementCases } from "./yudisium-requirement-cases";
 
@@ -62,6 +63,12 @@ test("US-01 API with migrations, isolated PostgreSQL, signed Google fixtures, an
       await client("me", 401, { cookies: before.student.session });
       await adminTests.test("Admin application monitoring and history enforce role and resource scope", async () => {
         await adminApplicationCases(db, config, {
+          ...before,
+          student: otherStudent,
+        });
+      });
+      await adminTests.test("Student yudisium submission, document storage, and RBAC access", async () => {
+        await studentApplicationCases(db, config, client, {
           ...before,
           student: otherStudent,
         });

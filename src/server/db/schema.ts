@@ -1,12 +1,22 @@
 import { relations, sql } from "drizzle-orm";
-import { boolean, check, index, integer, jsonb, pgTable, text, timestamp, unique } from "drizzle-orm/pg-core";
+import { boolean, check, customType, index, integer, jsonb, pgTable, text, timestamp, unique } from "drizzle-orm/pg-core";
 import {
   APPLICATION_UNIT_STATUSES,
   APPLICATION_VERIFICATION_ACTOR_ROLES,
   APPLICATION_VERIFICATION_EVENT_TYPES,
 } from "../../lib/admin-applications";
+import {
+  STUDENT_DOCUMENT_ALLOWED_MIME_TYPES,
+  STUDENT_DOCUMENT_MAX_BYTES,
+} from "../../lib/student-applications";
 import { roles, verifierUnits } from "../auth/policy";
 import type { PeriodRequirements } from "../../lib/yudisium-requirements";
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType() {
+    return "bytea";
+  },
+});
 
 const auditColumns = () => ({
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -168,6 +178,30 @@ export const applicationVerificationEvents = pgTable("application_verification_e
   ),
 ]).enableRLS();
 
+export const applicationDocuments = pgTable("application_documents", {
+  id: text().primaryKey(),
+  applicationId: text("application_id").notNull().references(() => yudisiumApplications.id, { onDelete: "cascade" }),
+  unit: text({ enum: verifierUnits }).notNull(),
+  requirementIndex: integer("requirement_index").notNull(),
+  requirementName: text("requirement_name").notNull(),
+  fileName: text("file_name").notNull(),
+  mimeType: text("mime_type", { enum: STUDENT_DOCUMENT_ALLOWED_MIME_TYPES }).notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  unique("application_documents_app_unit_req_unique").on(t.applicationId, t.unit, t.requirementIndex),
+  index("application_documents_app_unit_idx").on(t.applicationId, t.unit),
+  check("application_documents_unit_check", sql`${t.unit} IN ('perpustakaan','akademik','kaprodi','keuangan','laboratorium','kemahasiswaan')`),
+  check("application_documents_mime_check", sql`${t.mimeType} IN ('application/pdf','image/jpeg','image/png')`),
+  check("application_documents_size_check", sql`${t.sizeBytes} > 0 AND ${t.sizeBytes} <= ${sql.raw(String(STUDENT_DOCUMENT_MAX_BYTES))}`),
+  check("application_documents_req_index_check", sql`${t.requirementIndex} >= 0`),
+]).enableRLS();
+
+export const applicationDocumentContents = pgTable("application_document_contents", {
+  documentId: text("document_id").primaryKey().references(() => applicationDocuments.id, { onDelete: "cascade" }),
+  content: bytea().notNull(),
+}).enableRLS();
+
 export const authSchema = { user: users, account: authAccounts, session: sessions, verification: authVerifications };
 export const relationalSchema = {
   ...authSchema,
@@ -176,6 +210,8 @@ export const relationalSchema = {
   yudisiumApplications,
   applicationUnitReviews,
   applicationVerificationEvents,
+  applicationDocuments,
+  applicationDocumentContents,
   userRelations: relations(users, ({ many }) => ({
     accessChanges: many(userAccessChanges),
     applications: many(yudisiumApplications),
@@ -194,6 +230,7 @@ export const relationalSchema = {
     period: one(yudisiumPeriods, { fields: [yudisiumApplications.periodId], references: [yudisiumPeriods.id] }),
     unitReviews: many(applicationUnitReviews),
     verificationEvents: many(applicationVerificationEvents),
+    documents: many(applicationDocuments),
   })),
   unitReviewRelations: relations(applicationUnitReviews, ({ one }) => ({
     application: one(yudisiumApplications, { fields: [applicationUnitReviews.applicationId], references: [yudisiumApplications.id] }),
@@ -203,9 +240,17 @@ export const relationalSchema = {
     application: one(yudisiumApplications, { fields: [applicationVerificationEvents.applicationId], references: [yudisiumApplications.id] }),
     actor: one(users, { fields: [applicationVerificationEvents.actorId], references: [users.id] }),
   })),
+  documentRelations: relations(applicationDocuments, ({ one }) => ({
+    application: one(yudisiumApplications, { fields: [applicationDocuments.applicationId], references: [yudisiumApplications.id] }),
+    content: one(applicationDocumentContents, { fields: [applicationDocuments.id], references: [applicationDocumentContents.documentId] }),
+  })),
+  documentContentRelations: relations(applicationDocumentContents, ({ one }) => ({
+    document: one(applicationDocuments, { fields: [applicationDocumentContents.documentId], references: [applicationDocuments.id] }),
+  })),
 };
 export type UserRow = typeof users.$inferSelect;
 export type YudisiumPeriodRow = typeof yudisiumPeriods.$inferSelect;
 export type YudisiumApplicationRow = typeof yudisiumApplications.$inferSelect;
 export type ApplicationUnitReviewRow = typeof applicationUnitReviews.$inferSelect;
 export type ApplicationVerificationEventRow = typeof applicationVerificationEvents.$inferSelect;
+export type ApplicationDocumentRow = typeof applicationDocuments.$inferSelect;
