@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { ProtectedRouteGuard } from "@/components/auth/route-guard";
 import { PortalShell } from "@/components/dashboard/portal-shell";
-import { PortalYudisiumRequirements } from "@/components/dashboard/portal-yudisium-requirements";
+import { StudentApplicationWorkspace } from "@/components/dashboard/student-application-workspace";
 import { StudentYudisiumAvailability } from "@/components/dashboard/student-yudisium-availability";
 
 export const metadata: Metadata = {
@@ -16,7 +16,7 @@ export default function MahasiswaDashboardPage() {
         roleBadge="Mahasiswa"
       >
         <StudentYudisiumAvailability />
-        <PortalYudisiumRequirements role="student" />
+        <StudentApplicationWorkspace />
       </PortalShell>
     </ProtectedRouteGuard>
   );
