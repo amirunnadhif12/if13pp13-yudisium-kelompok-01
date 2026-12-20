@@ -7,9 +7,10 @@ export interface GoogleLinkStatus {
   googleLinked: boolean;
 }
 
-export async function fetchGoogleLinkStatus(): Promise<GoogleLinkStatus | null> {
+export async function fetchGoogleLinkStatus(signal?: AbortSignal): Promise<GoogleLinkStatus | null> {
   try {
     const response = await fetch("/api/auth/google/link-status", {
+      signal,
       method: "GET",
       cache: "no-store",
       credentials: "same-origin",
@@ -35,8 +36,9 @@ export async function fetchGoogleLinkStatus(): Promise<GoogleLinkStatus | null> 
   }
 }
 
-export async function fetchStudyPrograms(): Promise<StudyProgramOption[]> {
+export async function fetchStudyPrograms(signal?: AbortSignal): Promise<StudyProgramOption[]> {
   const response = await fetch("/api/students/study-programs", {
+    signal,
     method: "GET",
     cache: "no-store",
     credentials: "same-origin",

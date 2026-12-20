@@ -159,6 +159,7 @@ export function ApplicationHistorySection({
     }
 
     async function load() {
+      if (abort.signal.aborted) return;
       try {
         const response = await fetch(`/api/admin/applications/history?${query}`, {
           signal: abort.signal,

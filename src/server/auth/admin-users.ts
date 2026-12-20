@@ -132,26 +132,44 @@ export function createAdminUserRoutes(db: Database, config: AuthConfig, auth: Se
         role ? eq(users.role, role) : undefined,
         unit ? eq(users.verifierUnit, unit) : undefined,
       );
-      const [{ total }] = await db.select({ total: count() }).from(users).where(where);
-      const totalPages = Math.max(1, Math.ceil(total / ADMIN_USERS_PAGE_SIZE));
-      const page = Math.min(result.data.page, totalPages);
+      const size = ADMIN_USERS_PAGE_SIZE;
+      const totals = db.$with("admin_user_totals").as(
+        db.select({ total: count().as("total") }).from(users).where(where),
+      );
       const order = sql`${sortFields[sort]} ${direction === "desc" ? sql`desc` : sql`asc`} nulls last`;
-      const rows = await db.select({
-        ...selection, createdAt: users.createdAt, lastSignInAt: users.lastSignInAt,
-        linkedProviders: sql<AdminLinkedProvider[]>`array(
-          select ${authAccounts.providerId} from ${authAccounts}
-          where ${authAccounts.userId} = ${sql.identifier(getTableName(users))}.${sql.identifier(users.id.name)}
-            and ${inArray(authAccounts.providerId, ADMIN_LINKED_PROVIDERS)}
-          order by ${authAccounts.providerId}
-        )`,
-      }).from(users).where(where)
-        .orderBy(order, asc(users.id)).limit(ADMIN_USERS_PAGE_SIZE).offset((page - 1) * ADMIN_USERS_PAGE_SIZE);
+      const queryPage = (pageNum: number) =>
+        db.with(totals).select({
+          ...selection, createdAt: users.createdAt, lastSignInAt: users.lastSignInAt,
+          total: sql`(select total from ${totals})`.mapWith(Number),
+          linkedProviders: sql<AdminLinkedProvider[]>`array(
+            select ${authAccounts.providerId} from ${authAccounts}
+            where ${authAccounts.userId} = ${sql.identifier(getTableName(users))}.${sql.identifier(users.id.name)}
+              and ${inArray(authAccounts.providerId, ADMIN_LINKED_PROVIDERS)}
+            order by ${authAccounts.providerId}
+          )`,
+        }).from(users).where(where)
+          .orderBy(order, asc(users.id)).limit(size).offset((pageNum - 1) * size);
+
+      let rows = await queryPage(result.data.page);
+      let total = rows[0]?.total ?? 0;
+      if (rows.length === 0 && result.data.page > 1) {
+        const [{ value }] = await db.select({ value: count() }).from(users).where(where);
+        total = Number(value);
+        if (total > 0) {
+          const lastPage = Math.max(1, Math.ceil(total / size));
+          rows = await queryPage(lastPage);
+        }
+      }
+      const totalPages = Math.max(1, Math.ceil(total / size));
       return ok({
-        users: rows.map(({ createdAt, lastSignInAt, linkedProviders, ...account }) => ({
-          ...accountSummary(account), linkedProviders, createdAt: createdAt.toISOString(),
-          lastSignInAt: lastSignInAt?.toISOString() ?? null,
-        })),
-        page, total, totalPages,
+        users: rows.map(({ createdAt, lastSignInAt, linkedProviders, total: _total, ...account }) => {
+          void _total;
+          return {
+            ...accountSummary(account), linkedProviders, createdAt: createdAt.toISOString(),
+            lastSignInAt: lastSignInAt?.toISOString() ?? null,
+          };
+        }),
+        page: Math.min(result.data.page, totalPages), total, totalPages,
       } satisfies AdminUserPage);
     }),
     createAdminAccount: endpoint(async (request, id) => {

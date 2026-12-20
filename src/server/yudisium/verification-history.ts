@@ -318,22 +318,23 @@ export async function listVerificationEvents(
   db: Database,
   applicationId: string,
   unit?: VerifierUnit
-): Promise<AdminApplicationVerificationEvent[]> {
+): Promise<AdminApplicationVerificationEvent[] | null> {
   const conditions = [
-    eq(applicationVerificationEvents.applicationId, applicationId),
+    eq(applicationVerificationEvents.applicationId, yudisiumApplications.id),
   ];
   if (unit) {
     conditions.push(eq(applicationVerificationEvents.unit, unit));
   }
 
   const rows = await db
-    .select()
-    .from(applicationVerificationEvents)
-    .where(and(...conditions))
+    .select({ event: applicationVerificationEvents })
+    .from(yudisiumApplications)
+    .leftJoin(applicationVerificationEvents, and(...conditions))
+    .where(eq(yudisiumApplications.id, applicationId))
     .orderBy(
       asc(applicationVerificationEvents.createdAt),
       asc(applicationVerificationEvents.id)
     );
 
-  return rows.map(toVerificationEventDto);
+  return rows.length ? rows.flatMap(({ event }) => event ? [toVerificationEventDto(event)] : []) : null;
 }

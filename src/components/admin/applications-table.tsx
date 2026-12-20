@@ -8,6 +8,7 @@ import {
   type ColumnDef,
 } from "@tanstack/react-table";
 import { ChevronLeft, ChevronRight, Eye, RotateCcw, X } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { memo, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Clock } from "@/components/animate-ui/icons/clock";
 import { SlidersHorizontal } from "@/components/animate-ui/icons/sliders-horizontal";
@@ -220,19 +221,35 @@ function applicationColumns(
 
 export function ApplicationsTable() {
   const { user, status } = useAuth();
+  const searchParams = useSearchParams();
+  const initialStatus = APPLICATION_OVERALL_STATUSES.find((status) => status === searchParams.get("status")) ?? "";
+  const initialPeriod = applicationQueryId(searchParams.get("periodId"));
+  const linkedApplication = applicationQueryId(searchParams.get("applicationId"));
   return status === "authenticated" && user?.role === "admin" ? (
-    <AdminApplicationsTable key={user.id} />
+    <AdminApplicationsTable key={JSON.stringify([user.id, initialStatus, initialPeriod])}
+      initialStatus={initialStatus} initialPeriod={initialPeriod} linkedApplication={linkedApplication} />
   ) : null;
 }
 
-function AdminApplicationsTable() {
+function applicationQueryId(value: string | null) {
+  const id = value?.trim() ?? "";
+  return id.length <= 128 && !id.includes("\0") ? id : "";
+}
+
+function AdminApplicationsTable({ initialStatus, initialPeriod, linkedApplication }: {
+  initialStatus: string;
+  initialPeriod: string;
+  linkedApplication: string;
+}) {
   "use no memo";
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const [search, setSearch] = useState("");
   const [searchInput, setSearchInput] = useState<HTMLInputElement | null>(null);
   const [appliedSearch, setAppliedSearch] = useState("");
-  const [periodId, setPeriodId] = useState("");
+  const [periodId, setPeriodId] = useState(initialPeriod);
   const [studyProgramCode, setStudyProgramCode] = useState("");
-  const [overallStatus, setOverallStatus] = useState("");
+  const [overallStatus, setOverallStatus] = useState(initialStatus);
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{
@@ -241,6 +258,7 @@ function AdminApplicationsTable() {
     error?: string;
   }>();
   const [selected, setSelected] = useState<DetailTarget>();
+  const detailId = linkedApplication || selected?.application.id;
   const { refreshUser } = useAuth();
 
   useEffect(() => {
@@ -268,6 +286,7 @@ function AdminApplicationsTable() {
   useEffect(() => {
     const abort = new AbortController();
     async function load() {
+      if (abort.signal.aborted) return;
       try {
         const response = await fetch(`/api/admin/applications?${query}`, {
           signal: abort.signal,
@@ -303,7 +322,7 @@ function AdminApplicationsTable() {
         }
       }
     }
-    void load();
+    queueMicrotask(() => void load());
     return () => abort.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, query, refreshUser]);
@@ -609,12 +628,22 @@ function AdminApplicationsTable() {
         </div>
       )}
 
-      {selected && (
+      {detailId && (
         <ApplicationDetailDialog
-          application={selected.application}
-          returnFocus={selected.trigger}
+          key={detailId}
+          applicationId={detailId}
+          application={selected?.application.id === detailId ? selected.application : undefined}
+          returnFocus={selected?.trigger ?? null}
           fallbackFocus={searchInput}
-          onClose={() => setSelected(undefined)}
+          onClose={() => {
+            setSelected(undefined);
+            if (linkedApplication) {
+              const params = new URLSearchParams(searchParams.toString());
+              params.delete("applicationId");
+              const query = params.toString();
+              router.replace(query ? `/dashboard/admin/applications?${query}` : "/dashboard/admin/applications", { scroll: false });
+            }
+          }}
           onAccessLost={refreshUser}
         />
       )}

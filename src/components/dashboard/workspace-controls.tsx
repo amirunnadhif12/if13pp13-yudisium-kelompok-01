@@ -106,7 +106,7 @@ export function WorkspaceCombobox({ id, label, options, value, onChange, disable
       <Combobox.Portal container={portalContainer}>
         <Combobox.Positioner sideOffset={4} positionMethod={portalContainer ? "fixed" : undefined} className="z-60">
           <Combobox.Popup transition={{ duration: reduced ? 0 : 0.14, ease: "easeOut" }}
-            className={cn("w-(--anchor-width) max-w-(--available-width) overflow-hidden rounded-md border bg-popover p-1 text-[length:var(--workspace-text)]", mobileFilter && mobileFilterText)}>
+            className={cn("w-(--anchor-width) max-w-(--available-width) overflow-hidden rounded-md border bg-popover p-1 text-[length:var(--workspace-text)] shadow-md", mobileFilter && mobileFilterText)}>
             <Combobox.Empty className="px-2 py-1 text-muted-foreground">Tidak ada hasil.</Combobox.Empty>
             <Combobox.List className="max-h-[min(22rem,calc(var(--available-height)_-_10px))] overflow-x-hidden overflow-y-auto overscroll-contain">
               {(option: Option) => {

@@ -48,6 +48,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [linkAttempt, setLinkAttempt] = useState(0);
   const registrationEmail = useRef<string | null>(null);
+  const sessionRequest = useRef<Promise<void> | null>(null);
 
   const rememberRegistration = useCallback((email: string) => {
     registrationEmail.current = email;
@@ -68,66 +69,52 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!activeUserId) return;
-    let active = true;
-    void fetchGoogleLinkStatus().then((data) => {
-      if (active) setLinkState({ userId: activeUserId, data });
+    const controller = new AbortController();
+    queueMicrotask(() => {
+      if (controller.signal.aborted) return;
+      void fetchGoogleLinkStatus(controller.signal).then((data) => {
+        if (!controller.signal.aborted) setLinkState({ userId: activeUserId, data });
+      });
     });
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, [activeUserId, linkAttempt]);
 
-  const refreshUser = useCallback(async () => {
+  const refreshUser = useCallback(() => {
+    if (sessionRequest.current) return sessionRequest.current;
     setStatus("loading");
     setErrorMessage(null);
     setLinkState(null);
 
-    const result = await fetchCurrentUser();
-    if (result.status === "authenticated") {
-      setUser(result.user);
-      setStatus("authenticated");
-      return;
-    }
-
-    if (result.status === "unavailable") {
-      setUser(null);
-      setErrorMessage(result.message);
-      setStatus("unavailable");
-      return;
-    }
-
-    setUser(null);
-    setStatus("unauthenticated");
+    const request = fetchCurrentUser().then((result) => {
+      if (sessionRequest.current !== request) return;
+      sessionRequest.current = null;
+      setUser(result.status === "authenticated" ? result.user : null);
+      setErrorMessage(result.status === "unavailable" ? result.message : null);
+      setStatus(result.status);
+    });
+    sessionRequest.current = request;
+    return request;
   }, []);
 
   useEffect(() => {
     let active = true;
-    fetchCurrentUser().then((result) => {
-      if (!active) return;
-      if (result.status === "authenticated") {
-        setUser(result.user);
-        setStatus("authenticated");
-      } else if (result.status === "unavailable") {
-        setUser(null);
-        setErrorMessage(result.message);
-        setStatus("unavailable");
-      } else {
-        setUser(null);
-        setStatus("unauthenticated");
-      }
+    queueMicrotask(() => {
+      if (active) void refreshUser();
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [refreshUser]);
 
   const setAuthenticatedUser = useCallback((nextUser: CurrentUser) => {
+    sessionRequest.current = null;
     setUser(nextUser);
     setErrorMessage(null);
     setStatus("authenticated");
   }, []);
 
   const clearAuth = useCallback(() => {
+    sessionRequest.current = null;
     setUser(null);
     setLinkState(null);
     setErrorMessage(null);
@@ -136,14 +123,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     const result = await logoutUser();
-    if (result.ok) {
-      setUser(null);
-      setLinkState(null);
-      setErrorMessage(null);
-      setStatus("unauthenticated");
-    }
+    if (result.ok) clearAuth();
     return result;
-  }, []);
+  }, [clearAuth]);
 
   const linkResult = activeUserId && linkState?.userId === activeUserId ? linkState : null;
 

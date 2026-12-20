@@ -1,4 +1,4 @@
-import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   ADMIN_APPLICATIONS_PAGE_SIZE,
@@ -10,7 +10,7 @@ import {
   type AdminApplicationHistoryResponse,
   type AdminApplicationListItem,
   type AdminApplicationPage,
-  type AdminPeriodOption,
+  type ApplicationProgressSummary,
   type UnitReviewState,
 } from "../../lib/admin-applications";
 import { isStudyProgramCode } from "../../lib/study-programs";
@@ -112,6 +112,12 @@ function toUnitReviewState(
   };
 }
 
+type ApplicationPageRow = Omit<AdminApplicationListItem, keyof ApplicationProgressSummary | "nim" | "studyProgramCode"> & {
+  nim: string | null;
+  studyProgramCode: string | null;
+  reviews: Pick<UnitReviewState, "unit" | "status">[];
+};
+
 export function createAdminApplicationRoutes(
   db: Database,
   auth: SessionService
@@ -141,7 +147,22 @@ export function createAdminApplicationRoutes(
         if (searchCondition) conditions.push(searchCondition);
       }
 
-      const [periodRows, appRows] = await Promise.all([
+      const size = ADMIN_APPLICATIONS_PAGE_SIZE;
+      const statusFilter = query.status ? sql`
+        left join (
+          select application_id,
+            case
+              when count(*) filter (where status = 'disetujui') = ${verifierUnits.length} then 'lengkap'
+              when bool_or(status = 'ditolak') then 'ditolak'
+              else 'menunggu'
+            end as status
+          from ${applicationUnitReviews} join scoped on scoped.id = application_id
+          group by application_id
+        ) progress on progress.application_id = scoped.id
+        where coalesce(progress.status, 'menunggu') = ${query.status}
+      ` : sql``;
+
+      const [periods, { rows: [summary] }] = await Promise.all([
         db
           .select({
             id: yudisiumPeriods.id,
@@ -155,100 +176,58 @@ export function createAdminApplicationRoutes(
             desc(yudisiumPeriods.startsAt),
             desc(yudisiumPeriods.createdAt)
           ),
-        db
-          .select({
-            id: yudisiumApplications.id,
-            studentId: yudisiumApplications.studentId,
-            studentName: users.name,
-            nim: users.nim,
-            studyProgramCode: users.studyProgramCode,
-            periodId: yudisiumApplications.periodId,
-            periodCode: yudisiumPeriods.code,
-            periodName: yudisiumPeriods.name,
-            submittedAt: yudisiumApplications.submittedAt,
-            completedAt: yudisiumApplications.completedAt,
-            updatedAt: yudisiumApplications.updatedAt,
-          })
-          .from(yudisiumApplications)
-          .innerJoin(users, eq(users.id, yudisiumApplications.studentId))
-          .innerJoin(
-            yudisiumPeriods,
-            eq(yudisiumPeriods.id, yudisiumApplications.periodId)
+        db.execute<{ total: number; page: number; totalPages: number; applications: ApplicationPageRow[] }>(sql`
+          with scoped as (
+            select ${yudisiumApplications.id}, ${yudisiumApplications.submittedAt}, ${yudisiumApplications.updatedAt}
+            from ${yudisiumApplications} join ${users} on ${users.id} = ${yudisiumApplications.studentId}
+            where ${and(...conditions)}
+          ), matched as (
+            select scoped.* from scoped ${statusFilter}
+          ), totals as (
+            select count(*)::integer as total, greatest(1, ceil(count(*)::numeric / ${size}))::integer as total_pages
+            from matched
+          ), paging as (
+            select total, total_pages, least(${query.page}::integer, total_pages) as page from totals
+          ), selected as (
+            select id from matched
+            order by submitted_at desc, updated_at desc, id desc
+            limit ${size} offset (select (page - 1) * ${size} from paging)
+          ), page_reviews as (
+            select application_id, jsonb_agg(jsonb_build_object('unit', unit, 'status', status)) as reviews
+            from ${applicationUnitReviews} join selected on selected.id = application_id
+            group by application_id
           )
-          .where(and(...conditions))
-          .orderBy(
-            desc(yudisiumApplications.submittedAt),
-            desc(yudisiumApplications.updatedAt)
-          ),
+          select total, page, total_pages as "totalPages",
+            coalesce((
+              select jsonb_agg(jsonb_build_object(
+                'id', ${yudisiumApplications.id}, 'studentId', ${users.id}, 'studentName', ${users.name},
+                'nim', ${users.nim}, 'studyProgramCode', ${users.studyProgramCode},
+                'periodId', ${yudisiumPeriods.id}, 'periodCode', ${yudisiumPeriods.code}, 'periodName', ${yudisiumPeriods.name},
+                'submittedAt', ${yudisiumApplications.submittedAt}, 'completedAt', ${yudisiumApplications.completedAt},
+                'updatedAt', ${yudisiumApplications.updatedAt}, 'reviews', coalesce(page_reviews.reviews, '[]'::jsonb)
+              ) order by ${yudisiumApplications.submittedAt} desc, ${yudisiumApplications.updatedAt} desc, ${yudisiumApplications.id} desc)
+              from selected
+              join ${yudisiumApplications} on ${yudisiumApplications.id} = selected.id
+              join ${users} on ${users.id} = ${yudisiumApplications.studentId}
+              join ${yudisiumPeriods} on ${yudisiumPeriods.id} = ${yudisiumApplications.periodId}
+              left join page_reviews on page_reviews.application_id = selected.id
+            ), '[]'::jsonb) as applications
+          from paging
+        `),
       ]);
 
-      const periods: AdminPeriodOption[] = periodRows;
-
-      const applicationIds = appRows.map((row) => row.id);
-      const reviewRows =
-        applicationIds.length > 0
-          ? await db
-              .select({
-                applicationId: applicationUnitReviews.applicationId,
-                unit: applicationUnitReviews.unit,
-                status: applicationUnitReviews.status,
-              })
-              .from(applicationUnitReviews)
-              .where(inArray(applicationUnitReviews.applicationId, applicationIds))
-          : [];
-
-      const reviewsByApp = new Map<
-        string,
-        Array<{ unit: (typeof reviewRows)[number]["unit"]; status: (typeof reviewRows)[number]["status"] }>
-      >();
-      for (const review of reviewRows) {
-        const list = reviewsByApp.get(review.applicationId) ?? [];
-        list.push({ unit: review.unit, status: review.status });
-        reviewsByApp.set(review.applicationId, list);
-      }
-
-      const allItems: AdminApplicationListItem[] = appRows.map((row) => {
-        const progress = deriveApplicationProgress(
-          reviewsByApp.get(row.id) ?? []
-        );
-        return {
-          id: row.id,
-          studentId: row.studentId,
-          studentName: row.studentName,
+      const response: AdminApplicationPage = {
+        ...summary,
+        periods,
+        applications: summary.applications.map(({ reviews, ...row }) => ({
+          ...row,
           nim: row.nim ?? "-",
           studyProgramCode: row.studyProgramCode ?? "-",
-          periodId: row.periodId,
-          periodCode: row.periodCode,
-          periodName: row.periodName,
-          submittedAt: row.submittedAt.toISOString(),
-          completedAt: row.completedAt ? row.completedAt.toISOString() : null,
-          updatedAt: row.updatedAt.toISOString(),
-          ...progress,
-        };
-      });
-
-      const filtered = query.status
-        ? allItems.filter((item) => item.overallStatus === query.status)
-        : allItems;
-
-      const total = filtered.length;
-      const totalPages = Math.max(
-        1,
-        Math.ceil(total / ADMIN_APPLICATIONS_PAGE_SIZE)
-      );
-      const page = Math.min(query.page, totalPages);
-      const start = (page - 1) * ADMIN_APPLICATIONS_PAGE_SIZE;
-      const applications = filtered.slice(
-        start,
-        start + ADMIN_APPLICATIONS_PAGE_SIZE
-      );
-
-      const response: AdminApplicationPage = {
-        applications,
-        periods,
-        page,
-        total,
-        totalPages,
+          submittedAt: new Date(row.submittedAt).toISOString(),
+          completedAt: row.completedAt ? new Date(row.completedAt).toISOString() : null,
+          updatedAt: new Date(row.updatedAt).toISOString(),
+          ...deriveApplicationProgress(reviews),
+        })),
       };
       return ok(response);
     }),
@@ -261,7 +240,7 @@ export function createAdminApplicationRoutes(
 
       const query = parseQuery(request, adminApplicationDetailQuery);
 
-      const [row] = await db
+      const rows = await db
         .select({
           id: yudisiumApplications.id,
           studentId: yudisiumApplications.studentId,
@@ -275,6 +254,7 @@ export function createAdminApplicationRoutes(
           submittedAt: yudisiumApplications.submittedAt,
           completedAt: yudisiumApplications.completedAt,
           updatedAt: yudisiumApplications.updatedAt,
+          review: applicationUnitReviews,
         })
         .from(yudisiumApplications)
         .innerJoin(users, eq(users.id, yudisiumApplications.studentId))
@@ -282,18 +262,15 @@ export function createAdminApplicationRoutes(
           yudisiumPeriods,
           eq(yudisiumPeriods.id, yudisiumApplications.periodId)
         )
+        .leftJoin(applicationUnitReviews, eq(applicationUnitReviews.applicationId, yudisiumApplications.id))
         .where(eq(yudisiumApplications.id, query.applicationId));
 
+      const [row] = rows;
       if (!row) {
         throw new HttpError("ADMIN_APPLICATION_NOT_FOUND");
       }
 
-      const unitRows = await db
-        .select()
-        .from(applicationUnitReviews)
-        .where(eq(applicationUnitReviews.applicationId, row.id));
-
-      const units = normalizeUnitReviews(unitRows.map(toUnitReviewState));
+      const units = normalizeUnitReviews(rows.flatMap(({ review }) => review ? [toUnitReviewState(review)] : []));
       const progress = deriveApplicationProgress(units);
 
       const detail: AdminApplicationDetail = {
@@ -329,23 +306,15 @@ export function createAdminApplicationRoutes(
 
       const query = parseQuery(request, adminApplicationHistoryQuery);
 
-      const [application] = await db
-        .select({ id: yudisiumApplications.id })
-        .from(yudisiumApplications)
-        .where(eq(yudisiumApplications.id, query.applicationId));
-
-      if (!application) {
-        throw new HttpError("ADMIN_APPLICATION_NOT_FOUND");
-      }
-
       const events = await listVerificationEvents(
         db,
-        application.id,
+        query.applicationId,
         query.unit
       );
+      if (!events) throw new HttpError("ADMIN_APPLICATION_NOT_FOUND");
 
       const response: AdminApplicationHistoryResponse = {
-        applicationId: application.id,
+        applicationId: query.applicationId,
         unit: query.unit ?? null,
         events,
       };
