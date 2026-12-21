@@ -249,32 +249,31 @@ export async function submitStudentApplicationWithDocuments(
           id: randomUUID(),
           applicationId: application.id,
           unit,
+          status: "menunggu" as const,
         }))
       )
       .returning();
 
     let insertedDocs: (typeof applicationDocuments.$inferSelect)[] = [];
     if (validatedDocs.length > 0) {
-      const docRows = validatedDocs.map((doc) => ({
-        id: randomUUID(),
-        applicationId: application.id,
-        unit: doc.unit,
-        requirementIndex: doc.requirementIndex,
-        requirementName: doc.requirementName,
-        fileName: doc.fileName,
-        mimeType: doc.mimeType,
-        sizeBytes: doc.sizeBytes,
-        uploadedAt: application.submittedAt,
+      const docs = validatedDocs.map(({ bytes, ...doc }) => ({
+        bytes,
+        metadata: {
+          id: randomUUID(),
+          applicationId: application.id,
+          ...doc,
+          uploadedAt: application.submittedAt,
+        },
       }));
       insertedDocs = await tx
         .insert(applicationDocuments)
-        .values(docRows)
+        .values(docs.map(({ metadata }) => metadata))
         .returning();
 
       await tx.insert(applicationDocumentContents).values(
-        insertedDocs.map((doc, index) => ({
-          documentId: doc.id,
-          content: validatedDocs[index]!.bytes,
+        docs.map(({ metadata, bytes }) => ({
+          documentId: metadata.id,
+          content: bytes,
         }))
       );
     }
@@ -428,7 +427,6 @@ export async function getAuthorizedDocumentContent(
       sizeBytes: applicationDocuments.sizeBytes,
       ownerId: yudisiumApplications.studentId,
       studyProgramCode: users.studyProgramCode,
-      content: applicationDocumentContents.content,
     })
     .from(applicationDocuments)
     .innerJoin(
@@ -436,10 +434,6 @@ export async function getAuthorizedDocumentContent(
       eq(yudisiumApplications.id, applicationDocuments.applicationId)
     )
     .innerJoin(users, eq(users.id, yudisiumApplications.studentId))
-    .innerJoin(
-      applicationDocumentContents,
-      eq(applicationDocumentContents.documentId, applicationDocuments.id)
-    )
     .where(eq(applicationDocuments.id, documentId));
 
   if (!row) {
@@ -471,11 +465,16 @@ export async function getAuthorizedDocumentContent(
     throw new HttpError("FORBIDDEN");
   }
 
+  const [file] = await db.select({ content: applicationDocumentContents.content })
+    .from(applicationDocumentContents)
+    .where(eq(applicationDocumentContents.documentId, row.id));
+  if (!file) return null;
+
   return {
     id: row.id,
     fileName: row.fileName,
     mimeType: row.mimeType,
     sizeBytes: row.sizeBytes,
-    content: row.content,
+    content: file.content,
   };
 }

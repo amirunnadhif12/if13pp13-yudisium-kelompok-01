@@ -311,3 +311,9 @@ Migrasi `drizzle/0008_student_application_documents.sql` menambahkan dua tabel b
 - `POST /api/students/me/application`: menerima `multipart/form-data` (`periodId` dan `file:<unit>:<index>`), memeriksa CSRF `Origin`, kelengkapan item terhadap `requirementsSnapshot` periode aktif, batas 2 MB, serta *magic bytes* berkas. Menolak periode tutup (`409 YUDISIUM_PERIOD_CLOSED`) dan pengajuan ganda pada periode sama (`409 YUDISIUM_APPLICATION_EXISTS`).
 - `GET /api/documents/[documentId]`: mengembalikan berkas biner dengan `Cache-Control: no-store` dan `X-Content-Type-Options: nosniff` menggunakan guard `canAccessDocument` (hanya pemilik Mahasiswa, Verifikator unit/Prodi terkait, atau Admin; `403` untuk pihak lain).
 - UI Portal Mahasiswa (`src/components/dashboard/student-application-workspace.tsx` pada `src/app/dashboard/mahasiswa/page.tsx`) menyajikan formulir unggah berkas per 6 unit, status periode tutup, dialog konfirmasi kirim, serta ringkasan status 6 unit dan tautan berkas tersimpan.
+
+### Checklist Verifikator
+
+`GET /api/verifiers/yudisium-requirements/detail?applicationId=…&unit=…` hanya menerima unit penugasan sesuai sesi. Kaprodi juga dibatasi ke Program Studi penugasannya. Checklist mengambil snapshot saat pengajuan dikirim dan memasangkan metadata berkas berdasarkan indeks item, dengan nilai `null` untuk item tanpa berkas. Konten biner dibaca setelah otorisasi melalui endpoint dokumen yang sama. Gunakan `?download=1` untuk respons berformat lampiran.
+
+`waitingDays` dihitung dalam hari penuh dari pengiriman atau pengajuan ulang terakhir untuk unit tersebut, dengan minimum nol. Setelah unit memberi keputusan, durasi menjadi nol dan `statusTindakan` menjadi `sudah_diverifikasi`. Pengiriman menginisialisasi enam review, metadata dan isi berkas dalam satu transaksi. Batas unik yang sudah ada mencegah pengajuan ganda dan duplikasi item berkas.

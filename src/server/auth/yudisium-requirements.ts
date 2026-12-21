@@ -2,10 +2,10 @@ import { and, desc, eq, isNotNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   REQUIREMENT_INSTRUCTIONS_MAX, REQUIREMENT_NAME_MAX, REQUIREMENTS_PER_UNIT,
-  type PeriodRequirements, type Requirement,
+  type PeriodRequirements, type Requirement, type VerifierChecklist,
 } from "../../lib/yudisium-requirements";
 import type { Database } from "../db";
-import { applicationUnitReviews, users, yudisiumApplications, yudisiumPeriods } from "../db/schema";
+import { applicationDocuments, applicationUnitReviews, users, yudisiumApplications, yudisiumPeriods } from "../db/schema";
 import { isYudisiumPeriodOpen } from "../yudisium/period-status";
 import type { AuthConfig } from "./config";
 import { audit, endpoint, HttpError, ok, readInput } from "./http";
@@ -25,6 +25,7 @@ export const saveRequirementsInput = z.strictObject({
   expectedUpdatedAt: z.iso.datetime({ precision: 3 }),
   requirements: z.array(requirement).max(REQUIREMENTS_PER_UNIT),
 });
+export const verifierChecklistQuery = z.strictObject({ applicationId: periodId, unit: z.enum(verifierUnits) });
 const pageInput = z.coerce.number().int().min(1).max(10000);
 const pageSize = 20;
 const periods = yudisiumPeriods;
@@ -102,6 +103,53 @@ export function createYudisiumRequirementRoutes(db: Database, config: AuthConfig
         .where(scope.studyProgramCode ? eq(users.studyProgramCode, scope.studyProgramCode) : undefined)
         .orderBy(desc(applications.submittedAt), desc(applications.id)).limit(pageSize + 1).offset(offset);
       return paged(rows);
+    }),
+    verifierChecklist: endpoint(async (request) => {
+      const { principal } = await requireSession(auth, request.headers, "verifikator");
+      const params = new URL(request.url).searchParams;
+      const input = verifierChecklistQuery.safeParse(Object.fromEntries(params));
+      if (!input.success || params.size !== 2) throw new HttpError("VALIDATION_ERROR");
+      const { applicationId, unit } = input.data;
+      if (principal.verifierUnit !== unit) throw new HttpError("FORBIDDEN");
+
+      const [assignment] = unit === "kaprodi"
+        ? await db.select({ program: users.verifierStudyProgramCode }).from(users)
+          .where(and(eq(users.id, principal.id), eq(users.verifierUnit, unit)))
+        : [];
+      const scope = documentScope(principal, assignment?.program ?? undefined);
+      if (!scope?.unit) throw new HttpError("FORBIDDEN");
+      const reviews = applicationUnitReviews;
+      const docs = applicationDocuments;
+      const programFilter = scope.studyProgramCode ? eq(users.studyProgramCode, scope.studyProgramCode) : undefined;
+      const rows = await db.select({
+        id: applications.id, period: periods.name, student: users.name, nim: users.nim,
+        program: users.studyProgramCode,
+        requirements: sql<Requirement[]>`coalesce(${applications.requirementsSnapshot} -> ${unit}::text, '[]'::jsonb)`,
+        status: reviews.status, decidedAt: reviews.decidedAt,
+        waitingDays: sql<number>`case when ${reviews.status} = 'menunggu'
+          then greatest(0, floor(extract(epoch from (statement_timestamp() - coalesce(${reviews.resubmittedAt}, ${applications.submittedAt}))) / 86400))
+          else 0 end`.mapWith(Number),
+        document: { id: docs.id, fileName: docs.fileName, mimeType: docs.mimeType, sizeBytes: docs.sizeBytes, index: docs.requirementIndex },
+      }).from(applications)
+        .innerJoin(periods, eq(periods.id, applications.periodId))
+        .innerJoin(users, eq(users.id, applications.studentId))
+        .innerJoin(reviews, and(eq(reviews.applicationId, applications.id), eq(reviews.unit, unit)))
+        .leftJoin(docs, and(eq(docs.applicationId, applications.id), eq(docs.unit, unit), programFilter))
+        .where(eq(applications.id, applicationId));
+      const row = rows[0];
+      if (!row) throw new HttpError("ADMIN_APPLICATION_NOT_FOUND");
+      if (scope.studyProgramCode && row.program !== scope.studyProgramCode) throw new HttpError("FORBIDDEN");
+      const documents = new Map(rows.flatMap(({ document }) => {
+        if (!document) return [];
+        const { index, ...metadata } = document;
+        return [[index, metadata] as const];
+      }));
+      return ok({
+        id: row.id, unit, student: row.student, nim: row.nim, period: row.period,
+        status: row.status, decidedAt: row.decidedAt?.toISOString() ?? null, waitingDays: row.waitingDays,
+        statusTindakan: row.status === "menunggu" ? "belum_diverifikasi" : "sudah_diverifikasi",
+        items: row.requirements.map((requirement, index) => ({ ...requirement, document: documents.get(index) ?? null })),
+      } satisfies VerifierChecklist);
     }),
   };
 }

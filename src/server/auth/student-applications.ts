@@ -1,3 +1,4 @@
+import { z } from "zod";
 import {
   normalizeDocumentFileName,
   STUDENT_DOCUMENT_MAX_BYTES,
@@ -19,6 +20,7 @@ import type { SessionService } from "./session";
 const MAX_MULTIPART_FILES = 64;
 const MAX_SINGLE_UPLOAD_BUFFER_BYTES = 10 * 1024 * 1024;
 const DOCUMENT_PATH_PREFIX = "/api/documents/";
+export const documentQuery = z.strictObject({ download: z.literal("1").optional() });
 
 function extractDocumentId(request: Request): string {
   const { pathname } = new URL(request.url);
@@ -44,13 +46,13 @@ function extractDocumentId(request: Request): string {
   return trimmed;
 }
 
-function contentDispositionHeader(fileName: string): string {
+function contentDispositionHeader(fileName: string, download: boolean): string {
   const normalized = normalizeDocumentFileName(fileName);
   const asciiFallback =
     normalized.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_") ||
     "dokumen";
   const encoded = encodeURIComponent(normalized);
-  return `inline; filename="${asciiFallback}"; filename*=UTF-8''${encoded}`;
+  return `${download ? "attachment" : "inline"}; filename="${asciiFallback}"; filename*=UTF-8''${encoded}`;
 }
 
 export function createStudentApplicationRoutes(
@@ -161,6 +163,9 @@ export function createStudentApplicationRoutes(
     applicationDocument: endpoint(async (request) => {
       const { principal } = await requireSession(auth, request.headers);
       const documentId = extractDocumentId(request);
+      const params = new URL(request.url).searchParams;
+      const input = documentQuery.safeParse(Object.fromEntries(params));
+      if (!input.success || params.size > 1) throw new HttpError("VALIDATION_ERROR");
       const doc = await getAuthorizedDocumentContent(db, principal, documentId);
       if (!doc) {
         throw new HttpError("DOCUMENT_NOT_FOUND");
@@ -169,7 +174,7 @@ export function createStudentApplicationRoutes(
       const headers = new Headers({
         "Content-Type": doc.mimeType,
         "Content-Length": String(doc.sizeBytes),
-        "Content-Disposition": contentDispositionHeader(doc.fileName),
+        "Content-Disposition": contentDispositionHeader(doc.fileName, input.data.download === "1"),
         "Cache-Control": "no-store",
         "X-Content-Type-Options": "nosniff",
       });

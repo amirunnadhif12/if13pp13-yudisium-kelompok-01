@@ -29,3 +29,18 @@ export type VerifierRequirements = {
 };
 
 export type RequirementPage<T> = { rows: T[]; hasNext: boolean };
+
+export type VerifierChecklist = {
+  id: string;
+  unit: VerifierUnit;
+  student: string;
+  nim: string | null;
+  period: string;
+  status: "menunggu" | "disetujui" | "ditolak";
+  statusTindakan: "belum_diverifikasi" | "sudah_diverifikasi";
+  waitingDays: number;
+  decidedAt: string | null;
+  items: (Requirement & {
+    document: Pick<import("./student-applications").StudentApplicationDocument, "id" | "fileName" | "mimeType" | "sizeBytes"> | null;
+  })[];
+};
