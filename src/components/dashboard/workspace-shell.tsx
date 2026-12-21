@@ -151,11 +151,9 @@ function SidebarNav({
   onToggleDesktop?: () => void;
 }) {
   const { setOpenMobile } = Sidebar.useSidebar();
-  const { googleLinkStatus } = useAuth();
   const { attentionCount } = useAdminNavBadge();
   const reduced = useReducedMotion();
   const pathname = usePathname();
-  const canLink = pathname !== "/auth/link" && googleLinkStatus?.canLinkGoogle && !googleLinkStatus.googleLinked;
 
   const groups: NavGroup[] =
     role === "Admin"
@@ -311,36 +309,6 @@ function SidebarNav({
             </div>
           ))}
         </nav>
-
-        {canLink && (
-          <div className="mt-2 border-t pt-2">
-            {!compact ? (
-              <Link
-                href="/auth/link"
-                onClick={() => setOpenMobile(false)}
-                className={`control-focus flex min-h-(--workspace-control) shrink-0 items-center gap-2 rounded-md font-medium text-foreground/85 hover:bg-selection-surface/80 hover:text-foreground ${
-                  mobile ? "px-3" : "px-2.5"
-                }`}
-              >
-                <Link2 className="size-4 shrink-0" aria-hidden />
-                <span className="min-w-0 truncate">Tautkan Google</span>
-              </Link>
-            ) : (
-              <WorkspaceTooltip
-                label="Tautkan Google"
-                trigger={
-                  <Link
-                    href="/auth/link"
-                    aria-label="Tautkan Google"
-                    className="control-focus grid min-h-(--workspace-control) shrink-0 place-items-center rounded-md text-foreground/85 hover:bg-selection-surface/80 hover:text-foreground"
-                  >
-                    <Link2 className="size-4" aria-hidden />
-                  </Link>
-                }
-              />
-            )}
-          </div>
-        )}
       </div>
     </Sidebar.Highlight>
   );
