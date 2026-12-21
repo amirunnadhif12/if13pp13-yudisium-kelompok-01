@@ -415,7 +415,7 @@ function AccountMenu({
   const notify = useToast();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
-  const canLink = pathname !== "/auth/link" && googleLinkStatus?.canLinkGoogle && !googleLinkStatus.googleLinked;
+  const canLink = role !== "Verifikator" && pathname !== "/auth/link" && googleLinkStatus?.canLinkGoogle && !googleLinkStatus.googleLinked;
   const fallbackInitials = role.slice(0, 2).toUpperCase();
   const initials = getInitials(user?.name, fallbackInitials);
   const displayName = user?.name?.trim() || role;
@@ -505,6 +505,7 @@ function WorkspacePanels({
   role,
   title,
   navTitle,
+  detailLabel,
   dark,
   toggleTheme,
 }: {
@@ -513,6 +514,7 @@ function WorkspacePanels({
   role: string;
   title: string;
   navTitle: string;
+  detailLabel?: string;
   dark: boolean;
   toggleTheme: () => void;
 }) {
@@ -664,15 +666,21 @@ function WorkspacePanels({
 
                 <Breadcrumb aria-label="Lokasi halaman" className={isAdmin ? "md:hidden" : undefined}>
                   <BreadcrumbList className="text-xs">
-                    {!isMobile && title !== role && (
+                    {(!isMobile || detailLabel) && title !== role && (
                       <>
                         <BreadcrumbItem>{role}</BreadcrumbItem>
                         <BreadcrumbSeparator />
                       </>
                     )}
                     <BreadcrumbItem>
-                      <BreadcrumbPage className="font-medium md:font-normal">{title}</BreadcrumbPage>
+                      {detailLabel ? <span>{title}</span> : <BreadcrumbPage className="font-medium md:font-normal">{title}</BreadcrumbPage>}
                     </BreadcrumbItem>
+                    {detailLabel && <>
+                      <BreadcrumbSeparator />
+                      <BreadcrumbItem className="min-w-0">
+                        <BreadcrumbPage className="break-words">{detailLabel}</BreadcrumbPage>
+                      </BreadcrumbItem>
+                    </>}
                   </BreadcrumbList>
                 </Breadcrumb>
               </div>
@@ -707,12 +715,14 @@ export function WorkspaceShell({
   role,
   title,
   navTitle = title,
+  detailLabel,
 }: {
   children: ReactNode;
   path: string;
   role: string;
   title: string;
   navTitle?: string;
+  detailLabel?: string;
 }) {
   const [theme, setTheme] = useState<Theme>(() => {
     if (typeof window === "undefined") return "system";
@@ -751,6 +761,7 @@ export function WorkspaceShell({
             role={role}
             title={title}
             navTitle={navTitle}
+            detailLabel={detailLabel}
             dark={dark}
             toggleTheme={() => {
               const next = dark ? "light" : "dark";
