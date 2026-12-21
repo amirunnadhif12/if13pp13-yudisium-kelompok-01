@@ -12,8 +12,9 @@ const password = "Us05-Demo-Verifikator-146!";
 
 async function main() {
   const connection = process.env.DATABASE_URL;
-  const url = connection ? new URL(connection) : null;
-  if (process.env.NODE_ENV === "production" || !url || !url.hostname.endsWith(".pooler.supabase.com")
+  if (!connection) throw new Error("DATABASE_URL is required.");
+  const url = new URL(connection);
+  if (process.env.NODE_ENV === "production" || !url.hostname.endsWith(".pooler.supabase.com")
     || decodeURIComponent(url.username) !== `postgres.${projectRef}`) throw new Error("Target must be the approved Supabase development project.");
   const { db, close } = connectDatabase(connection);
   try {
