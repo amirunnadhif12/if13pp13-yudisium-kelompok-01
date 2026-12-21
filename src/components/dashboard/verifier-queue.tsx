@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { VerifierUnit } from "@/lib/auth-types";
 import type { RequirementPage, VerifierChecklist, VerifierRequirements } from "@/lib/yudisium-requirements";
 import { RequirementLoadState, RequirementPager, useRequirementData } from "./requirement-controls";
-import { WorkspaceCombobox, WorkspaceField } from "./workspace-controls";
+import { WorkspaceCombobox, WorkspaceField, WorkspaceTooltip } from "./workspace-controls";
 
 export const verifierRequirementsEndpoint = "/api/verifiers/yudisium-requirements";
 
@@ -33,17 +33,18 @@ const metrics = [
 ];
 const rowLayout = "grid min-w-0 grid-cols-2 items-start gap-x-3 gap-y-2 px-3 py-3 @4xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] @4xl:items-center @4xl:px-4 @4xl:py-2";
 
-export function ActionStatusBadge({ status, label }: { status: Status; label?: string }) {
+export function ActionStatusBadge({ status, label, compact = false }: { status: Status; label?: string; compact?: boolean }) {
   const verified = status === verifiedStatus;
   return (
-    <Badge className={`h-auto min-h-5 max-w-full whitespace-normal text-sm ${verified ? "bg-verified-surface text-verified-text" : "bg-revision-surface text-revision-text"}`}>
+    <Badge className={`h-auto min-h-5 max-w-full whitespace-normal ${compact ? "text-xs font-medium" : "text-sm"} ${verified ? "bg-verified-surface text-verified-text" : "bg-revision-surface text-revision-text"}`}>
       {verified ? <CheckCircle2 aria-hidden /> : <Clock aria-hidden />}
       {label ?? (verified ? "Sudah diverifikasi" : "Belum diverifikasi")}
     </Badge>
   );
 }
 
-export function WaitingDays({ days }: { days: number }) {
+export function WaitingDays({ days, compact = false }: { days: number; compact?: boolean }) {
+  if (compact) return <span className="font-sans text-[13px] text-muted-foreground tabular-nums">{days === 0 ? "Hari ini" : `Menunggu ${days} hari`}</span>;
   if (days === 0) return <span className="text-sm text-muted-foreground">Hari ini</span>;
   return <span className="text-sm text-muted-foreground">Menunggu <span className="font-mono tabular-nums">{days} hari</span></span>;
 }
@@ -168,26 +169,38 @@ export function VerifierQueue({ unit, onOpen }: { unit: VerifierUnit; onOpen: (i
                   const detail = details?.get(row.id);
                   const displayStatus = detail?.statusTindakan;
                   const verified = displayStatus === verifiedStatus;
+                  const total = detail?.items.length ?? 0;
+                  const uploaded = detail?.items.filter((item) => item.document).length ?? 0;
+                  const percent = total > 0 ? Math.round(uploaded / total * 100) : 0;
                   return (
                     <li className={rowLayout} key={row.id}>
                       <div className="col-span-2 min-w-0 @4xl:col-span-1">
-                        <p className="text-sm font-semibold wrap-anywhere">{row.student}</p>
+                        <p className="text-[13px] font-semibold wrap-anywhere">{row.student}</p>
                         {row.nim && <p className="font-mono text-xs text-muted-foreground tabular-nums wrap-anywhere">{row.nim}</p>}
                       </div>
-                      <div className="min-w-0 text-sm wrap-anywhere"><RowLabel>Periode</RowLabel>{row.period}</div>
+                      <div className="min-w-0 text-[13px] wrap-anywhere"><RowLabel>Periode</RowLabel>{row.period}</div>
                       <div className="min-w-0 @4xl:text-center"><RowLabel>Progres berkas</RowLabel>
-                        {detail?.items.length === 0 ? <span className="text-sm text-muted-foreground">Tanpa persyaratan</span>
-                          : detail ? <span className="font-mono text-sm tabular-nums">{detail.items.filter((item) => item.document).length}/{detail.items.length}</span>
+                        {detail?.items.length === 0 ? <span className="font-sans text-[13px] text-muted-foreground tabular-nums">Tanpa persyaratan</span>
+                          : detail ? (
+                            <WorkspaceTooltip label={`${uploaded} dari ${total} berkas terunggah (${percent}%)`} trigger={
+                              <span tabIndex={0} className="inline-flex max-w-full flex-col items-center gap-1 font-sans text-[13px] tabular-nums">
+                                <span>{uploaded}/{total}</span>
+                                <span aria-hidden="true" className="h-1.5 w-20 max-w-full overflow-hidden rounded-full bg-muted">
+                                  <span className={`block h-full rounded-full ${uploaded === total ? "bg-verified-text" : "bg-revision-text"}`} style={{ width: `${percent}%` }} />
+                                </span>
+                              </span>
+                            } />
+                          )
                           : <MetadataPlaceholder failed={detail === null} />}
                       </div>
                       <div className="col-span-2 flex flex-wrap items-center gap-1.5 @4xl:col-span-1 @4xl:justify-center"><RowLabel>Status</RowLabel>
-                        {displayStatus ? <ActionStatusBadge status={displayStatus} label={verified ? undefined : "Menunggu"} /> : <MetadataPlaceholder failed={detail === null} />}
+                        {displayStatus ? <ActionStatusBadge compact status={displayStatus} label={verified ? undefined : "Menunggu"} /> : <MetadataPlaceholder failed={detail === null} />}
                       </div>
                       <div className="min-w-0 self-center @4xl:text-center">
-                        {displayStatus === pendingStatus && detail ? <WaitingDays days={detail.waitingDays} /> : detail ? <span className="text-sm text-muted-foreground">Selesai</span> : <MetadataPlaceholder failed={detail === null} />}
+                        {displayStatus === pendingStatus && detail ? <WaitingDays compact days={detail.waitingDays} /> : detail ? <span className="font-sans text-[13px] text-muted-foreground tabular-nums">Selesai</span> : <MetadataPlaceholder failed={detail === null} />}
                       </div>
                       <Button variant={displayStatus === pendingStatus ? "default" : "outline"} size="sm"
-                        className="min-h-11 w-[132px] max-w-full justify-self-end @4xl:justify-self-center"
+                        className="min-h-11 w-[132px] max-w-full justify-self-end text-xs font-medium @4xl:justify-self-center"
                         aria-label={`${displayStatus === pendingStatus ? "Periksa" : "Lihat checklist"} ${row.student}`}
                         onClick={(event) => onOpen(row.id, event.currentTarget)}>
                         {displayStatus === pendingStatus ? "Periksa" : "Lihat checklist"}

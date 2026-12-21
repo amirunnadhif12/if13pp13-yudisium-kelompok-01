@@ -5,8 +5,9 @@ import { FileWarning } from "lucide-react";
 import Image from "next/image";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Skeleton } from "@/components/ui/skeleton";
 import type { VerifierChecklist } from "@/lib/yudisium-requirements";
+
+const previewShimmer = "relative w-full overflow-hidden rounded-md bg-zinc-200/80 dark:bg-zinc-800/80 motion-safe:after:absolute motion-safe:after:inset-0 motion-safe:after:animate-[shimmer_1.4s_ease-in-out_infinite] motion-safe:after:bg-linear-to-r after:from-transparent after:via-white/75 after:to-transparent dark:after:via-white/15";
 
 export default function VerifierDocumentPreview({ document, trigger, onClose }: {
   document: NonNullable<VerifierChecklist["items"][number]["document"]>;
@@ -66,8 +67,8 @@ export default function VerifierDocumentPreview({ document, trigger, onClose }: 
           <DialogDescription className="font-mono tabular-nums wrap-anywhere">{document.fileName}</DialogDescription>
         </DialogHeader>
         {!mimeType.startsWith("image/") && !result && <div role="status">
-          <span>Memuat pratinjau...</span>
-          <Skeleton className="h-[min(55dvh,34rem)] w-full" />
+          <span className="sr-only">Memuat pratinjau...</span>
+          <div aria-hidden="true" className={`${previewShimmer} h-[min(55dvh,34rem)]`} />
         </div>}
         {result && "error" in result ? (
           <div role="alert" className="flex flex-wrap items-center gap-3 rounded-md border p-4 text-sm">
@@ -77,7 +78,12 @@ export default function VerifierDocumentPreview({ document, trigger, onClose }: 
           </div>
         ) : mimeType.startsWith("image/") ? (
           <div className="relative h-[min(55dvh,34rem)] rounded-md bg-muted/40">
-            {!imageLoaded && <div role="status" className="absolute inset-0"><Skeleton className="h-full w-full" /><span className="absolute inset-0 grid place-items-center text-sm">Memuat pratinjau...</span></div>}
+            {!imageLoaded && (
+              <div role="status" className="absolute inset-0">
+                <span className="sr-only">Memuat pratinjau...</span>
+                <div aria-hidden="true" className={`${previewShimmer} h-full`} />
+              </div>
+            )}
             <Image key={attempt} ref={imageRef} unoptimized fill loading="eager" sizes="(max-width: 768px) 100vw, 720px" alt={document.fileName} src={endpoint} className="object-contain p-3"
               onLoad={() => setImageLoaded(true)}
               onError={() => setResult({ error: "Gambar tidak bisa ditampilkan." })} />
