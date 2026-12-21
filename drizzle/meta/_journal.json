@@ -57,6 +57,13 @@
       "when": 1797252996908,
       "tag": "0007_yudisium_requirements",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797768184175,
+      "tag": "0008_student_application_documents",
+      "breakpoints": true
     }
   ]
 }

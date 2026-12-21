@@ -295,3 +295,18 @@ Migrasi `drizzle/0006_application_verification_history.sql` menambahkan tabel `a
 `GET /api/admin/dashboard` memeriksa sesi Admin dan mengembalikan respons privat dengan `Cache-Control: no-store`. Tanpa `periodId`, periode yang sedang menerima pengajuan dipilih berdasarkan tanggal mulai, tanggal pembuatan, lalu ID. Bila tidak ada periode buka, respons berisi periode kosong dan statistik nol.
 
 Satu statement PostgreSQL menghitung statistik status pengajuan, antrean per unit, daftar perhatian, dan aktivitas untuk periode yang sama. Review yang belum dibuat dihitung sebagai menunggu. Daftar perhatian memuat maksimal 20 pengajuan tertua yang belum memiliki keputusan, revisi, maupun peristiwa verifikasi. Lama menunggu dihitung dalam hari penuh sejak pengajuan dikirim. Aktivitas memuat maksimal 10 entri terbaru dengan `applicationId` untuk tautan ke pemantauan pengajuan.
+
+## Pengajuan Yudisium dan Unggah Berkas Mahasiswa (#139)
+
+### Skema berkas dan migrasi
+
+Migrasi `drizzle/0008_student_application_documents.sql` menambahkan dua tabel ber-RLS untuk menyimpan berkas persyaratan pengajuan Mahasiswa secara langsung dan konsisten di PostgreSQL:
+
+- `application_documents`: metadata berkas per pengajuan dan item persyaratan (`application_id` FK cascade ke `yudisium_applications`, `unit`, `requirement_index`, `requirement_name`, `file_name`, `mime_type`, `size_bytes`, `uploaded_at`) dengan batas `CHECK` format (`application/pdf`, `image/jpeg`, `image/png`) dan ukuran maksimal `2 MB` (`2097152` byte) serta `UNIQUE (application_id, unit, requirement_index)`.
+- `application_document_contents`: konten biner `bytea` terpisah dengan FK cascade ke `application_documents` agar kueri daftar/ringkasan pengajuan tetap ringan tanpa membaca payload biner.
+
+### Endpoint, validasi, dan RBAC
+
+- `GET /api/students/me/application`: khusus Mahasiswa profil lengkap (`401` anonim, `403` non-Mahasiswa atau belum onboarding). Mengembalikan periode terbuka (`openPeriods`), penanda `alreadySubmitted`, progres 6 unit, dan metadata berkas pengajuan.
+- `POST /api/students/me/application`: menerima `multipart/form-data` (`periodId` dan `file:<unit>:<index>`), memeriksa CSRF `Origin`, kelengkapan item terhadap `requirementsSnapshot` periode aktif, batas 2 MB, serta *magic bytes* berkas. Menolak periode tutup (`409 YUDISIUM_PERIOD_CLOSED`) dan pengajuan ganda pada periode sama (`409 YUDISIUM_APPLICATION_EXISTS`).
+- `GET /api/documents/[documentId]`: mengembalikan berkas biner dengan `Cache-Control: no-store` dan `X-Content-Type-Options: nosniff` menggunakan guard `canAccessDocument` (hanya pemilik Mahasiswa, Verifikator unit/Prodi terkait, atau Admin; `403` untuk pihak lain).

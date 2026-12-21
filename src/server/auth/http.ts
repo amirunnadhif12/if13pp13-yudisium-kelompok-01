@@ -31,6 +31,7 @@ export const errors = {
   YUDISIUM_REVISION_CLOSED: [409, "Penerimaan ditutup. Revisi tidak dapat dikirim."],
   YUDISIUM_APPLICATION_EXISTS: [409, "Anda sudah mengirim pengajuan untuk periode ini."],
   YUDISIUM_REQUIREMENTS_LOCKED: [409, "Persyaratan dikunci. Pilih periode berikutnya."],
+  DOCUMENT_NOT_FOUND: [404, "Berkas pengajuan tidak ditemukan."],
   INVALID_OAUTH_STATE: [400, "Transaksi Google tidak valid atau sudah berakhir."],
 } as const;
 

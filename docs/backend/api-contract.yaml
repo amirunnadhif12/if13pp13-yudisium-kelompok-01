@@ -1298,6 +1298,127 @@ paths:
                           type: string
         '503':
           $ref: '#/components/responses/Unavailable'
+  /api/students/me/application:
+    get:
+      operationId: getStudentApplicationOverview
+      summary: Ambil periode terbuka dan daftar pengajuan Mahasiswa aktif
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200':
+          description: Ringkasan periode terbuka dan pengajuan Mahasiswa beserta status 6 unit dan metadata berkas.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/StudentApplicationOverview' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403':
+          description: Akses dibatasi untuk Mahasiswa dengan profil lengkap.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      operationId: submitStudentApplication
+      summary: Kirim pengajuan yudisium beserta berkas persyaratan
+      description: >-
+        Khusus Mahasiswa dengan profil lengkap. Memakai multipart/form-data dengan field periodId
+        dan berkas per slot persyaratan (file:<unit>:<index>).
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [periodId]
+              properties:
+                periodId: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '201':
+          description: Pengajuan yudisium beserta seluruh berkas tersimpan.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/StudentSubmittedApplication' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403':
+          description: Origin ditolak atau profil/role Mahasiswa tidak memenuhi syarat.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '404':
+          description: Periode yudisium tidak ditemukan.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '409':
+          description: Periode yudisium tutup atau pengajuan untuk periode ini sudah ada.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/documents/{documentId}:
+    get:
+      operationId: getApplicationDocument
+      summary: Pratinjau atau unduh berkas persyaratan pengajuan
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: documentId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 128 } }
+      responses:
+        '200':
+          description: Konten berkas biner (PDF, JPG, atau PNG).
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/png:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403':
+          description: Akses dokumen di luar cakupan RBAC.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '404':
+          description: Berkas pengajuan tidak ditemukan.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/students/me/profile:
     put:
       operationId: completeStudentProfile
@@ -2103,6 +2224,101 @@ components:
           type: string
           enum: [verifikator, mahasiswa]
         createdAt: { type: string, format: date-time }
+    RequirementItem:
+      type: object
+      additionalProperties: false
+      required: [name, instructions]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 90 }
+        instructions: { type: string, minLength: 1, maxLength: 220 }
+    PeriodRequirementsMap:
+      type: object
+      additionalProperties: false
+      properties:
+        perpustakaan: { type: array, items: { $ref: '#/components/schemas/RequirementItem' } }
+        akademik: { type: array, items: { $ref: '#/components/schemas/RequirementItem' } }
+        kaprodi: { type: array, items: { $ref: '#/components/schemas/RequirementItem' } }
+        keuangan: { type: array, items: { $ref: '#/components/schemas/RequirementItem' } }
+        laboratorium: { type: array, items: { $ref: '#/components/schemas/RequirementItem' } }
+        kemahasiswaan: { type: array, items: { $ref: '#/components/schemas/RequirementItem' } }
+    ApplicationProgressSummary:
+      type: object
+      additionalProperties: false
+      required: [overallStatus, approvedCount, pendingCount, rejectedCount, totalUnits, unitStatuses]
+      properties:
+        overallStatus: { type: string, enum: [menunggu, ditolak, lengkap] }
+        approvedCount: { type: integer, minimum: 0 }
+        pendingCount: { type: integer, minimum: 0 }
+        rejectedCount: { type: integer, minimum: 0 }
+        totalUnits: { type: integer, minimum: 1 }
+        unitStatuses:
+          type: object
+          additionalProperties: false
+          required: [perpustakaan, akademik, kaprodi, keuangan, laboratorium, kemahasiswaan]
+          properties:
+            perpustakaan: { type: string, enum: [menunggu, disetujui, ditolak] }
+            akademik: { type: string, enum: [menunggu, disetujui, ditolak] }
+            kaprodi: { type: string, enum: [menunggu, disetujui, ditolak] }
+            keuangan: { type: string, enum: [menunggu, disetujui, ditolak] }
+            laboratorium: { type: string, enum: [menunggu, disetujui, ditolak] }
+            kemahasiswaan: { type: string, enum: [menunggu, disetujui, ditolak] }
+    StudentApplicationDocument:
+      type: object
+      additionalProperties: false
+      required: [id, applicationId, unit, requirementIndex, requirementName, fileName, mimeType, sizeBytes, uploadedAt]
+      properties:
+        id: { type: string }
+        applicationId: { type: string }
+        unit: { type: string, enum: [perpustakaan, akademik, kaprodi, keuangan, laboratorium, kemahasiswaan] }
+        requirementIndex: { type: integer, minimum: 0 }
+        requirementName: { type: string }
+        fileName: { type: string }
+        mimeType: { type: string, enum: [application/pdf, image/jpeg, image/png] }
+        sizeBytes: { type: integer, minimum: 1 }
+        uploadedAt: { type: string, format: date-time }
+    StudentOpenPeriod:
+      type: object
+      additionalProperties: false
+      required: [id, code, name, startsAt, endsAt, requirements, alreadySubmitted]
+      properties:
+        id: { type: string }
+        code: { type: string }
+        name: { type: string }
+        startsAt: { type: [string, 'null'], format: date-time }
+        endsAt: { type: [string, 'null'], format: date-time }
+        requirements: { $ref: '#/components/schemas/PeriodRequirementsMap' }
+        alreadySubmitted: { type: boolean }
+    StudentSubmittedApplication:
+      type: object
+      additionalProperties: false
+      required: [id, periodId, periodCode, periodName, submittedAt, completedAt, requirementsSnapshot, progress, units, documents]
+      properties:
+        id: { type: string }
+        periodId: { type: string }
+        periodCode: { type: string }
+        periodName: { type: string }
+        submittedAt: { type: string, format: date-time }
+        completedAt: { type: [string, 'null'], format: date-time }
+        requirementsSnapshot: { $ref: '#/components/schemas/PeriodRequirementsMap' }
+        progress: { $ref: '#/components/schemas/ApplicationProgressSummary' }
+        units:
+          type: array
+          items: { $ref: '#/components/schemas/AdminApplicationUnitReview' }
+        documents:
+          type: array
+          items: { $ref: '#/components/schemas/StudentApplicationDocument' }
+    StudentApplicationOverview:
+      type: object
+      additionalProperties: false
+      required: [isOpen, openPeriods, applications]
+      properties:
+        isOpen: { type: boolean }
+        openPeriods:
+          type: array
+          items: { $ref: '#/components/schemas/StudentOpenPeriod' }
+        applications:
+          type: array
+          items: { $ref: '#/components/schemas/StudentSubmittedApplication' }
     OAuthBrowserError:
       type: string
       enum:
@@ -2159,6 +2375,7 @@ components:
                 - YUDISIUM_REVISION_CLOSED
                 - YUDISIUM_APPLICATION_EXISTS
                 - YUDISIUM_REQUIREMENTS_LOCKED
+                - DOCUMENT_NOT_FOUND
                 - ACCOUNT_FROZEN
                 - INVALID_OAUTH_STATE
               description: Kode stabil untuk client.

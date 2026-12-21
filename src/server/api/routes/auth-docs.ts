@@ -6,6 +6,7 @@ import {
   APPLICATION_VERIFICATION_EVENT_TYPES,
 } from "../../../lib/admin-applications";
 import { ADMIN_LINKED_PROVIDERS } from "../../../lib/admin-users";
+import { STUDENT_DOCUMENT_ALLOWED_MIME_TYPES } from "../../../lib/student-applications";
 import { REQUIREMENT_INSTRUCTIONS_MAX, REQUIREMENT_NAME_MAX, REQUIREMENTS_PER_UNIT } from "../../../lib/yudisium-requirements";
 import {
   adminApplicationDetailQuery,
@@ -173,6 +174,51 @@ const requirementGroups = z.partialRecord(z.enum(verifierUnits), requirementList
 const adminRequirements = z.strictObject({
   requirements: requirementGroups, updatedAt: z.iso.datetime(), locked: z.boolean(),
 });
+const studentApplicationDocument = z.strictObject({
+  id: z.string(),
+  applicationId: z.string(),
+  unit: z.enum(verifierUnits),
+  requirementIndex: z.number().int().nonnegative(),
+  requirementName: z.string(),
+  fileName: z.string(),
+  mimeType: z.enum(STUDENT_DOCUMENT_ALLOWED_MIME_TYPES),
+  sizeBytes: z.number().int().positive(),
+  uploadedAt: z.iso.datetime(),
+}).openapi("StudentApplicationDocument");
+const studentOpenPeriod = z.strictObject({
+  id: z.string(),
+  code: z.string(),
+  name: z.string(),
+  startsAt: z.iso.datetime().nullable(),
+  endsAt: z.iso.datetime().nullable(),
+  requirements: requirementGroups,
+  alreadySubmitted: z.boolean(),
+}).openapi("StudentOpenPeriod");
+const applicationProgressSummary = z.strictObject({
+  overallStatus: z.enum(APPLICATION_OVERALL_STATUSES),
+  approvedCount: z.number().int().nonnegative(),
+  pendingCount: z.number().int().nonnegative(),
+  rejectedCount: z.number().int().nonnegative(),
+  totalUnits: z.number().int().positive(),
+  unitStatuses: unitStatusesMap,
+}).openapi("ApplicationProgressSummary");
+const studentSubmittedApplication = z.strictObject({
+  id: z.string(),
+  periodId: z.string(),
+  periodCode: z.string(),
+  periodName: z.string(),
+  submittedAt: z.iso.datetime(),
+  completedAt: z.iso.datetime().nullable(),
+  requirementsSnapshot: requirementGroups,
+  progress: applicationProgressSummary,
+  units: z.array(adminApplicationUnitReview),
+  documents: z.array(studentApplicationDocument),
+}).openapi("StudentSubmittedApplication");
+const studentApplicationOverview = z.strictObject({
+  isOpen: z.boolean(),
+  openPeriods: z.array(studentOpenPeriod),
+  applications: z.array(studentSubmittedApplication),
+}).openapi("StudentApplicationOverview");
 const requirementPageQuery = z.object({ page: z.coerce.number().int().min(1).max(10000).optional() });
 const requirementReadErrors = {
   401: missingSession, 403: failure("FORBIDDEN"), 422: failure("VALIDATION_ERROR"), 503: unavailable,
@@ -507,6 +553,70 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
         rows: z.array(z.strictObject({ id: z.string(), period: z.string(), student: z.string(), nim: z.string().nullable(), requirements: requirementList })).max(20),
         hasNext: z.boolean(),
       })),
+    },
+  }));
+  registry.registerPath(createRoute({
+    method: "get", path: "/students/me/application", operationId: "getStudentApplicationOverview",
+    tags: ["Pengajuan Mahasiswa"], summary: "Ambil periode terbuka dan daftar pengajuan Mahasiswa aktif",
+    description: "Khusus Mahasiswa dengan profil lengkap. Mengembalikan periode terbuka, status pengajuan, progres 6 unit, dan metadata berkas terunggah.",
+    security: [session],
+    responses: {
+      200: success("Ringkasan periode terbuka dan pengajuan Mahasiswa.", studentApplicationOverview),
+      401: missingSession,
+      403: failure("FORBIDDEN"),
+      503: unavailable,
+    },
+  }));
+  registry.registerPath(createRoute({
+    method: "post", path: "/students/me/application", operationId: "submitStudentApplication",
+    tags: ["Pengajuan Mahasiswa"], summary: "Kirim pengajuan yudisium beserta berkas persyaratan",
+    description: "Khusus Mahasiswa dengan profil lengkap. Memakai multipart/form-data dengan field periodId dan file:<unit>:<index> untuk setiap persyaratan periode aktif.",
+    parameters: [originParameter],
+    security: [session],
+    request: {
+      body: {
+        required: true,
+        content: {
+          "multipart/form-data": {
+            schema: z.object({ periodId: z.string().min(1).max(128) }),
+          },
+        },
+      },
+    },
+    responses: {
+      201: success("Pengajuan yudisium dan berkas tersimpan.", studentSubmittedApplication),
+      400: failure("BAD_REQUEST"),
+      401: missingSession,
+      403: failure("CSRF_ORIGIN_REJECTED", "FORBIDDEN"),
+      404: failure("YUDISIUM_PERIOD_NOT_FOUND"),
+      409: failure("YUDISIUM_PERIOD_CLOSED", "YUDISIUM_APPLICATION_EXISTS"),
+      415: failure("UNSUPPORTED_MEDIA_TYPE"),
+      422: failure("VALIDATION_ERROR"),
+      429: throttled,
+      503: unavailable,
+    },
+  }));
+  registry.registerPath(createRoute({
+    method: "get", path: "/documents/{documentId}", operationId: "getApplicationDocument",
+    tags: ["Berkas Yudisium"], summary: "Pratinjau atau unduh berkas persyaratan pengajuan",
+    description: "Menggunakan guard canAccessDocument: hanya pemilik Mahasiswa, Verifikator unit/Prodi terkait, atau Admin.",
+    security: [session],
+    request: { params: z.object({ documentId: z.string().min(1).max(128) }) },
+    responses: {
+      200: {
+        description: "Konten berkas biner (PDF, JPG, atau PNG).",
+        headers: noStore,
+        content: {
+          "application/pdf": { schema: { type: "string", format: "binary" } },
+          "image/jpeg": { schema: { type: "string", format: "binary" } },
+          "image/png": { schema: { type: "string", format: "binary" } },
+        },
+      },
+      401: missingSession,
+      403: failure("FORBIDDEN"),
+      404: failure("DOCUMENT_NOT_FOUND"),
+      422: failure("VALIDATION_ERROR"),
+      503: unavailable,
     },
   }));
 }
