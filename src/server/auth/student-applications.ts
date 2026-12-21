@@ -179,7 +179,11 @@ export function createStudentApplicationRoutes(
         "X-Content-Type-Options": "nosniff",
       });
 
-      return new Response(new Uint8Array(doc.content), { status: 200, headers });
+      const { buffer, byteOffset, byteLength } = doc.content;
+      const body = buffer instanceof ArrayBuffer
+        ? new Uint8Array(buffer, byteOffset, byteLength)
+        : new Uint8Array(doc.content);
+      return new Response(body, { status: 200, headers });
     }),
   };
 }
