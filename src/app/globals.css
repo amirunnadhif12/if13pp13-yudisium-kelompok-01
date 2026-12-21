@@ -1,4 +1,9 @@
 @import "tailwindcss";
+
+input.auth-password-field::-ms-reveal,
+input.auth-password-field::-ms-clear {
+  display: none;
+}
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
