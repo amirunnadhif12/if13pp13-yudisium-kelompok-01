@@ -176,7 +176,7 @@ function SidebarNav({
       {!mobile && (
         <div
           className={`flex h-14 shrink-0 items-center border-b px-2 ${
-            compact ? "justify-center" : "justify-between gap-2 pl-3 pr-2"
+            compact ? "justify-center" : "justify-between gap-3 pl-3 pr-2"
           }`}
         >
           {compact ? (
@@ -196,15 +196,15 @@ function SidebarNav({
             />
           ) : (
             <>
-              <div role="img" aria-label="SIYudisium UISI" className="relative h-9 min-w-0 flex-1 overflow-hidden">
+              <div role="img" aria-label="SIYudisium UISI" className="min-w-0 flex-1">
                 <Image
                   src={dark ? "/assets/auth/LogoSIYudisium3.png" : "/assets/auth/LogoSIYudisium1.png"}
                   alt=""
                   width={709}
                   height={354}
-                  sizes="136px"
+                  sizes="80px"
                   loading="eager"
-                  className="absolute top-1/2 left-0 h-auto w-34 max-w-none -translate-y-1/2"
+                  className="h-10 w-auto max-w-[170px] object-contain object-left"
                 />
               </div>
               <WorkspaceTooltip
@@ -415,7 +415,7 @@ function AccountMenu({
   const notify = useToast();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
-  const canLink = pathname !== "/auth/link" && googleLinkStatus?.canLinkGoogle && !googleLinkStatus.googleLinked;
+  const canLink = role !== "Verifikator" && pathname !== "/auth/link" && googleLinkStatus?.canLinkGoogle && !googleLinkStatus.googleLinked;
   const fallbackInitials = role.slice(0, 2).toUpperCase();
   const initials = getInitials(user?.name, fallbackInitials);
   const displayName = user?.name?.trim() || role;
@@ -505,6 +505,7 @@ function WorkspacePanels({
   role,
   title,
   navTitle,
+  detailLabel,
   dark,
   toggleTheme,
 }: {
@@ -513,6 +514,7 @@ function WorkspacePanels({
   role: string;
   title: string;
   navTitle: string;
+  detailLabel?: string;
   dark: boolean;
   toggleTheme: () => void;
 }) {
@@ -554,17 +556,17 @@ function WorkspacePanels({
             render={<Slide direction="right" offset={280} transition={{ duration: reduced ? 0 : 0.18, ease: "easeOut" }} />}
             className="fixed inset-y-0 left-0 z-50 flex w-[clamp(264px,74vw,296px)] max-w-[calc(100vw-2rem)] flex-col border-r bg-background text-foreground data-closed:pointer-events-none"
           >
-            <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b px-3">
+            <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b px-3">
               <Dialog.Title className="sr-only">Menu</Dialog.Title>
-              <div role="img" aria-label="SIYudisium UISI" className="relative h-9 min-w-0 flex-1 overflow-hidden">
+              <div role="img" aria-label="SIYudisium UISI" className="min-w-0 flex-1">
                 <Image
                   src={dark ? "/assets/auth/LogoSIYudisium3.png" : "/assets/auth/LogoSIYudisium1.png"}
                   alt=""
                   width={709}
                   height={354}
-                  sizes="136px"
+                  sizes="80px"
                   loading="eager"
-                  className="absolute top-1/2 left-0 h-auto w-34 max-w-none -translate-y-1/2"
+                  className="h-10 w-auto max-w-[170px] object-contain object-left"
                 />
               </div>
               <Dialog.Close
@@ -664,15 +666,21 @@ function WorkspacePanels({
 
                 <Breadcrumb aria-label="Lokasi halaman" className={isAdmin ? "md:hidden" : undefined}>
                   <BreadcrumbList className="text-xs">
-                    {!isMobile && title !== role && (
+                    {(!isMobile || detailLabel) && title !== role && (
                       <>
                         <BreadcrumbItem>{role}</BreadcrumbItem>
                         <BreadcrumbSeparator />
                       </>
                     )}
                     <BreadcrumbItem>
-                      <BreadcrumbPage className="font-medium md:font-normal">{title}</BreadcrumbPage>
+                      {detailLabel ? <span>{title}</span> : <BreadcrumbPage className="font-medium md:font-normal">{title}</BreadcrumbPage>}
                     </BreadcrumbItem>
+                    {detailLabel && <>
+                      <BreadcrumbSeparator />
+                      <BreadcrumbItem className="min-w-0">
+                        <BreadcrumbPage className="break-words">{detailLabel}</BreadcrumbPage>
+                      </BreadcrumbItem>
+                    </>}
                   </BreadcrumbList>
                 </Breadcrumb>
               </div>
@@ -707,12 +715,14 @@ export function WorkspaceShell({
   role,
   title,
   navTitle = title,
+  detailLabel,
 }: {
   children: ReactNode;
   path: string;
   role: string;
   title: string;
   navTitle?: string;
+  detailLabel?: string;
 }) {
   const [theme, setTheme] = useState<Theme>(() => {
     if (typeof window === "undefined") return "system";
@@ -751,6 +761,7 @@ export function WorkspaceShell({
             role={role}
             title={title}
             navTitle={navTitle}
+            detailLabel={detailLabel}
             dark={dark}
             toggleTheme={() => {
               const next = dark ? "light" : "dark";

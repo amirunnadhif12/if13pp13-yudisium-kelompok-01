@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { AuthConfig } from "../../src/server/auth/config";
 import { createAuthMetaRoutes } from "../../src/server/auth/routes";
 import type { Database } from "../../src/server/db";
 import {
   applicationDocuments,
+  applicationUnitReviews,
   users,
   yudisiumApplications,
   yudisiumPeriods,
@@ -290,6 +291,48 @@ export async function studentApplicationCases(
     // Duplicate submission for the same period -> 409 YUDISIUM_APPLICATION_EXISTS
     const dupRes = await submitMultipart(409, peerSignedIn.session, validForm);
     assert.equal(dupRes.error.code, "YUDISIUM_APPLICATION_EXISTS");
+    const reviewScope = eq(applicationUnitReviews.applicationId, created.data.id);
+    const reviews = await db.select({ unit: applicationUnitReviews.unit, status: applicationUnitReviews.status })
+      .from(applicationUnitReviews).where(reviewScope);
+    assert.equal(new Set(reviews.map((review) => review.unit)).size, 6);
+    assert.ok(reviews.every((review) => review.status === "menunggu"));
+
+    const checklistPath = "/api/verifiers/yudisium-requirements/detail";
+    async function checklist(status: number, session: string[] = [], unit = "perpustakaan", applicationId = created.data.id) {
+      const query = new URLSearchParams({ applicationId, unit });
+      const response = await routes.verifierChecklist(new Request(`${origin}${checklistPath}?${query}`, {
+        headers: { Cookie: session.join("; ") },
+      }));
+      assert.equal(response.status, status, await response.clone().text());
+      assert.equal(response.headers.get("Cache-Control"), "no-store");
+      await assertContract(checklistPath, "GET", response);
+      return response.json();
+    }
+    await checklist(401);
+    await checklist(403, peerSignedIn.session);
+    await checklist(403, accounts.verifier.session, "kaprodi");
+    await checklist(403, kaprodiSi.session, "kaprodi");
+    await checklist(422, accounts.verifier.session, "invalid");
+    await checklist(404, accounts.verifier.session, "perpustakaan", "unknown-checklist");
+    const day = 86_400_000;
+    const perpusReview = and(reviewScope, eq(applicationUnitReviews.unit, "perpustakaan"));
+    await db.update(yudisiumApplications).set({ submittedAt: new Date(Date.now() - 3.1 * day) })
+      .where(eq(yudisiumApplications.id, created.data.id));
+    const initialChecklist = (await checklist(200, accounts.verifier.session)).data;
+    assert.equal(initialChecklist.waitingDays, 3);
+    assert.equal(initialChecklist.statusTindakan, "belum_diverifikasi");
+    assert.deepEqual(initialChecklist.items.map((item: { document: { id: string } }) => item.document.id), [perpusDoc.id]);
+    await db.update(applicationUnitReviews).set({ resubmittedAt: new Date(Date.now() - 1.1 * day) }).where(perpusReview);
+    assert.equal((await checklist(200, accounts.verifier.session)).data.waitingDays, 1);
+    await db.update(applicationUnitReviews).set({ resubmittedAt: new Date(Date.now() + day) }).where(perpusReview);
+    assert.equal((await checklist(200, accounts.verifier.session)).data.waitingDays, 0);
+    await db.update(applicationUnitReviews).set({ status: "disetujui", decidedAt: new Date() }).where(perpusReview);
+    const decided = (await checklist(200, accounts.verifier.session)).data;
+    assert.equal(decided.statusTindakan, "sudah_diverifikasi");
+    assert.equal(decided.waitingDays, 0);
+    const untouched = await db.select({ unit: applicationUnitReviews.unit }).from(applicationUnitReviews)
+      .where(and(reviewScope, eq(applicationUnitReviews.status, "menunggu")));
+    assert.equal(untouched.length, 5);
 
     // Overview now reflects alreadySubmitted: true and lists the submitted application
     const afterSubmit = await overview(200, peerSignedIn.session);
@@ -332,6 +375,11 @@ export async function studentApplicationCases(
 
     // Perpustakaan verifier can access perpustakaan document, NOT kaprodi document
     await fetchDocument(200, accounts.verifier.session, perpusDoc.id);
+    const download = await routes.applicationDocument(new Request(`${origin}/api/documents/${perpusDoc.id}?download=1`, {
+      headers: { Cookie: accounts.verifier.session.join("; ") },
+    }));
+    assert.equal(download.status, 200);
+    assert.match(download.headers.get("content-disposition") ?? "", /^attachment;/);
     await fetchDocument(403, accounts.verifier.session, kaprodiDoc.id);
 
     // Kaprodi SI cannot access IF student's kaprodi document

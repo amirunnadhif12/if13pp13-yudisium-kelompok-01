@@ -16,7 +16,8 @@ import {
 import { adminAccountActionInput, adminAssignmentInput, adminCreateInput, adminUserDetailQuery, adminUserQuery } from "../../auth/admin-users";
 import { errors } from "../../auth/http";
 import { adminDashboardQuery, adminDashboardResponse } from "../../auth/admin-dashboard";
-import { saveRequirementsInput } from "../../auth/yudisium-requirements";
+import { documentQuery } from "../../auth/student-applications";
+import { saveRequirementsInput, verifierChecklistQuery } from "../../auth/yudisium-requirements";
 import { roles, verifierUnits } from "../../auth/policy";
 import { emailCodeInput, emptyInput, linkInput, requestPasswordResetInput, resetPasswordInput, signInInput, signUpInput, studentProfileInput } from "../../auth/validation";
 import { authorizationStart, callbackQuery, currentUser, errorBody, signUpResult } from "../schemas/auth";
@@ -556,6 +557,24 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
     },
   }));
   registry.registerPath(createRoute({
+    method: "get", path: "/verifiers/yudisium-requirements/detail", operationId: "getVerifierChecklist",
+    tags: ["Persyaratan Yudisium"], summary: "Ambil checklist dan metadata berkas untuk unit penugasan",
+    security: [session], request: { query: verifierChecklistQuery },
+    responses: {
+      ...requirementReadErrors,
+      404: failure("ADMIN_APPLICATION_NOT_FOUND"),
+      200: success("Checklist unit dan durasi menunggu.", z.strictObject({
+        id: z.string(), unit: z.enum(verifierUnits), student: z.string(), nim: z.string().nullable(), period: z.string(),
+        status: z.enum(APPLICATION_UNIT_STATUSES), statusTindakan: z.enum(["belum_diverifikasi", "sudah_diverifikasi"]),
+        waitingDays: z.number().int().nonnegative(), decidedAt: z.iso.datetime().nullable(),
+        items: z.array(z.strictObject({
+          name: z.string(), instructions: z.string(),
+          document: studentApplicationDocument.pick({ id: true, fileName: true, mimeType: true, sizeBytes: true }).nullable(),
+        })).max(REQUIREMENTS_PER_UNIT),
+      })),
+    },
+  }));
+  registry.registerPath(createRoute({
     method: "get", path: "/students/me/application", operationId: "getStudentApplicationOverview",
     tags: ["Pengajuan Mahasiswa"], summary: "Ambil periode terbuka dan daftar pengajuan Mahasiswa aktif",
     description: "Khusus Mahasiswa dengan profil lengkap. Mengembalikan periode terbuka, status pengajuan, progres 6 unit, dan metadata berkas terunggah.",
@@ -601,7 +620,7 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
     tags: ["Berkas Yudisium"], summary: "Pratinjau atau unduh berkas persyaratan pengajuan",
     description: "Menggunakan guard canAccessDocument: hanya pemilik Mahasiswa, Verifikator unit/Prodi terkait, atau Admin.",
     security: [session],
-    request: { params: z.object({ documentId: z.string().min(1).max(128) }) },
+    request: { params: z.object({ documentId: z.string().min(1).max(128) }), query: documentQuery },
     responses: {
       200: {
         description: "Konten berkas biner (PDF, JPG, atau PNG).",

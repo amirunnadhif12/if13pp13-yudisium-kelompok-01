@@ -47,7 +47,7 @@ export function AuthField({ id, label, labelAction, error, feedback, type, disab
           disabled={disabled}
           aria-invalid={Boolean(error)}
           aria-describedby={describedBy || undefined}
-          className={cn(passwordField && "pr-12", className)}
+          className={cn(passwordField && "auth-password-field pr-12", className)}
           onFocus={(event) => {
             tooltipActions.current?.close();
             props.onFocus?.(event);

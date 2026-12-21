@@ -993,6 +993,61 @@ paths:
         '403': { $ref: '#/components/responses/YudisiumRequirementsError' }
         '422': { $ref: '#/components/responses/YudisiumRequirementsError' }
         '503': { $ref: '#/components/responses/YudisiumRequirementsError' }
+  /api/verifiers/yudisium-requirements/detail:
+    get:
+      operationId: getVerifierChecklist
+      summary: Checklist dan metadata berkas khusus unit penugasan
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: applicationId, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 128 } }
+        - { name: unit, in: query, required: true, schema: { enum: [perpustakaan, akademik, kaprodi, keuangan, laboratorium, kemahasiswaan] } }
+      responses:
+        '200':
+          description: Checklist unit dan durasi menunggu.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [id, unit, student, nim, period, status, statusTindakan, waitingDays, decidedAt, items]
+                    properties:
+                      id: { type: string }
+                      unit: { enum: [perpustakaan, akademik, kaprodi, keuangan, laboratorium, kemahasiswaan] }
+                      student: { type: string }
+                      nim: { type: [string, 'null'] }
+                      period: { type: string }
+                      status: { enum: [menunggu, disetujui, ditolak] }
+                      statusTindakan: { enum: [belum_diverifikasi, sudah_diverifikasi] }
+                      waitingDays: { type: integer, minimum: 0 }
+                      decidedAt: { type: [string, 'null'], format: date-time }
+                      items:
+                        type: array
+                        maxItems: 8
+                        items:
+                          type: object
+                          additionalProperties: false
+                          required: [name, instructions, document]
+                          properties:
+                            name: { type: string }
+                            instructions: { type: string }
+                            document:
+                              type: [object, 'null']
+                              additionalProperties: false
+                              required: [id, fileName, mimeType, sizeBytes]
+                              properties:
+                                id: { type: string }
+                                fileName: { type: string }
+                                mimeType: { enum: [application/pdf, image/jpeg, image/png] }
+                                sizeBytes: { type: integer, minimum: 1 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/YudisiumRequirementsError' }
+        '404': { $ref: '#/components/responses/YudisiumRequirementsError' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/admin/yudisium-periods:
     get:
       operationId: listYudisiumPeriods
@@ -1390,6 +1445,7 @@ paths:
       security: [{ sessionCookie: [] }]
       parameters:
         - { name: documentId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 128 } }
+        - { name: download, in: query, schema: { type: string, const: '1' } }
       responses:
         '200':
           description: Konten berkas biner (PDF, JPG, atau PNG).

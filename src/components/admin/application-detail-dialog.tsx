@@ -21,7 +21,7 @@ const detailDateTime = new Intl.DateTimeFormat("id-ID", {
 });
 
 function ReviewDate({ value }: { value: string }) {
-  return <time dateTime={value} className="tabular-nums">{detailDateTime.format(new Date(value))} WIB</time>;
+  return <time dateTime={value} className="font-mono tabular-nums">{detailDateTime.format(new Date(value))} WIB</time>;
 }
 
 function UnitReviewCard({ review }: { review: UnitReviewState }) {
