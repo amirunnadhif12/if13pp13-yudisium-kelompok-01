@@ -106,7 +106,7 @@ function VerificationHistoryItem({
           </div>
           <time
             dateTime={event.createdAt}
-            className="text-xs leading-5 text-muted-foreground tabular-nums"
+            className="font-mono text-xs leading-5 text-muted-foreground tabular-nums"
           >
             {historyDateTime.format(new Date(event.createdAt))} WIB
           </time>

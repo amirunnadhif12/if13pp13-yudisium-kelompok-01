@@ -165,7 +165,7 @@ function Metrics({ data }: { data: Dashboard }) {
               </span>
             </div>
             <div className="space-y-1">
-              <span className="block text-2xl leading-8 font-semibold tracking-tight tabular-nums sm:text-3xl">
+              <span className="block font-mono text-2xl leading-8 font-semibold tracking-tight tabular-nums sm:text-3xl">
                 {number.format(data.statistics[stat])}
               </span>
               <span className="block text-xs leading-4 text-muted-foreground tabular-nums">
@@ -264,7 +264,7 @@ function DashboardLists({ data }: { data: Dashboard }) {
                       {application.nim && <span className="block font-mono text-xs text-muted-foreground">{application.nim}</span>}
                     </span>
                     <span className="max-w-[48%] shrink-0 text-right text-xs text-muted-foreground">
-                      <span className="block font-medium text-foreground tabular-nums">{number.format(application.waitingDays)} hari</span>
+                      <span className="block font-medium text-foreground"><span className="font-mono tabular-nums">{number.format(application.waitingDays)}</span> hari</span>
                       Belum diperiksa
                     </span>
                   </MonitoringLink>
@@ -325,7 +325,7 @@ function DashboardLists({ data }: { data: Dashboard }) {
                           </span>
                         </span>
                         <span className="mt-0.5 block text-xs/4 text-muted-foreground">
-                          {activity.actorName} · <time dateTime={activity.createdAt}>{dateTime.format(new Date(activity.createdAt))} WIB</time>
+                          {activity.actorName} · <time dateTime={activity.createdAt} className="font-mono tabular-nums">{dateTime.format(new Date(activity.createdAt))} WIB</time>
                         </span>
                       </span>
                     </span>

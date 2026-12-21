@@ -29,54 +29,54 @@ colors:
   rejected-surface: "#FDEFF1"
 typography:
   auth-heading:
-    fontFamily: "Inter Variable, Inter, system-ui, sans-serif"
+    fontFamily: "Geist Sans, system-ui, sans-serif"
     fontSize: "1.75rem"
     lineHeight: "2.25rem"
     fontWeight: 650
     letterSpacing: "-0.02em"
   workspace-heading:
-    fontFamily: "Inter Variable, Inter, system-ui, sans-serif"
+    fontFamily: "Geist Sans, system-ui, sans-serif"
     fontSize: "1.25rem"
     lineHeight: "1.75rem"
     fontWeight: 600
     letterSpacing: "-0.015em"
   section-heading:
-    fontFamily: "Inter Variable, Inter, system-ui, sans-serif"
+    fontFamily: "Geist Sans, system-ui, sans-serif"
     fontSize: "1.125rem"
     lineHeight: "1.5rem"
     fontWeight: 600
   workspace-section-heading:
-    fontFamily: "Inter Variable, Inter, system-ui, sans-serif"
+    fontFamily: "Geist Sans, system-ui, sans-serif"
     fontSize: "1rem"
     lineHeight: "1.5rem"
     fontWeight: 600
   workspace-body:
-    fontFamily: "Inter Variable, Inter, system-ui, sans-serif"
+    fontFamily: "Geist Sans, system-ui, sans-serif"
     fontSize: "0.8125rem"
     lineHeight: "1.25rem"
     fontWeight: 400
   form-body:
-    fontFamily: "Inter Variable, Inter, system-ui, sans-serif"
+    fontFamily: "Geist Sans, system-ui, sans-serif"
     fontSize: "1rem"
     lineHeight: "1.5rem"
     fontWeight: 400
   body:
-    fontFamily: "Inter Variable, Inter, system-ui, sans-serif"
+    fontFamily: "Geist Sans, system-ui, sans-serif"
     fontSize: "0.875rem"
     lineHeight: "1.25rem"
     fontWeight: 400
   label:
-    fontFamily: "Inter Variable, Inter, system-ui, sans-serif"
+    fontFamily: "Geist Sans, system-ui, sans-serif"
     fontSize: "0.875rem"
     lineHeight: "1.25rem"
     fontWeight: 600
   table-heading:
-    fontFamily: "Inter Variable, Inter, system-ui, sans-serif"
+    fontFamily: "Geist Sans, system-ui, sans-serif"
     fontSize: "0.8125rem"
     lineHeight: "1.25rem"
     fontWeight: 600
   caption:
-    fontFamily: "Inter Variable, Inter, system-ui, sans-serif"
+    fontFamily: "Geist Sans, system-ui, sans-serif"
     fontSize: "0.8125rem"
     lineHeight: "1.25rem"
     fontWeight: 400
@@ -170,7 +170,7 @@ Gunakan label teks pada setiap status. Ikon dapat mempercepat pemindaian. Pertah
 
 ## Typography
 
-Gunakan **Inter Variable** untuk judul, navigasi, label, form, tombol, dan data tabel. Tracking negatif tipis berlaku pada judul halaman. Gunakan tracking normal untuk isi agar mudah dibaca pada ukuran kecil. Tetapkan bahasa antarmuka ke bahasa Indonesia dan gunakan kapitalisasi kalimat untuk label.
+Gunakan **Geist Sans** (`font-sans`) untuk judul, navigasi, label, form, tombol, status, dan petunjuk. Gunakan **Geist Mono** (`font-mono tabular-nums`) untuk NIM, ID pengajuan, metadata berkas, angka KPI, durasi menunggu, progres checklist, dan waktu verifikasi. Gunakan tracking negatif tipis untuk judul halaman dan tracking normal untuk isi. Gunakan kapitalisasi kalimat pada label berbahasa Indonesia.
 
 Gunakan **Geist Mono** khusus untuk tampilan NIM dan ID pengajuan. Naikkan ukuran identifier ke `14/20px` pada form atau detail bila perlu. Simpan petunjuk dan alasan revisi dalam sans karena keduanya perlu dibaca sebagai kalimat.
 

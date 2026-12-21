@@ -486,7 +486,7 @@ export function StatusDistributionDonutChart({
                   <span className="text-[11px] leading-4 font-medium text-muted-foreground">
                     {highlighted.shortLabel}
                   </span>
-                  <span className="text-2xl leading-7 font-semibold tracking-tight tabular-nums">
+                  <span className="font-mono text-2xl leading-7 font-semibold tracking-tight tabular-nums">
                     {percentFormat.format(highlighted.percentage)}%
                   </span>
                   <span className="mt-0.5 text-[11px] leading-3 text-muted-foreground tabular-nums">
@@ -505,7 +505,7 @@ export function StatusDistributionDonutChart({
                   <span className="text-[11px] leading-4 font-medium text-muted-foreground">
                     Selesai
                   </span>
-                  <span className="text-2xl leading-7 font-semibold tracking-tight tabular-nums">
+                  <span className="font-mono text-2xl leading-7 font-semibold tracking-tight tabular-nums">
                     {percentFormat.format(completionPercentage)}%
                   </span>
                   <span className="mt-0.5 text-[11px] leading-3 text-muted-foreground tabular-nums">

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ProtectedRouteGuard } from "@/components/auth/route-guard";
 import { PortalShell } from "@/components/dashboard/portal-shell";
-import { PortalYudisiumRequirements } from "@/components/dashboard/portal-yudisium-requirements";
+import { VerifierUnitChecklist } from "@/components/dashboard/verifier-unit-checklist";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   isValidVerifierUnit,
@@ -35,8 +35,9 @@ async function VerifikatorUnitContent({
       <PortalShell
         portalTitle={unitLabel}
         roleBadge="Verifikator"
+        showIdentity={false}
       >
-        <PortalYudisiumRequirements role="verifier" />
+        <VerifierUnitChecklist unit={unit} />
       </PortalShell>
     </ProtectedRouteGuard>
   );
