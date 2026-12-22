@@ -8,6 +8,7 @@ import { createAdminDashboardRoute } from "./admin-dashboard";
 import { createStudentApplicationRoutes } from "./student-applications";
 import { createYudisiumPeriodRoutes } from "./yudisium-periods";
 import { createYudisiumRequirementRoutes } from "./yudisium-requirements";
+import { createVerifierApplicationRoutes } from "./verifier-applications";
 import { createAdminUserRoutes } from "./admin-users";
 import { createLocalUser, verifyLocalPassword } from "./credentials";
 import type { SendPasswordReset, SendVerificationCode } from "./email-delivery";
@@ -167,6 +168,7 @@ export function createAuthMetaRoutes(db: Database, config: AuthConfig) {
     adminDashboard: createAdminDashboardRoute(db, auth),
     ...createYudisiumPeriodRoutes(db, config, auth),
     ...createYudisiumRequirementRoutes(db, config, auth),
+    ...createVerifierApplicationRoutes(db, config, auth),
     ...createStudentApplicationRoutes(db, config, auth),
     googleLinkStatus: endpoint(async (request) => {
       const { principal } = await requireSession(auth, request.headers);
