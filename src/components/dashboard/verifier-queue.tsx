@@ -1,228 +1,345 @@
 "use client";
 
-import { CheckCircle2, Clock, ListChecks, Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Dialog } from "@animate-ui/react/primitives/base-ui/dialog";
+import { Progress } from "@animate-ui/react/primitives/base-ui/progress";
+import { Select } from "@animate-ui/react/primitives/base-ui/select";
+import { Tabs } from "@animate-ui/react/primitives/base-ui/tabs";
+import { Slide } from "@animate-ui/react/primitives/effects/slide";
+import { Root as Pagination } from "@animate-ui/react/primitives/pagination";
+import { SlidingNumber } from "@animate-ui/react/primitives/texts/sliding-number";
+import { Dialog as BaseDialog } from "@base-ui/react/dialog";
+import { CheckCircle2, ChevronDown, CircleX, Clock, Search, SlidersHorizontal, X } from "lucide-react";
+import { useReducedMotion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
+import { useAuth } from "@/components/auth/auth-provider";
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Empty, EmptyDescription, EmptyTitle } from "@/components/ui/empty";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Empty, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { VerifierUnit } from "@/lib/auth-types";
-import type { RequirementPage, VerifierChecklist, VerifierRequirements } from "@/lib/yudisium-requirements";
-import { RequirementLoadState, RequirementPager, useRequirementData } from "./requirement-controls";
-import { WorkspaceCombobox, WorkspaceField, WorkspaceTooltip } from "./workspace-controls";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
+import {
+  listUrl, queueStatuses, rememberVerifierReturn, shimmer, updateQueueUrl, useVerifierData,
+  type QueueFilters, type QueueStatus, type UnitStatus, type VerifierList, type VerifierRequestError,
+} from "./verifier-applications-data";
+import { WorkspaceTooltip } from "./workspace-controls";
 
-export const verifierRequirementsEndpoint = "/api/verifiers/yudisium-requirements";
+const labels = { all: "Total", menunggu: "Menunggu", disetujui: "Disetujui", ditolak: "Ditolak" };
+const statusStyle = {
+  menunggu: { icon: Clock, className: "bg-revision-surface text-revision-text" },
+  disetujui: { icon: CheckCircle2, className: "bg-verified-surface text-verified-text" },
+  ditolak: { icon: CircleX, className: "bg-rejected-surface text-rejected-text" },
+};
+const defaultFilters: QueueFilters = { q: "", status: "all", periodId: "", page: 1, pageSize: "20" };
+const statusOptions = queueStatuses.map((value) => ({ value, label: value === "all" ? "Semua" : labels[value] }));
 
-export function verifierChecklistUrl(unit: VerifierUnit, applicationId: string) {
-  return `${verifierRequirementsEndpoint}/detail?${new URLSearchParams({ unit, applicationId })}`;
-}
-
-type Status = VerifierChecklist["statusTindakan"];
-const pendingStatus = "belum_diverifikasi";
-const verifiedStatus = "sudah_diverifikasi";
-const statusOptions = [
-  { value: "", label: "Semua status" },
-  { value: pendingStatus, label: "Menunggu" },
-  { value: verifiedStatus, label: "Sudah diverifikasi" },
-];
-const metrics = [
-  { label: "Total antrean", icon: ListChecks, tone: "bg-muted text-muted-foreground" },
-  { label: "Menunggu verifikasi", icon: Clock, tone: "bg-revision-surface text-revision-text" },
-  { label: "Sudah diverifikasi", icon: CheckCircle2, tone: "bg-verified-surface text-verified-text" },
-];
-const rowLayout = "grid min-w-0 grid-cols-2 items-start gap-x-3 gap-y-2 px-3 py-3 @4xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] @4xl:items-center @4xl:px-4 @4xl:py-2";
-
-export function ActionStatusBadge({ status, label, compact = false }: { status: Status; label?: string; compact?: boolean }) {
-  const verified = status === verifiedStatus;
+export function ActionStatusBadge({ status }: { status: UnitStatus }) {
+  const { icon: Icon, className } = statusStyle[status];
   return (
-    <Badge className={`h-auto min-h-5 max-w-full whitespace-normal ${compact ? "text-xs font-medium" : "text-sm"} ${verified ? "bg-verified-surface text-verified-text" : "bg-revision-surface text-revision-text"}`}>
-      {verified ? <CheckCircle2 aria-hidden /> : <Clock aria-hidden />}
-      {label ?? (verified ? "Sudah diverifikasi" : "Belum diverifikasi")}
+    <Badge className={cn("h-auto max-w-full items-start whitespace-normal py-1 text-left text-xs leading-4 font-medium", className)}>
+      <Icon className="mt-0.5 shrink-0" aria-hidden />
+      <span>{status === "menunggu" ? "Belum diverifikasi" : "Sudah diverifikasi"} · {labels[status]}</span>
     </Badge>
   );
 }
 
-export function WaitingDays({ days, compact = false }: { days: number; compact?: boolean }) {
-  if (compact) return <span className="font-sans text-[13px] text-muted-foreground tabular-nums">{days === 0 ? "Hari ini" : `Menunggu ${days} hari`}</span>;
-  if (days === 0) return <span className="text-sm text-muted-foreground">Hari ini</span>;
-  return <span className="text-sm text-muted-foreground">Menunggu <span className="font-mono tabular-nums">{days} hari</span></span>;
+export function WaitingDays({ days, showPrefix = false }: { days: number | null; showPrefix?: boolean }) {
+  return <span className="text-[13px] text-muted-foreground tabular-nums">{days === null ? "—" : days === 0 ? "Hari ini" : `${showPrefix ? "Menunggu " : ""}${days} hari`}</span>;
 }
 
-function useQueueDetails(unit: VerifierUnit, rows?: VerifierRequirements[]) {
-  const [result, setResult] = useState<{
-    unit: VerifierUnit;
-    rows: VerifierRequirements[];
-    details: Map<string, VerifierChecklist | null>;
-  }>();
+export function FileProgress({ uploaded, total }: { uploaded: number; total: number }) {
+  const reduced = useReducedMotion();
+  if (!total) return <span className="text-[13px] text-muted-foreground">Tanpa persyaratan</span>;
+  const percent = Math.round(uploaded / total * 100);
+  const label = `${uploaded} dari ${total} berkas terunggah · ${percent}%`;
+  return <WorkspaceTooltip label={label} trigger={
+    <div tabIndex={0} className="control-focus inline-flex max-w-full flex-col items-center gap-1 rounded-sm text-[13px] tabular-nums">
+      <span>{uploaded}/{total}</span>
+      <Progress.Root value={Math.min(uploaded, total)} max={total} aria-label="Progres berkas" aria-valuetext={label} className="w-20 max-w-full">
+        <Progress.Track className="h-1.5 overflow-hidden rounded-full bg-muted">
+          <Progress.Indicator className={cn("h-full rounded-full", uploaded >= total ? "bg-verified-text" : "bg-revision-text")} transition={{ duration: reduced ? 0 : 0.18, ease: "easeOut" }} />
+        </Progress.Track>
+      </Progress.Root>
+    </div>
+  } />;
+}
+
+function FilterSelect<T extends string>({ id, label, value, options, onChange }: {
+  id: string; label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void;
+}) {
+  const reduced = useReducedMotion();
+  return <div className="flex min-w-0 flex-wrap items-center gap-2 text-[13px]">
+    <Label id={`${id}-label`} htmlFor={id}>{label}</Label>
+    <Select.Root<T> items={options} value={value} modal={false} onValueChange={(choice) => { if (choice !== null) onChange(choice); }}>
+      <Select.Trigger id={id} aria-labelledby={`${id}-label`} className="control-focus inline-flex min-h-11 min-w-16 items-center justify-between gap-2 rounded-md border border-input bg-surface px-2 md:min-h-8">
+        <Select.Value /> <Select.Icon render={<ChevronDown className="size-3.5" aria-hidden />} />
+      </Select.Trigger>
+      <Select.Portal>
+        <Select.Positioner alignItemWithTrigger={false} sideOffset={4} collisionPadding={8} className="z-[60]">
+          <Select.Popup transition={{ duration: reduced ? 0 : 0.16, ease: "easeOut" }} className="min-w-(--anchor-width) rounded-md border bg-surface p-1 text-[13px]">
+            <Select.List aria-labelledby={`${id}-label`}>
+              {options.map((option) => <Select.Item key={option.value} value={option.value} label={option.label}
+                className="flex min-h-11 cursor-default items-center gap-2 rounded-sm px-2 outline-none data-highlighted:bg-selection-surface data-selected:font-semibold md:min-h-8">
+                <Select.ItemIndicator><CheckCircle2 className="size-3.5" aria-hidden /></Select.ItemIndicator>
+                <Select.ItemText>{option.label}</Select.ItemText>
+              </Select.Item>)}
+            </Select.List>
+          </Select.Popup>
+        </Select.Positioner>
+      </Select.Portal>
+    </Select.Root>
+  </div>;
+}
+
+function PeriodBadge({ selected }: { selected: boolean }) {
+  return <Badge variant="outline">{selected ? "Periode dipilih" : "Periode aktif"}</Badge>;
+}
+
+function MobileFilters({ filters, resettable, onApply }: {
+  filters: QueueFilters;
+  resettable: boolean;
+  onApply: (draft: QueueFilters, resetSearch: boolean) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(filters);
+  const [resetSearch, setResetSearch] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const reduced = useReducedMotion();
+  const count = Number(filters.status !== "all") + Number(Boolean(filters.periodId));
 
   useEffect(() => {
-    if (!rows?.length) return;
-    const controller = new AbortController();
-    const { signal } = controller;
+    const desktop = matchMedia("(min-width: 48rem)");
+    const close = () => { if (desktop.matches) setOpen(false); };
+    desktop.addEventListener("change", close);
+    return () => desktop.removeEventListener("change", close);
+  }, []);
 
-    // The list endpoint returns identity only. Bound the extra work to this page.
-    queueMicrotask(async () => {
-      const details = new Map<string, VerifierChecklist | null>();
-      for (let offset = 0; offset < rows.length && !signal.aborted; offset += 4) {
-        await Promise.all(rows.slice(offset, offset + 4).map(async ({ id }) => {
-          try {
-            const response = await fetch(verifierChecklistUrl(unit, id), { signal, cache: "no-store" });
-            details.set(id, response.ok ? (await response.json()).data ?? null : null);
-          } catch {
-            details.set(id, null);
+  return <div className="shrink-0 md:hidden">
+    <Dialog.Root open={open} onOpenChange={(next) => {
+      if (next) { setDraft(filters); setResetSearch(false); }
+      setOpen(next);
+    }}>
+      <Dialog.Trigger render={<Button ref={trigger} variant="outline" className="min-h-11 whitespace-nowrap" />}>
+        <SlidersHorizontal aria-hidden /> Filter ({count})
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Backdrop transition={{ duration: reduced ? 0 : 0.18, ease: "easeOut" }} className="fixed inset-0 z-40 bg-black/35" />
+        <BaseDialog.Popup finalFocus={trigger} hidden={false}
+          render={<Slide direction="up" offset={300} transition={{ duration: reduced ? 0 : 0.2, ease: "easeOut" }} />}
+          className="fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] space-y-4 overflow-y-auto rounded-t-xl border bg-surface p-4 pb-[max(1rem,env(safe-area-inset-bottom))] data-closed:pointer-events-none">
+          <div className="flex items-center justify-between">
+            <Dialog.Title className="text-base font-semibold">Filter antrean</Dialog.Title>
+            <Dialog.Close render={<Button variant="ghost" size="icon" className="min-h-11 min-w-11" aria-label="Tutup filter" />}><X aria-hidden /></Dialog.Close>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <PeriodBadge selected={Boolean(draft.periodId)} />
+            {draft.periodId && <Button size="sm" variant="ghost" className="min-h-11" onClick={() => setDraft({ ...draft, periodId: "" })}>Kembali ke periode aktif</Button>}
+          </div>
+          <FilterSelect id="verifier-mobile-status" label="Status" options={statusOptions} value={draft.status} onChange={(status) => setDraft({ ...draft, status })} />
+          <div className="flex flex-wrap justify-end gap-2">
+            {(resettable || draft.status !== "all" || draft.periodId) && <Button variant="ghost" className="min-h-11" onClick={() => { setDraft(defaultFilters); setResetSearch(true); }}>Reset filter</Button>}
+            <Button className="min-h-11" onClick={() => {
+              onApply(draft, resetSearch);
+              setOpen(false);
+            }}>Terapkan</Button>
+          </div>
+        </BaseDialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  </div>;
+}
+
+export function VerifierLoadError({ error, queue = false, retry }: { error: VerifierRequestError; queue?: boolean; retry: () => void }) {
+  const { user } = useAuth();
+  const periodMissing = error.code === "YUDISIUM_PERIOD_NOT_FOUND";
+  const message = error.status === 401 ? "Sesi berakhir. Masuk kembali."
+    : error.status === 403 ? (queue ? "Anda tidak memiliki akses ke antrean ini." : "Anda tidak memiliki akses ke pengajuan ini.")
+      : periodMissing ? "Periode tidak ditemukan."
+        : error.status === 404 ? "Pengajuan tidak ditemukan."
+          : error.status === 422 ? "Parameter pengajuan tidak valid."
+            : queue ? "Gagal memuat antrean." : "Gagal memuat pengajuan.";
+  return <div className="space-y-2">
+    <Alert className="block">{message}</Alert>
+    {error.status === 401 ? <a href="/sign-in" className={buttonVariants({ variant: "outline", className: "min-h-11" })}
+      onClick={() => { if (user) rememberVerifierReturn(user.id); }}>Masuk kembali</a>
+      : periodMissing ? <Button variant="outline" onClick={() => updateQueueUrl({ periodId: "", page: 1 })}>Kembali ke periode aktif</Button>
+        : error.status === 0 || error.status >= 500 ? <Button variant="outline" onClick={retry}>Coba lagi</Button> : null}
+  </div>;
+}
+
+type Row = VerifierList["items"][number];
+
+function StudentIdentity({ student }: { student: Row["student"] }) {
+  return <div className="min-w-0">
+    <p className="font-semibold wrap-anywhere">{student.name}</p>
+    {student.nim && <p className="font-mono text-xs text-muted-foreground tabular-nums wrap-anywhere">{student.nim}</p>}
+  </div>;
+}
+
+export function VerifierQueue({ filters, revision, onOpen }: {
+  filters: QueueFilters; revision: number; onOpen: (id: string, trigger: HTMLElement) => void;
+}) {
+  const queue = useVerifierData<VerifierList>(listUrl({ ...filters, pageSize: "20" }), revision, true);
+  const data = queue.data;
+  const reduced = useReducedMotion();
+  const [draft, setDraft] = useState({ source: filters.q, value: filters.q });
+  const search = draft.source === filters.q ? draft.value : filters.q;
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const resettable = Boolean(filters.q || filters.periodId || filters.status !== "all");
+  const rows = data?.items ?? [];
+  const pagination = data?.pagination;
+
+  useEffect(() => {
+    const cancelSearch = () => clearTimeout(timer.current);
+    window.addEventListener("popstate", cancelSearch);
+    return () => {
+      cancelSearch();
+      window.removeEventListener("popstate", cancelSearch);
+    };
+  }, []);
+  useEffect(() => {
+    if (!queue.pending && pagination && pagination.totalItems > 0 && filters.page > pagination.totalPages) {
+      updateQueueUrl({ page: pagination.totalPages }, true);
+    }
+  }, [filters.page, pagination, queue.pending]);
+
+  function submitSearch(value: string) {
+    clearTimeout(timer.current);
+    const q = value.trim();
+    setDraft({ source: q, value: q });
+    updateQueueUrl({ q, page: 1 });
+  }
+
+  function rowAction(row: Row, mobile = false) {
+    const label = row.verified ? "Lihat detail" : "Periksa";
+    return <Button size="sm" variant="outline"
+      disabled={queue.pending} className={mobile ? "min-h-[44px] w-full" : "min-h-8 w-24 max-w-full"}
+      aria-label={`${label} ${row.student.name}`} data-application-trigger={row.applicationId}
+      onClick={(event) => onOpen(row.applicationId, event.currentTarget)}>{label}</Button>;
+  }
+
+  return <section className="w-full min-w-0 space-y-3" aria-labelledby="verifier-queue-title">
+    <div className="flex flex-wrap items-center gap-2">
+      <h2 id="verifier-queue-title" tabIndex={-1} className="control-focus text-base font-semibold">Antrean unit</h2>
+      {data?.scope.studyProgramCode && <Badge variant="outline">Prodi: <span className="font-mono">{data.scope.studyProgramCode}</span></Badge>}
+    </div>
+    <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-md border bg-border text-xs md:hidden" aria-label="Ringkasan antrean">
+      {queueStatuses.map((status) => <div key={status} className="flex min-w-0 justify-between gap-1 bg-surface px-2 py-1.5">
+        <dt className="text-muted-foreground">{labels[status]}</dt>
+        <dd className="font-semibold tabular-nums">{data?.summary[status === "all" ? "total" : status] ?? "—"}</dd>
+      </div>)}
+    </dl>
+    <Tabs.Root value={filters.status} onValueChange={(status) => {
+      if (queueStatuses.some((value) => value === status)) updateQueueUrl({ status: status as QueueStatus, page: 1 });
+    }} className="min-w-0 space-y-3">
+      <Tabs.List aria-label="Filter status pengajuan" activateOnFocus={false} transition={{ duration: reduced ? 0 : 0.18, ease: "easeOut" }}
+        className="relative hidden grid-cols-4 divide-x rounded-md border bg-muted/35 md:grid">
+        {queueStatuses.map((status) => {
+          const count = data?.summary[status === "all" ? "total" : status];
+          return <Tabs.Tab value={status} key={status} className="control-focus relative flex min-w-0 cursor-pointer items-center justify-center gap-2 border-b-2 border-transparent px-3 py-2 text-[13px] text-muted-foreground hover:bg-muted/60 data-active:border-primary data-active:bg-selection-surface data-active:font-semibold data-active:text-foreground">
+            <span>{labels[status]}</span>
+            <span className="font-semibold tabular-nums">
+              {count === undefined ? <Skeleton className={cn(shimmer, "h-4 w-5 motion-safe:animate-none")} />
+                : reduced ? count : <SlidingNumber number={count} initiallyStable transition={{ duration: 0.2, bounce: 0 }} />}
+            </span>
+          </Tabs.Tab>;
+        })}
+      </Tabs.List>
+
+      <div className="flex min-w-0 items-end gap-2 md:flex-wrap">
+        <form role="search" className="min-w-0 flex-1 md:max-w-xl" onSubmit={(event) => { event.preventDefault(); submitSearch(search); }}>
+          <Label htmlFor="verifier-queue-search" className="sr-only md:not-sr-only">Cari Nama/NIM</Label>
+          <div className="relative md:mt-1">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <Input ref={searchInput} id="verifier-queue-search" type="search" placeholder="Cari nama atau NIM" value={search} maxLength={100}
+              className="min-h-11 pr-11 pl-8 md:min-h-8 md:pr-9 md:text-[13px] [&::-webkit-search-cancel-button]:appearance-none"
+              onChange={(event) => {
+                const value = event.target.value;
+                clearTimeout(timer.current);
+                setDraft({ source: filters.q, value });
+                if (!value.trim()) submitSearch("");
+                else timer.current = setTimeout(() => submitSearch(value), 350);
+              }} />
+            {search.trim() && <Button type="button" variant="ghost" size="icon-xs" aria-label="Hapus pencarian"
+              className="absolute inset-y-0 right-0 min-h-0 w-11 min-w-0 p-0 text-muted-foreground md:w-9"
+              onClick={() => { submitSearch(""); searchInput.current?.focus(); }}>
+              <X aria-hidden />
+            </Button>}
+          </div>
+        </form>
+        <MobileFilters filters={filters} resettable={resettable} onApply={(values, resetSearch) => {
+          if (resetSearch) {
+            clearTimeout(timer.current);
+            setDraft({ source: "", value: "" });
           }
-        }));
-        if (!signal.aborted) setResult({ unit, rows, details: new Map(details) });
-      }
-    });
-    return () => controller.abort();
-  }, [unit, rows]);
-
-  return result && result.rows === rows && result.unit === unit ? result.details : undefined;
-}
-
-export function VerifierQueue({ unit, onOpen }: { unit: VerifierUnit; onOpen: (id: string, trigger: HTMLElement) => void }) {
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState("");
-  const [period, setPeriod] = useState("");
-  const [status, setStatus] = useState("");
-  const queue = useRequirementData<RequirementPage<VerifierRequirements>>(`${verifierRequirementsEndpoint}?page=${page}`);
-  const details = useQueueDetails(unit, queue.data?.rows);
-  const rows = queue.data?.rows ?? [];
-  const scopeIsPage = page > 1 || Boolean(queue.data?.hasNext);
-  const metadataPending = (details?.size ?? 0) < rows.length;
-  const snapshots = Array.from(details?.values() ?? []);
-  const metadataFailed = snapshots.includes(null);
-  const canCountStatuses = queue.data && !metadataPending && !metadataFailed;
-  const counts = [
-    queue.data ? rows.length : null,
-    canCountStatuses ? snapshots.filter((entry) => entry?.statusTindakan === pendingStatus).length : null,
-    canCountStatuses ? snapshots.filter((entry) => entry?.statusTindakan === verifiedStatus).length : null,
-  ];
-  const periodOptions = [
-    { value: "", label: "Semua periode" },
-    ...Array.from(new Set([...rows.map((row) => row.period), ...(period ? [period] : [])]))
-      .map((value) => ({ value, label: value })),
-  ];
-  const term = search.trim().toLocaleLowerCase("id-ID");
-  const hasFilters = Boolean(search || period || status);
-  const visibleRows = rows.filter((row) =>
-    (!term || row.student.toLocaleLowerCase("id-ID").includes(term) || row.nim?.includes(term)) &&
-    (!period || row.period === period) &&
-    (!status || details?.get(row.id)?.statusTindakan === status),
-  );
-  const resetFilters = () => { setSearch(""); setPeriod(""); setStatus(""); };
-
-  return (
-    <section className="@container w-full min-w-0 space-y-4" aria-labelledby="verifier-queue-title">
-      <h2 id="verifier-queue-title" tabIndex={-1} className="control-focus w-fit rounded-sm text-base font-semibold">Antrean unit</h2>
-      <dl aria-label={scopeIsPage ? "Ringkasan halaman ini" : "Ringkasan antrean"} className="grid gap-2 sm:grid-cols-3">
-        {metrics.map(({ label, icon: Icon, tone }, index) => (
-          <div key={label} className="flex min-w-0 items-center gap-3 rounded-lg border bg-surface px-3 py-2.5 sm:px-4">
-            <Icon aria-hidden className={`size-8 shrink-0 rounded-md p-2 ${tone}`} />
-            <div className="flex min-w-0 flex-1 items-center justify-between gap-2 sm:block">
-              <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
-              <dd className="font-mono text-lg/6 font-semibold tabular-nums">
-                {counts[index] ?? ((queue.pending || metadataPending) ? <Skeleton className="h-5 w-8" /> : <span aria-label="Belum tersedia">•</span>)}
-              </dd>
-            </div>
-          </div>
-        ))}
-      </dl>
-      {scopeIsPage && <p className="text-xs text-muted-foreground">Ringkasan, pencarian, dan filter berlaku untuk halaman ini.</p>}
-      <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]">
-        <WorkspaceField label="Cari" htmlFor="verifier-queue-search">
-          <div className="relative">
-            <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input id="verifier-queue-search" type="search" placeholder="Nama atau NIM" value={search}
-              onChange={(event) => setSearch(event.target.value)} className="min-h-11 pl-8 md:min-h-(--workspace-control) md:py-1 md:text-[13px]/[1.125rem]" />
-          </div>
-        </WorkspaceField>
-        <WorkspaceField label="Periode" htmlFor="verifier-queue-period">
-          <WorkspaceCombobox id="verifier-queue-period" label="Periode" options={periodOptions} value={period} onChange={setPeriod} compact />
-        </WorkspaceField>
-        <WorkspaceField label="Status" htmlFor="verifier-queue-status">
-          <WorkspaceCombobox id="verifier-queue-status" label="Status" options={statusOptions} value={status} onChange={setStatus} compact />
-        </WorkspaceField>
+          updateQueueUrl({ ...(resetSearch ? { q: "" } : {}), status: values.status, pageSize: "20", periodId: values.periodId, page: 1 });
+        }} />
+        <div className="hidden flex-wrap items-center gap-2 md:flex">
+          {filters.periodId && <PeriodBadge selected />}
+          {filters.periodId && <Button size="sm" variant="ghost" onClick={() => updateQueueUrl({ periodId: "", page: 1 })}>Kembali ke periode aktif</Button>}
+        </div>
       </div>
-      <RequirementLoadState pending={queue.pending} error={queue.error} retry={queue.retry} />
-      {metadataFailed && <RequirementLoadState pending={false} error="Sebagian status atau progres berkas gagal dimuat." retry={queue.retry} />}
-      {queue.data && (
-        <>
-          {!visibleRows.length && (status && metadataPending ? (
-            <div role="status"><span className="sr-only">Memuat status pengajuan</span><Skeleton className="h-20 w-full" /></div>
-          ) : (
-            <Empty>
-              <EmptyTitle>{status && metadataFailed ? "Hasil filter belum lengkap" : hasFilters ? "Tidak ada pengajuan yang cocok" : "Belum ada pengajuan"}</EmptyTitle>
-              <EmptyDescription>{hasFilters ? "Sesuaikan kata kunci atau filter." : "Pengajuan untuk unit ini akan muncul di sini."}</EmptyDescription>
-              {hasFilters && <Button variant="outline" className="min-h-11" onClick={resetFilters}>Reset filter</Button>}
-            </Empty>
-          ))}
-          {visibleRows.length > 0 && (
-            <div className="rounded-lg border bg-surface">
-              <div aria-hidden="true" className={`${rowLayout} hidden rounded-t-lg border-b bg-muted text-xs font-medium text-muted-foreground @4xl:grid`}>
-                <span className="text-left">Mahasiswa</span><span className="text-left">Periode</span><span className="text-center">Progres berkas</span><span className="text-center">Status</span><span className="text-center">Lama menunggu</span><span className="w-[132px] text-center">Checklist</span>
+      {filters.periodId && <div className="md:hidden"><PeriodBadge selected /></div>}
+
+      <Tabs.Panel value={filters.status} render={<div />} className="min-w-0 space-y-3" aria-busy={queue.pending}>
+        {queue.pending && <span className="sr-only" role="status">Memuat antrean…</span>}
+        {queue.pending && !data && <div className="grid gap-2" aria-hidden>{[0, 1, 2].map((index) => <Skeleton key={index} className={cn(shimmer, "h-24 motion-safe:animate-none md:h-12")} />)}</div>}
+        {queue.error && !queue.pending && <VerifierLoadError error={queue.error} queue retry={queue.retry} />}
+        {data && !queue.pending && !rows.length && (pagination?.totalItems ?? 0) === 0 && <Empty className="border border-hairline">
+          <EmptyTitle>{data.summary.total ? "Tidak ada pengajuan yang cocok." : "Belum ada pengajuan untuk periode ini."}</EmptyTitle>
+          {data.summary.total > 0 && resettable && <Button variant="outline" onClick={() => { clearTimeout(timer.current); setDraft({ source: "", value: "" }); updateQueueUrl(defaultFilters); }}>Reset filter</Button>}
+        </Empty>}
+        {rows.length > 0 && <>
+          <div className="hidden rounded-md border border-hairline md:block">
+            <Table className="table-fixed text-[13px]">
+              <TableHeader className="bg-muted/45 text-xs">
+                <TableRow>
+                  <TableHead className="w-[19%] whitespace-normal">Mahasiswa / NIM</TableHead>
+                  <TableHead className="w-[13%]">Periode</TableHead>
+                  <TableHead className="w-[13%] text-center whitespace-normal">Progres berkas</TableHead>
+                  <TableHead className="w-[23%]">Status</TableHead>
+                  <TableHead className="w-[12%] text-center whitespace-normal">Lama menunggu</TableHead>
+                  <TableHead className="w-[20%] text-center">Aksi</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>{rows.map((row) => <TableRow key={row.applicationId} className="border-hairline">
+                <TableCell className="whitespace-normal"><StudentIdentity student={row.student} /></TableCell>
+                <TableCell className="whitespace-normal wrap-anywhere">{row.period.name}</TableCell>
+                <TableCell className="text-center whitespace-normal"><FileProgress uploaded={row.uploadedFilesCount} total={row.requiredFilesCount} /></TableCell>
+                <TableCell className="whitespace-normal"><ActionStatusBadge status={row.status} /></TableCell>
+                <TableCell className="text-center whitespace-normal"><WaitingDays days={row.waitingDays} /></TableCell>
+                <TableCell className="p-1 text-center">{rowAction(row)}</TableCell>
+              </TableRow>)}</TableBody>
+            </Table>
+          </div>
+          <ul className="grid min-w-0 gap-2.5 md:hidden" aria-label="Daftar pengajuan">
+            {rows.map((row) => <li key={row.applicationId} className="min-w-0 space-y-2 rounded-md border border-hairline p-3 text-[13px]">
+              <div className="grid grid-cols-2 items-start gap-2">
+                <StudentIdentity student={row.student} />
+                <div className="min-w-0 justify-self-end"><ActionStatusBadge status={row.status} /></div>
               </div>
-              <ul className="divide-y" aria-label="Daftar pengajuan">
-                {visibleRows.map((row) => {
-                  const detail = details?.get(row.id);
-                  const displayStatus = detail?.statusTindakan;
-                  const verified = displayStatus === verifiedStatus;
-                  const total = detail?.items.length ?? 0;
-                  const uploaded = detail?.items.filter((item) => item.document).length ?? 0;
-                  const percent = total > 0 ? Math.round(uploaded / total * 100) : 0;
-                  return (
-                    <li className={rowLayout} key={row.id}>
-                      <div className="col-span-2 min-w-0 @4xl:col-span-1">
-                        <p className="text-[13px] font-semibold wrap-anywhere">{row.student}</p>
-                        {row.nim && <p className="font-mono text-xs text-muted-foreground tabular-nums wrap-anywhere">{row.nim}</p>}
-                      </div>
-                      <div className="min-w-0 text-[13px] wrap-anywhere"><RowLabel>Periode</RowLabel>{row.period}</div>
-                      <div className="min-w-0 @4xl:text-center"><RowLabel>Progres berkas</RowLabel>
-                        {detail?.items.length === 0 ? <span className="font-sans text-[13px] text-muted-foreground tabular-nums">Tanpa persyaratan</span>
-                          : detail ? (
-                            <WorkspaceTooltip label={`${uploaded} dari ${total} berkas terunggah (${percent}%)`} trigger={
-                              <span tabIndex={0} className="inline-flex max-w-full flex-col items-center gap-1 font-sans text-[13px] tabular-nums">
-                                <span>{uploaded}/{total}</span>
-                                <span aria-hidden="true" className="h-1.5 w-20 max-w-full overflow-hidden rounded-full bg-muted">
-                                  <span className={`block h-full rounded-full ${uploaded === total ? "bg-verified-text" : "bg-revision-text"}`} style={{ width: `${percent}%` }} />
-                                </span>
-                              </span>
-                            } />
-                          )
-                          : <MetadataPlaceholder failed={detail === null} />}
-                      </div>
-                      <div className="col-span-2 flex flex-wrap items-center gap-1.5 @4xl:col-span-1 @4xl:justify-center"><RowLabel>Status</RowLabel>
-                        {displayStatus ? <ActionStatusBadge compact status={displayStatus} label={verified ? undefined : "Menunggu"} /> : <MetadataPlaceholder failed={detail === null} />}
-                      </div>
-                      <div className="min-w-0 self-center @4xl:text-center">
-                        {displayStatus === pendingStatus && detail ? <WaitingDays compact days={detail.waitingDays} /> : detail ? <span className="font-sans text-[13px] text-muted-foreground tabular-nums">Selesai</span> : <MetadataPlaceholder failed={detail === null} />}
-                      </div>
-                      <Button variant={displayStatus === pendingStatus ? "default" : "outline"} size="sm"
-                        className="min-h-11 w-[132px] max-w-full justify-self-end text-xs font-medium @4xl:justify-self-center"
-                        aria-label={`${displayStatus === pendingStatus ? "Periksa" : "Lihat checklist"} ${row.student}`}
-                        onClick={(event) => onOpen(row.id, event.currentTarget)}>
-                        {displayStatus === pendingStatus ? "Periksa" : "Lihat checklist"}
-                      </Button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          )}
-          <RequirementPager page={page} hasNext={queue.data.hasNext} onChange={setPage} label="Halaman antrean unit" />
-        </>
-      )}
-    </section>
-  );
-}
-
-function RowLabel({ children }: { children: string }) {
-  return <span className="block text-xs text-muted-foreground @4xl:sr-only">{children}</span>;
-}
-
-function MetadataPlaceholder({ failed }: { failed: boolean }) {
-  return failed ? <span className="text-xs text-muted-foreground">Tidak tersedia</span>
-    : <span className="inline-block align-middle"><span className="sr-only">Memuat</span><Skeleton className="block h-3.5 w-12" /></span>;
+              <p className="wrap-anywhere">{row.period.name}</p>
+              <dl className="grid grid-cols-2 gap-2 text-xs">
+                <div><dt className="text-muted-foreground">Berkas</dt><dd><FileProgress uploaded={row.uploadedFilesCount} total={row.requiredFilesCount} /></dd></div>
+                <div><dt className="text-muted-foreground">Lama menunggu</dt><dd><WaitingDays days={row.waitingDays} /></dd></div>
+              </dl>
+              {rowAction(row, true)}
+            </li>)}
+          </ul>
+        </>}
+          {pagination && pagination.totalItems > 0 && rows.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+            <span className="text-muted-foreground">Menampilkan {pagination.totalItems <= 20 ? rows.length : `${(pagination.page - 1) * 20 + 1}–${(pagination.page - 1) * 20 + rows.length}`} dari {pagination.totalItems} pengajuan</span>
+            {pagination.totalItems > 20 && pagination.totalPages > 1 && <Pagination aria-label="Halaman antrean unit" transition={{ duration: reduced ? 0 : 0.18, ease: "easeOut" }} className="flex items-center gap-2">
+              <Button size="sm" variant="outline" className="min-h-11 md:min-h-8" disabled={queue.pending || pagination.page <= 1} onClick={() => updateQueueUrl({ page: pagination.page - 1 })}>Sebelumnya</Button>
+              <span aria-current="page">{pagination.page} / {pagination.totalPages}</span>
+              <Button size="sm" variant="outline" className="min-h-11 md:min-h-8" disabled={queue.pending || pagination.page >= pagination.totalPages} onClick={() => updateQueueUrl({ page: pagination.page + 1 })}>Berikutnya</Button>
+            </Pagination>}
+          </div>}
+      </Tabs.Panel>
+    </Tabs.Root>
+  </section>;
 }

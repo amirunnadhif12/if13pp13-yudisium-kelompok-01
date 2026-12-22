@@ -135,7 +135,6 @@ function subscribeToSystemTheme(listener: () => void) {
 
 function SidebarNav({
   compact,
-  dark,
   path,
   role,
   title,
@@ -143,7 +142,6 @@ function SidebarNav({
   onToggleDesktop,
 }: {
   compact: boolean;
-  dark: boolean;
   path: string;
   role: string;
   title: string;
@@ -198,10 +196,10 @@ function SidebarNav({
             <>
               <div role="img" aria-label="SIYudisium UISI" className="min-w-0 flex-1">
                 <Image
-                  src={dark ? "/assets/auth/LogoSIYudisium3.png" : "/assets/auth/LogoSIYudisium1.png"}
+                  src="/assets/auth/LogoSIYudisium5.png"
                   alt=""
-                  width={709}
-                  height={354}
+                  width={2818}
+                  height={1408}
                   sizes="80px"
                   loading="eager"
                   className="h-10 w-auto max-w-[170px] object-contain object-left"
@@ -560,10 +558,10 @@ function WorkspacePanels({
               <Dialog.Title className="sr-only">Menu</Dialog.Title>
               <div role="img" aria-label="SIYudisium UISI" className="min-w-0 flex-1">
                 <Image
-                  src={dark ? "/assets/auth/LogoSIYudisium3.png" : "/assets/auth/LogoSIYudisium1.png"}
+                  src="/assets/auth/LogoSIYudisium5.png"
                   alt=""
-                  width={709}
-                  height={354}
+                  width={2818}
+                  height={1408}
                   sizes="80px"
                   loading="eager"
                   className="h-10 w-auto max-w-[170px] object-contain object-left"
@@ -578,7 +576,7 @@ function WorkspacePanels({
               />
             </div>
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              <SidebarNav mobile compact={false} dark={dark} path={path} role={role} title={navTitle} />
+              <SidebarNav mobile compact={false} path={path} role={role} title={navTitle} />
             </div>
           </BaseDialog.Popup>
         </Dialog.Portal>
@@ -614,7 +612,6 @@ function WorkspacePanels({
             {!isMobile && (
               <SidebarNav
                 compact={!open}
-                dark={dark}
                 path={path}
                 role={role}
                 title={navTitle}
@@ -665,20 +662,20 @@ function WorkspacePanels({
                 ) : null}
 
                 <Breadcrumb aria-label="Lokasi halaman" className={isAdmin ? "md:hidden" : undefined}>
-                  <BreadcrumbList className="text-xs">
+                  <BreadcrumbList className={detailLabel ? "min-w-0 flex-nowrap gap-1 text-xs" : "text-xs"}>
                     {(!isMobile || detailLabel) && title !== role && (
                       <>
-                        <BreadcrumbItem>{role}</BreadcrumbItem>
+                        <BreadcrumbItem className={detailLabel ? "shrink-0" : undefined}>{role}</BreadcrumbItem>
                         <BreadcrumbSeparator />
                       </>
                     )}
-                    <BreadcrumbItem>
+                    <BreadcrumbItem className={detailLabel ? "shrink-0" : undefined}>
                       {detailLabel ? <span>{title}</span> : <BreadcrumbPage className="font-medium md:font-normal">{title}</BreadcrumbPage>}
                     </BreadcrumbItem>
                     {detailLabel && <>
                       <BreadcrumbSeparator />
                       <BreadcrumbItem className="min-w-0">
-                        <BreadcrumbPage className="break-words">{detailLabel}</BreadcrumbPage>
+                        <BreadcrumbPage title={detailLabel} className="block truncate">{detailLabel}</BreadcrumbPage>
                       </BreadcrumbItem>
                     </>}
                   </BreadcrumbList>

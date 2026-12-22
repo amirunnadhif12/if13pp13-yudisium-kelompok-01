@@ -1,181 +1,275 @@
 "use client";
 
-import { Progress } from "@animate-ui/react/primitives/base-ui/progress";
-import { ArrowLeft, Download, Eye, FileText } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { Collapsible } from "@animate-ui/react/primitives/base-ui/collapsible";
+import { ArrowLeft, ArrowRight, CheckCircle2, Download, Eye, FileText } from "lucide-react";
+import { useReducedMotion } from "motion/react";
 import dynamic from "next/dynamic";
-import { useSearchParams } from "next/navigation";
-import { PortalShell } from "./portal-shell";
-import { VERIFIER_UNIT_LABELS } from "@/lib/auth-types";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { useAuth } from "@/components/auth/auth-provider";
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyTitle } from "@/components/ui/empty";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
-import { APPLICATION_UNIT_STATUS_LABELS } from "@/lib/admin-applications";
-import type { VerifierUnit } from "@/lib/auth-types";
+import { useToast } from "@/components/ui/toast";
+import { VERIFIER_UNIT_LABELS, type VerifierUnit } from "@/lib/auth-types";
 import { cn } from "@/lib/utils";
-import type { VerifierChecklist } from "@/lib/yudisium-requirements";
-import { RequirementLoadState, useRequirementData } from "./requirement-controls";
-import { ActionStatusBadge, VerifierQueue, WaitingDays, verifierChecklistUrl } from "./verifier-queue";
+import { WorkspaceShell } from "./workspace-shell";
+import {
+  listUrl, readQueueFilters, restoreVerifierReturn, shimmer, useVerifierData, verifierApplicationsEndpoint,
+  type QueueFilters, type VerifierDecision, type VerifierDetail, type VerifierList, type VerifierRequestError,
+} from "./verifier-applications-data";
+import { DecisionDialog, type DecisionChoice } from "./verifier-decision-dialog";
+import { ActionStatusBadge, FileProgress, VerifierLoadError, VerifierQueue, WaitingDays } from "./verifier-queue";
+import { WorkspaceTooltip } from "./workspace-controls";
 
 const DocumentPreview = dynamic(() => import("./verifier-document-preview"), {
   ssr: false,
-  loading: () => <span role="status" className="text-xs text-muted-foreground">Membuka pratinjau…</span>,
+  loading: () => <span role="status" className="sr-only">Membuka pratinjau…</span>,
 });
 const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
 const number = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 });
 const mimeLabel = { "application/pdf": "PDF", "image/jpeg": "JPEG", "image/png": "PNG" };
-const statusStyle = {
-  menunggu: "bg-waiting-surface text-waiting-text",
-  disetujui: "bg-verified-surface text-verified-text",
-  ditolak: "bg-rejected-surface text-rejected-text",
-};
+const eventLabels = { approved: "Disetujui", rejected: "Ditolak", resubmitted: "Diajukan ulang" };
+type Document = NonNullable<VerifierDetail["checklist"][number]["document"]>;
+type DetailQuery = ReturnType<typeof useVerifierData<VerifierDetail>>;
 
-function ChecklistDetail({ query, onBack }: {
-  query: ReturnType<typeof useRequirementData<VerifierChecklist>>;
-  onBack: () => void;
-}) {
-  const [preview, setPreview] = useState<{ document: NonNullable<VerifierChecklist["items"][number]["document"]>; trigger: HTMLElement }>();
-  const backButton = useRef<HTMLButtonElement>(null);
+function timeLabel(value: string) {
+  return `${dateTime.format(new Date(value))} WIB`;
+}
+
+function DecisionHistory({ events }: { events: VerifierDetail["decisionHistory"] }) {
+  const [expanded, setExpanded] = useState(false);
   const reduced = useReducedMotion();
-  const data = query.data;
-  const uploadedCount = data?.items.filter((item) => item.document).length ?? 0;
-  useEffect(() => backButton.current?.focus(), []);
 
-  return (
-    <section className="w-full min-w-0 space-y-4">
-      <Button ref={backButton} variant="ghost" className="-ml-2 min-h-11" onClick={onBack}><ArrowLeft aria-hidden /> Kembali ke antrean</Button>
-      {query.pending && <div role="status" className="space-y-3">
-        <span className="sr-only">Memuat checklist pengajuan</span>
-        <Skeleton className="h-20 rounded-lg" /><Skeleton className="h-32 rounded-lg" />
-      </div>}
-      <RequirementLoadState pending={false} error={query.error} retry={query.retry} />
-      {data && <motion.div className="space-y-4"
-        initial={reduced ? false : { opacity: 0.85, y: 3 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: reduced ? 0 : 0.15, ease: "easeOut" }}>
-        <header className="space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="min-w-0 text-base font-semibold wrap-anywhere">{data.student}</h2>
-            <ActionStatusBadge status={data.statusTindakan} label={data.statusTindakan === "belum_diverifikasi" ? "Menunggu" : undefined} />
-            {data.statusTindakan === "sudah_diverifikasi" && <Badge className={statusStyle[data.status]}>{APPLICATION_UNIT_STATUS_LABELS[data.status]}</Badge>}
-          </div>
-          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-            {data.nim && <span className="font-mono tabular-nums">{data.nim}</span>}
-            <span>{data.period}</span>
-            {data.decidedAt && <time dateTime={data.decidedAt} className="font-mono tabular-nums">{dateTime.format(new Date(data.decidedAt))} WIB</time>}
-            {data.statusTindakan === "belum_diverifikasi" && <WaitingDays days={data.waitingDays} />}
-          </p>
-        </header>
-        <Separator />
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 className="text-base font-semibold">Checklist persyaratan unit</h3>
-            <span className="text-xs text-muted-foreground">
-              <span className="font-mono tabular-nums">{uploadedCount}/{data.items.length}</span> berkas
-            </span>
-          </div>
-          {data.items.length > 0 && (
-            <Progress.Root value={uploadedCount} max={data.items.length} aria-label="Progres unggahan berkas"
-              aria-valuetext={`${uploadedCount} dari ${data.items.length} berkas diunggah`}>
-              <Progress.Track className="relative h-1.5 overflow-hidden rounded-full bg-muted">
-                <Progress.Indicator className={cn("h-full rounded-full", uploadedCount === data.items.length || data.statusTindakan === "sudah_diverifikasi" ? "bg-verified-text" : "bg-revision-text")} transition={{ duration: reduced ? 0 : 0.15, ease: "easeOut" }} />
-              </Progress.Track>
-            </Progress.Root>
-          )}
+  function entries(rows: typeof events, start: number) {
+    return <ol start={start} className="divide-y divide-hairline">
+      {rows.map((entry) => <li key={entry.id} className="py-2.5 text-[13px]">
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+          <span className="font-semibold">{eventLabels[entry.eventType]}</span>
+          <span className="wrap-anywhere">{entry.actorName}</span>
+          <time dateTime={entry.createdAt} className="text-xs text-muted-foreground tabular-nums">{timeLabel(entry.createdAt)}</time>
         </div>
-        {data.items.length === 0 ? <Empty><EmptyTitle>Unit ini tidak memiliki persyaratan</EmptyTitle></Empty> : (
-          <ul className="divide-y rounded-lg border bg-surface">
-            {data.items.map((item, index) => (
-              <li key={index} className="space-y-3 p-3 sm:p-4">
+        {entry.reason && <p className="mt-1 whitespace-pre-line text-muted-foreground wrap-anywhere">{entry.reason}</p>}
+      </li>)}
+    </ol>;
+  }
+
+  return <section aria-labelledby="verifier-decision-history" className="space-y-1 border-t border-hairline pt-3">
+    <h3 id="verifier-decision-history" className="text-base font-semibold">Riwayat Keputusan Unit</h3>
+    {events.length ? entries(events.slice(0, 5), 1) : <p className="text-[13px] text-muted-foreground">Belum ada riwayat keputusan.</p>}
+    {events.length > 5 && <Collapsible.Root open={expanded} onOpenChange={setExpanded}>
+      <Collapsible.Trigger render={<Button variant="outline" size="sm" className="mt-1 min-h-11 md:min-h-8" />}>
+        {expanded ? "Tutup riwayat tambahan" : `Lihat ${events.length - 5} riwayat lainnya`}
+      </Collapsible.Trigger>
+      <Collapsible.Panel transition={{ duration: reduced ? 0 : 0.2, ease: "easeOut" }} className="overflow-hidden">
+        {entries(events.slice(5), 6)}
+      </Collapsible.Panel>
+    </Collapsible.Root>}
+  </section>;
+}
+
+function ChecklistDetail({ unitLabel, query, filters, denied, onBack, onSaved, onNext, viewed, markViewed, onAccessError }: {
+  unitLabel: string;
+  query: DetailQuery; filters: QueueFilters; denied?: VerifierRequestError;
+  onBack: () => void; onSaved: () => void; onNext: (id: string) => void;
+  viewed: ReadonlySet<string>; markViewed: (id: string) => void; onAccessError: (error: VerifierRequestError) => void;
+}) {
+  const [preview, setPreview] = useState<{ document: Document; trigger: HTMLElement }>();
+  const [decision, setDecision] = useState<{ choice: DecisionChoice; snapshot: VerifierDetail; trigger: HTMLElement }>();
+  const [saved, setSaved] = useState<VerifierDecision>();
+  const backButton = useRef<HTMLButtonElement>(null);
+  const notify = useToast();
+  const error = denied ?? query.error;
+  const restricted = Boolean(error && [401, 403, 404].includes(error.status));
+  const data = restricted ? undefined : query.data;
+  const application = data?.application;
+  const uploadedCount = data?.checklist.filter((item) => item.document).length ?? 0;
+  const nextUrl = saved && !restricted ? listUrl({ ...filters, status: "menunggu", page: 1, pageSize: "20" }) : undefined;
+  const next = useVerifierData<VerifierList>(nextUrl, 0);
+  const candidate = next.data?.items.find((item) => item.applicationId !== saved?.applicationId);
+
+  useEffect(() => { backButton.current?.focus(); }, []);
+
+  function actionButtons() {
+    if (!data || !application || data.capabilities.lockReason === "completed") return null;
+    const correction = application.unitStatus !== "menunggu";
+    return <div className="flex flex-wrap justify-end gap-2">
+      {data.capabilities.canReject && <Button variant="outline" className="min-h-11 min-w-0 grow border-rejected-text/35 text-rejected-text hover:text-rejected-text md:min-h-8 md:grow-0"
+        disabled={query.pending || Boolean(error)} onClick={(event) => setDecision({ choice: "ditolak", snapshot: data, trigger: event.currentTarget })}>
+        {correction ? "Ubah ke Ditolak" : "Tolak"}
+      </Button>}
+      {data.capabilities.canApprove && <Button variant={correction ? "outline" : "default"} className="min-h-11 min-w-0 grow md:min-h-8 md:grow-0"
+        disabled={query.pending || Boolean(error)} onClick={(event) => setDecision({ choice: "disetujui", snapshot: data, trigger: event.currentTarget })}>
+        {correction ? "Ubah ke Disetujui" : "Setujui"}
+      </Button>}
+    </div>;
+  }
+
+  return <section className={cn("w-full min-w-0 space-y-3", data && data.capabilities.lockReason !== "completed" && "pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0")}>
+    <Button ref={backButton} variant="ghost" size="sm" className="-ml-2 min-h-11 md:min-h-8" onClick={onBack}><ArrowLeft aria-hidden /> Kembali ke antrean</Button>
+    {!data && <h1 className="text-xl font-semibold">Detail pengajuan</h1>}
+    {query.pending && <span role="status" className="sr-only">Memuat pengajuan…</span>}
+    {query.pending && !data && !restricted && <div aria-hidden className="space-y-3">
+      <Skeleton className={cn(shimmer, "h-16 motion-safe:animate-none")} /><Skeleton className={cn(shimmer, "h-28 motion-safe:animate-none")} />
+    </div>}
+    {error && (!query.pending || denied) && <VerifierLoadError error={error} retry={query.retry} />}
+    {data && application && <>
+      <header id="verifier-detail-status" tabIndex={-1}
+        className="control-focus grid min-w-0 gap-2 border-b border-hairline bg-surface pb-3 md:sticky md:top-14 md:z-10 md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:py-2">
+        <div className="min-w-0 space-y-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <h1 className="text-xl leading-7 font-semibold tracking-tight wrap-anywhere">{data.student.name}</h1>
+            {data.student.nim && <span className="font-mono text-xs text-muted-foreground">{data.student.nim}</span>}
+            {data.student.studyProgramCode && <span className="font-mono text-xs text-muted-foreground">{data.student.studyProgramCode}</span>}
+            <ActionStatusBadge status={application.unitStatus} />
+          </div>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums">
+            <span>{uploadedCount}/{data.checklist.length} berkas</span>
+            {application.unitStatus === "menunggu" && <WaitingDays days={application.waitingDays} showPrefix />}
+            <span>Diajukan <time dateTime={application.submittedAt}>{timeLabel(application.submittedAt)}</time></span>
+            {application.decidedAt && <time dateTime={application.decidedAt}>{timeLabel(application.decidedAt)}</time>}
+            {application.decidedByName && <span className="wrap-anywhere">oleh {application.decidedByName}</span>}
+            {application.note && <WorkspaceTooltip label={application.note} trigger={<span tabIndex={0} className="control-focus max-w-52 truncate rounded-sm">{application.note}</span>} />}
+          </div>
+        </div>
+        {data.capabilities.lockReason === "completed" ? <div className="flex flex-wrap items-center gap-2">
+          <Badge className="bg-verified-surface text-verified-text"><CheckCircle2 aria-hidden /> Selesai · 6/6 unit</Badge>
+          {application.completedAt && <time dateTime={application.completedAt} className="text-xs text-muted-foreground tabular-nums">{timeLabel(application.completedAt)}</time>}
+        </div> : <div className="hidden md:block">{actionButtons()}</div>}
+      </header>
+      {data.capabilities.lockReason !== "completed" && <div className="fixed inset-x-0 bottom-0 z-20 border-t border-hairline bg-surface px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden">{actionButtons()}</div>}
+      {saved && <Alert role="region" aria-label="Hasil keputusan" className="bg-verified-surface text-verified-text">
+        <CheckCircle2 aria-hidden />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span>{saved.overallCompleted ? "Pengajuan selesai." : saved.decision === "disetujui" ? "Pengajuan disetujui." : "Pengajuan ditolak."}</span>
+          {candidate && <Button variant="outline" size="sm" className="min-h-11 md:min-h-8" onClick={() => onNext(candidate.applicationId)}>Periksa berikutnya <ArrowRight aria-hidden /></Button>}
+          {next.pending && <span className="text-xs">Memeriksa antrean berikutnya…</span>}
+          {next.error && !next.pending && <Button variant="outline" size="sm" onClick={next.retry}>Coba lagi</Button>}
+        </div>
+      </Alert>}
+      <section aria-labelledby="verifier-document-list" className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 id="verifier-document-list" className="text-base font-semibold">Checklist persyaratan unit</h3>
+          {data.checklist.length > 0 && <FileProgress uploaded={uploadedCount} total={data.checklist.length} />}
+        </div>
+        <Separator />
+        {!data.checklist.length ? <Empty><EmptyTitle>Unit ini tidak memiliki persyaratan.</EmptyTitle></Empty> :
+          <ul className="divide-y divide-hairline">
+            {data.checklist.map((item, index) => {
+              const file = item.document;
+              return <li key={file?.id ?? index} className="space-y-2 py-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <h4 className="min-w-0 text-sm font-semibold wrap-anywhere">{item.name}</h4>
-                  <Badge className={item.document ? "bg-verified-surface text-verified-text" : "bg-muted text-muted-foreground"}>
-                    {item.document ? "Terunggah" : "Belum diunggah"}
-                  </Badge>
+                  <Badge variant="outline" className={file ? "text-verified-text" : "text-muted-foreground"}>{file ? "Terunggah" : "Belum diunggah"}</Badge>
+                  {file && viewed.has(`${application.applicationId}:${file.id}`) && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Eye className="size-3.5" aria-hidden /> Dilihat</span>}
                 </div>
                 <p className="max-w-[68ch] whitespace-pre-line text-[13px]/5 text-muted-foreground wrap-anywhere">{item.instructions}</p>
-                {item.document ? (
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="min-w-0 font-mono text-xs/5 tabular-nums wrap-anywhere">
-                      {item.document.fileName} · {number.format(item.document.sizeBytes / 1024)} KB · {mimeLabel[item.document.mimeType]}
-                    </p>
-                    <div className="flex shrink-0 flex-wrap gap-2">
-                      <Button variant="outline" size="sm" className="min-h-11" aria-label={`Pratinjau ${item.document.fileName}`}
-                        onPointerEnter={() => {
-                          if (!item.document?.mimeType.startsWith("image/")) return;
-                          const href = `/api/documents/${encodeURIComponent(item.document.id)}`;
-                          if (Array.from(document.head.querySelectorAll<HTMLLinkElement>('link[rel="preload"][as="image"]')).some((link) => link.getAttribute("href") === href)) return;
-                          const preload = document.createElement("link");
-                          preload.rel = "preload";
-                          preload.as = "image";
-                          preload.href = href;
-                          preload.fetchPriority = "low";
-                          preload.addEventListener("error", () => preload.remove(), { once: true });
-                          document.head.append(preload);
-                        }}
-                        onClick={(event) => item.document && setPreview({ document: item.document, trigger: event.currentTarget })}>
-                        <Eye aria-hidden /> Pratinjau
-                      </Button>
-                      <a className={cn(buttonVariants({ variant: "outline", size: "sm" }), "min-h-11")}
-                        aria-label={`Unduh ${item.document.fileName}`}
-                        href={`/api/documents/${encodeURIComponent(item.document.id)}?download=1`}>
-                        <Download aria-hidden /> Unduh
-                      </a>
-                    </div>
+                {file ? <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="min-w-0 text-xs/5 tabular-nums wrap-anywhere">{file.fileName} · {mimeLabel[file.mimeType]} · {number.format(file.sizeBytes / 1024)} KB</p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="outline" size="sm" className="min-h-11 md:min-h-8" aria-label={`Pratinjau ${file.fileName}`}
+                      onClick={(event) => {
+                        markViewed(`${application.applicationId}:${file.id}`);
+                        setPreview({ document: file, trigger: event.currentTarget });
+                      }}><Eye aria-hidden /> Pratinjau</Button>
+                    <a className={buttonVariants({ variant: "outline", size: "sm", className: "min-h-11 md:min-h-8" })}
+                      aria-label={`Unduh ${file.fileName}`} href={file.downloadUrl}><Download aria-hidden /> Unduh</a>
                   </div>
-                ) : (
-                  <Empty className="flex-row justify-start gap-2 border-dashed bg-muted/40 px-3 py-2.5 text-left">
-                    <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                    <EmptyDescription className="text-foreground">Berkas belum diunggah.</EmptyDescription>
-                  </Empty>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        {data.items.length > 0 && <p className="text-xs text-muted-foreground">Persetujuan atau permintaan revisi diberikan pada tahap verifikasi berikutnya.</p>}
-      </motion.div>}
-      {preview && <DocumentPreview document={preview.document} trigger={preview.trigger} onClose={() => setPreview(undefined)} />}
-    </section>
-  );
+                </div> : <Empty className="flex-row justify-start gap-2 border-dashed px-3 py-2 text-left">
+                  <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden /><EmptyDescription>Berkas belum diunggah.</EmptyDescription>
+                </Empty>}
+              </li>;
+            })}
+          </ul>}
+      </section>
+      <DecisionHistory events={data.decisionHistory} />
+    </>}
+    {preview && !restricted && <DocumentPreview document={preview.document} trigger={preview.trigger} onClose={() => setPreview(undefined)} />}
+    {decision && !restricted && <DecisionDialog {...decision} unitLabel={unitLabel} data={data}
+      refreshing={query.pending} refreshFailed={Boolean(error)} onRefresh={query.retry}
+      onClose={() => setDecision(undefined)} onAccessError={onAccessError}
+      onSaved={(result) => {
+        setSaved(result);
+        notify({ variant: "success", title: result.overallCompleted ? "Pengajuan selesai." : result.decision === "disetujui" ? "Pengajuan disetujui." : "Pengajuan ditolak." });
+        onSaved();
+      }} />}
+  </section>;
 }
 
 export function VerifierUnitChecklist({ unit }: { unit: VerifierUnit }) {
-  const selected = useSearchParams().get("applicationId");
-  const query = useRequirementData<VerifierChecklist>(selected ? verifierChecklistUrl(unit, selected) : undefined);
+  const router = useRouter();
+  const { user } = useAuth();
+  const params = useSearchParams();
+  const selected = params.get("applicationId");
+  const filters = readQueueFilters(params);
+  const [revision, setRevision] = useState(0);
+  const [viewed, setViewed] = useState<ReadonlySet<string>>(new Set());
+  const [denial, setDenial] = useState<{ id: string; error: VerifierRequestError }>();
+  const denied = denial?.id === selected ? denial?.error : undefined;
+  const query = useVerifierData<VerifierDetail>(
+    selected && !denied ? `${verifierApplicationsEndpoint}/detail?${new URLSearchParams({ applicationId: selected })}` : undefined,
+    revision, "same-url",
+  );
   const trigger = useRef<HTMLElement>(null);
   const queueScroll = useRef(0);
+  const fromQueue = useRef(false);
 
-  function changeSelection(id: string | null) {
-    const url = new URL(window.location.href);
-    if (id) url.searchParams.set("applicationId", id);
-    else url.searchParams.delete("applicationId");
-    window.history.pushState(null, "", url);
-  }
+  useEffect(() => { if (user?.id) restoreVerifierReturn(user.id); }, [user?.id]);
+
+  useEffect(() => {
+    if (selected || !fromQueue.current) return;
+    fromQueue.current = false;
+    const frame = requestAnimationFrame(() => {
+      const action = trigger.current;
+      const target = action?.isConnected && !action.matches(":disabled") ? action : document.getElementById("verifier-queue-title");
+      window.scrollTo({ top: queueScroll.current, behavior: "instant" });
+      target?.focus({ preventScroll: target === action });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [selected]);
 
   function backToQueue() {
-    changeSelection(null);
-    requestAnimationFrame(() => {
-      const target = trigger.current?.isConnected ? trigger.current : document.getElementById("verifier-queue-title");
-      window.scrollTo({ top: queueScroll.current, behavior: "instant" });
-      target?.focus({ preventScroll: trigger.current === target });
-    });
+    if (fromQueue.current) {
+      window.history.back();
+    } else {
+      const url = new URL(location.href);
+      url.searchParams.delete("applicationId");
+      fromQueue.current = true;
+      window.history.replaceState(null, "", url);
+    }
   }
 
-  return (
-    <PortalShell portalTitle={VERIFIER_UNIT_LABELS[unit]} roleBadge="Verifikator" showIdentity={false}
-      detailLabel={selected ? query.data?.student ?? "Detail pengajuan" : undefined}>
-      <div hidden={Boolean(selected)}>
-        <VerifierQueue key={unit} unit={unit} onOpen={(id, element) => {
-          trigger.current = element;
-          queueScroll.current = window.scrollY;
-          changeSelection(id);
-        }} />
-      </div>
-      {selected && <ChecklistDetail key={selected} query={query} onBack={backToQueue} />}
-    </PortalShell>
-  );
+  const unitLabel = VERIFIER_UNIT_LABELS[unit];
+  return <WorkspaceShell path={user?.nextPath ?? "/dashboard"} title={unitLabel} role="Verifikator"
+    detailLabel={selected ? (denied ? undefined : query.data?.student.name) ?? "Detail pengajuan" : undefined}>
+    <main className="min-w-0 space-y-5 p-(--workspace-padding)">
+    <div hidden={Boolean(selected)}>
+      <h1 className="mb-5 text-[length:var(--workspace-title)] leading-7 font-semibold tracking-tight">{unitLabel}</h1>
+      <VerifierQueue key={unit} filters={filters} revision={revision} onOpen={(id, element) => {
+        trigger.current = element;
+        queueScroll.current = window.scrollY;
+        fromQueue.current = true;
+        setDenial(undefined);
+        const url = new URL(location.href);
+        url.searchParams.set("applicationId", id);
+        window.history.pushState(null, "", url);
+        window.scrollTo({ top: 0, behavior: "instant" });
+      }} />
+    </div>
+    {selected && <ChecklistDetail key={selected} unitLabel={unitLabel} query={query} denied={denied} filters={filters}
+      onBack={backToQueue} viewed={viewed}
+      markViewed={(id) => setViewed((previous) => previous.has(id) ? previous : new Set(previous).add(id))}
+      onAccessError={(error) => setDenial({ id: selected, error })}
+      onSaved={() => setRevision((value) => value + 1)}
+      onNext={(id) => {
+        const url = new URL(location.href);
+        url.searchParams.set("applicationId", id);
+        router.replace(url.pathname + url.search, { scroll: false });
+        window.scrollTo({ top: 0, behavior: "instant" });
+      }} />}
+    </main>
+  </WorkspaceShell>;
 }
