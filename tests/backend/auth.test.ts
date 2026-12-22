@@ -14,6 +14,7 @@ import { adminUserCases } from "./admin-user-cases";
 import { googleCases, mockGoogle } from "./google-cases";
 import { localCases } from "./local-cases";
 import { studentApplicationCases } from "./student-application-cases";
+import { verifierApplicationCases } from "./verifier-application-cases";
 import { yudisiumPeriodCases } from "./yudisium-period-cases";
 import { yudisiumRequirementCases } from "./yudisium-requirement-cases";
 
@@ -40,6 +41,8 @@ test("US-01 API with migrations, isolated PostgreSQL, signed Google fixtures, an
       codes.set(email, code);
     }), codes);
     await localCases(t, db, client, codes);
+    await t.test("Verifier queue, decisions, and concurrent completion (US-07)", () =>
+      verifierApplicationCases(db, config));
     await t.test("Admin user listing and assignment enforce role, preserve profiles, audit changes and revoke sessions", async (adminTests) => {
       const before = {
         admin: await signIn(client, staff[0].email, staff[0].password),
