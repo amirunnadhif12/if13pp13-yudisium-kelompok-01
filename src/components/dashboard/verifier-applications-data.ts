@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react";
 import type { z } from "zod";
-import type { verifierApplicationDetailResponse, verifierApplicationsResponse, verifierDecisionResponse } from "@/server/auth/verifier-applications";
+import type { verifierApplicationDetailResponse, verifierApplicationsResponse, verifierDecisionResponse, verifierRequirementReviewResponse } from "@/server/auth/verifier-applications";
 
 export type VerifierList = z.infer<typeof verifierApplicationsResponse>;
 export type VerifierDetail = z.infer<typeof verifierApplicationDetailResponse>;
 export type VerifierDecision = z.infer<typeof verifierDecisionResponse>;
+export type VerifierRequirementReview = z.infer<typeof verifierRequirementReviewResponse>;
 export type UnitStatus = VerifierDetail["application"]["unitStatus"];
 export type QueueStatus = UnitStatus | "all";
 export type PageSize = "10" | "20" | "50";
@@ -79,6 +80,32 @@ export class VerifierRequestError extends Error {
   constructor(readonly status: number, readonly code?: string, message?: string, readonly reason?: string) {
     super(message ?? "Permintaan gagal.");
   }
+}
+
+export async function reviewVerifierRequirement(
+  input: { applicationId: string; requirementIndex: number; status: UnitStatus; reason?: string | null },
+  signal: AbortSignal,
+): Promise<VerifierRequirementReview> {
+  const reason = input.status === "ditolak" ? input.reason?.trim() ?? "" : null;
+  if (input.status === "ditolak" && (!reason || reason.length > 500)) {
+    throw new VerifierRequestError(422, "VALIDATION_ERROR", "Periksa alasan revisi.", "Alasan revisi harus berisi 1–500 karakter.");
+  }
+  let response: Response;
+  try {
+    response = await fetch(`${verifierApplicationsEndpoint}/requirements/review`, {
+      method: "PUT", signal, cache: "no-store", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...input, reason }),
+    });
+  } catch (error) {
+    if (signal.aborted) throw error;
+    throw new VerifierRequestError(0, undefined, "Tidak dapat menyimpan penilaian. Coba lagi.");
+  }
+  const body = await response.json().catch(() => null);
+  if (!response.ok || !body?.data) {
+    const fallback: Record<number, string> = { 403: "Anda tidak memiliki akses untuk menilai persyaratan ini.", 404: "Pengajuan atau persyaratan tidak ditemukan.", 409: "Pengajuan sudah berubah. Muat ulang detail.", 422: "Periksa kembali penilaian yang dikirim." };
+    throw new VerifierRequestError(response.status, body?.error?.code, fallback[response.status] ?? "Tidak dapat menyimpan penilaian. Coba lagi.", body?.error?.fieldErrors?.reason);
+  }
+  return body.data as VerifierRequirementReview;
 }
 
 export async function requestVerifier<T>(url: string, signal: AbortSignal, input?: object): Promise<T> {

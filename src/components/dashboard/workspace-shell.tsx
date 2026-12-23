@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { Dialog } from "@animate-ui/react/primitives/base-ui/dialog";
 import { Slide } from "@animate-ui/react/primitives/effects/slide";
@@ -226,7 +226,7 @@ function SidebarNav({
 
       {/* Scrollable navigation area */}
       <div
-        className={`flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain ${
+        className={`flex min-h-0 flex-1 flex-col overflow-y-auto [scrollbar-gutter:stable] overscroll-contain ${
           mobile ? "p-3 text-sm [--workspace-control:2.75rem]" : "px-2 py-3"
         }`}
       >
@@ -398,15 +398,7 @@ function AdminCommandPalette({
   );
 }
 
-function AccountMenu({
-  role,
-  dark,
-  toggleTheme,
-}: {
-  role: string;
-  dark: boolean;
-  toggleTheme: () => void;
-}) {
+function AccountMenu({ role }: { role: string }) {
   const router = useRouter();
   const { user, logout, googleLinkStatus } = useAuth();
   const pathname = usePathname();
@@ -459,18 +451,6 @@ function AccountMenu({
               )}
             </div>
             <Menu.Separator className="my-1 border-t" />
-            <Menu.Item
-              closeOnClick={false}
-              className="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] outline-none data-highlighted:bg-secondary md:min-h-8"
-              onClick={toggleTheme}
-            >
-              {dark ? (
-                <Sun className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-              ) : (
-                <Moon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-              )}
-              <span>{dark ? "Tema Terang" : "Tema Gelap"}</span>
-            </Menu.Item>
             {canLink && (
               <Menu.Item
                 className="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] outline-none data-highlighted:bg-secondary md:min-h-8"
@@ -682,7 +662,7 @@ function WorkspacePanels({
                 </Breadcrumb>
               </div>
 
-              <div className="flex shrink-0 items-center gap-1">
+              <div className="flex shrink-0 items-center gap-2">
                 {isAdmin && (
                   <WorkspaceButton
                     type="button"
@@ -694,7 +674,10 @@ function WorkspacePanels({
                     <Search aria-hidden />
                   </WorkspaceButton>
                 )}
-                <AccountMenu role={role} dark={dark} toggleTheme={toggleTheme} />
+                <WorkspaceButton type="button" variant="ghost" aria-label={dark ? "Ubah ke tema terang" : "Ubah ke tema gelap"} onClick={toggleTheme} className="size-11 p-0 md:size-9">
+                  <motion.span key={dark ? "dark" : "light"} initial={reduced ? false : { opacity: 0, rotate: -90 }} animate={{ opacity: 1, rotate: 0 }} transition={{ duration: reduced ? 0 : 0.2 }} className="inline-flex">{dark ? <Sun aria-hidden className="size-4" /> : <Moon aria-hidden className="size-4" />}</motion.span>
+                </WorkspaceButton>
+                <AccountMenu role={role} />
               </div>
             </header>
             <ToastSlot className="relative z-30 h-0" />
@@ -773,3 +756,4 @@ export function WorkspaceShell({
     </MotionConfig>
   );
 }
+

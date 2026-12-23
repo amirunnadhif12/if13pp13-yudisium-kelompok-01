@@ -22,7 +22,10 @@ export function DecisionDialog({ unitLabel, choice, snapshot, data, refreshing, 
 }) {
   const [open, setOpen] = useState(true);
   const [isSubmitting, setSubmitting] = useState(false);
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(() => choice === "ditolak"
+    ? snapshot.checklist.filter((item) => item.review.status === "ditolak")
+      .map((item) => `${item.name}: ${item.review.reason ?? ""}`).join("\n")
+    : "");
   const [serverReason, setServerReason] = useState("");
   const [showValidation, setShowValidation] = useState(false);
   const [feedback, setFeedback] = useState("");
@@ -108,7 +111,7 @@ export function DecisionDialog({ unitLabel, choice, snapshot, data, refreshing, 
       initialFocus={() => reject ? textarea.current : missing ? cancel.current : confirm.current}
       finalFocus={() => trigger.isConnected && !trigger.matches(":disabled") ? trigger : document.getElementById("verifier-detail-status")}
       overlayClassName="bg-black/35 duration-150 ease-out supports-backdrop-filter:backdrop-blur-none motion-reduce:animate-none"
-      className="max-h-[calc(100dvh-2rem)] overflow-y-auto bg-surface data-open:animate-none data-closed:animate-none sm:max-w-lg">
+      className="max-h-[calc(100dvh-2rem)] overflow-y-auto [scrollbar-gutter:stable] bg-surface data-open:animate-none data-closed:animate-none sm:max-w-lg">
       <DialogHeader className="pr-12">
         <DialogTitle className="text-base wrap-anywhere">{label} · {snapshot.student.name}</DialogTitle>
         {!reject && <p className="flex flex-wrap gap-x-1.5 text-xs text-muted-foreground tabular-nums">

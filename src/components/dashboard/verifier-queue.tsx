@@ -129,7 +129,7 @@ function MobileFilters({ filters, resettable, onApply }: {
         <Dialog.Backdrop transition={{ duration: reduced ? 0 : 0.18, ease: "easeOut" }} className="fixed inset-0 z-40 bg-black/35" />
         <BaseDialog.Popup finalFocus={trigger} hidden={false}
           render={<Slide direction="up" offset={300} transition={{ duration: reduced ? 0 : 0.2, ease: "easeOut" }} />}
-          className="fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] space-y-4 overflow-y-auto rounded-t-xl border bg-surface p-4 pb-[max(1rem,env(safe-area-inset-bottom))] data-closed:pointer-events-none">
+          className="fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] space-y-4 overflow-y-auto [scrollbar-gutter:stable] rounded-t-xl border bg-surface p-4 pb-[max(1rem,env(safe-area-inset-bottom))] data-closed:pointer-events-none">
           <div className="flex items-center justify-between">
             <Dialog.Title className="text-base font-semibold">Filter antrean</Dialog.Title>
             <Dialog.Close render={<Button variant="ghost" size="icon" className="min-h-11 min-w-11" aria-label="Tutup filter" />}><X aria-hidden /></Dialog.Close>
