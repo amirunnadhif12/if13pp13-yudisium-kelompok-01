@@ -20,7 +20,7 @@ import { documentQuery } from "../../auth/student-applications";
 import { saveRequirementsInput, verifierChecklistQuery } from "../../auth/yudisium-requirements";
 import {
   verifierApplicationsQuery, verifierApplicationsResponse, verifierApplicationDetailQuery,
-  verifierApplicationDetailResponse, verifierDecisionInput, verifierDecisionResponse,
+  verifierApplicationDetailResponse, verifierDecisionInput, verifierDecisionResponse, requirementReviewInput, verifierRequirementReviewResponse,
 } from "../../auth/verifier-applications";
 import { roles, verifierUnits } from "../../auth/policy";
 import { emailCodeInput, emptyInput, linkInput, requestPasswordResetInput, resetPasswordInput, signInInput, signUpInput, studentProfileInput } from "../../auth/validation";
@@ -541,9 +541,16 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
     },
   }));
   registry.registerPath(createRoute({
+    method: "put", path: "/verifiers/applications/requirements/review", operationId: "reviewVerifierRequirement",
+    tags: ["Pengajuan Verifikator"], summary: "Simpan review persyaratan unit",
+    description: "Alasan wajib setelah trim (1?500 karakter) untuk ditolak; kosong, null, atau dihilangkan untuk menunggu dan disetujui.",
+    parameters: [originParameter], security: [session], request: request(requirementReviewInput),
+    responses: { ...verifierReadErrors, 200: success("Review tersimpan.", verifierRequirementReviewResponse), 400: verifierFailure("BAD_REQUEST"), 403: verifierFailure("FORBIDDEN", "ACCOUNT_FROZEN", "CSRF_ORIGIN_REJECTED"), 404: verifierFailure("ADMIN_APPLICATION_NOT_FOUND"), 409: verifierFailure("CONFLICT"), 415: verifierFailure("UNSUPPORTED_MEDIA_TYPE") },
+  }));
+  registry.registerPath(createRoute({
     method: "post", path: "/verifiers/applications/decision", operationId: "recordVerifierApplicationDecision",
     tags: ["Pengajuan Verifikator"], summary: "Setujui atau tolak pengajuan untuk unit penugasan",
-    description: "Alasan wajib saat ditolak. Keputusan identik dan pengajuan yang sudah selesai menghasilkan 409.",
+    description: "Alasan penolakan opsional bila terdapat persyaratan ditolak dan otomatis dirangkai (maksimal 500 karakter); wajib untuk unit tanpa persyaratan. Ringkasan melebihi 500 karakter menghasilkan 422. Keputusan identik, pengajuan selesai, atau persyaratan yang belum memenuhi syarat menghasilkan 409.",
     parameters: [originParameter], security: [session], request: request(verifierDecisionInput),
     responses: {
       ...verifierReadErrors,
@@ -551,7 +558,7 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
       400: verifierFailure("BAD_REQUEST"),
       403: verifierFailure("FORBIDDEN", "ACCOUNT_FROZEN", "CSRF_ORIGIN_REJECTED"),
       404: verifierFailure("ADMIN_APPLICATION_NOT_FOUND"),
-      409: verifierFailure("CONFLICT"),
+      409: verifierFailure("CONFLICT", "REQUIREMENTS_APPROVAL_CONFLICT", "REQUIREMENTS_REJECTION_CONFLICT"),
       415: verifierFailure("UNSUPPORTED_MEDIA_TYPE"),
     },
   }));

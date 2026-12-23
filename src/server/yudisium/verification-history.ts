@@ -9,6 +9,7 @@ import { type VerifierUnit } from "../auth/policy";
 import type { Database } from "../db";
 import {
   applicationUnitReviews,
+  applicationRequirementReviews,
   applicationVerificationEvents,
   users,
   yudisiumApplications,
@@ -52,12 +53,7 @@ export async function recordVerifierDecision(
     decidedAt?: Date;
   }
 ) {
-  const trimmedReason = input.reason?.trim() || null;
-  if (input.decision === "ditolak" && !trimmedReason) {
-    throw new HttpError("VALIDATION_ERROR", [
-      { field: "reason", message: "Alasan penolakan wajib diisi." },
-    ]);
-  }
+  let trimmedReason = input.reason?.trim() || null;
   if (trimmedReason && trimmedReason.length > 500) {
     throw new HttpError("VALIDATION_ERROR", [
       { field: "reason", message: "Alasan maksimal 500 karakter." },
@@ -94,6 +90,7 @@ export async function recordVerifierDecision(
         studentId: yudisiumApplications.studentId,
         studentStudyProgramCode: users.studyProgramCode,
         completedAt: yudisiumApplications.completedAt,
+        requirements: yudisiumApplications.requirementsSnapshot,
       })
       .from(yudisiumApplications)
       .innerJoin(users, eq(users.id, yudisiumApplications.studentId))
@@ -126,6 +123,24 @@ export async function recordVerifierDecision(
 
     if (application.completedAt !== null || existingReview?.status === input.decision) {
       throw new HttpError("CONFLICT");
+    }
+
+    const requirements = application.requirements[input.unit] ?? [];
+    const itemReviews = await tx.select().from(applicationRequirementReviews).where(and(
+      eq(applicationRequirementReviews.applicationId, application.id),
+      eq(applicationRequirementReviews.unit, input.unit),
+    ));
+    const items = requirements.map((requirement, index) => ({ requirement, review: itemReviews.find((item) => item.requirementIndex === index) }));
+    if (items.length && input.decision === "disetujui" && items.some((item) => item.review?.status !== "disetujui")) {
+      throw new HttpError("REQUIREMENTS_APPROVAL_CONFLICT");
+    }
+    const rejected = items.filter((item) => item.review?.status === "ditolak");
+    if (items.length && input.decision === "ditolak" && !rejected.length) {
+      throw new HttpError("REQUIREMENTS_REJECTION_CONFLICT");
+    }
+    if (input.decision === "ditolak") {
+      trimmedReason ??= rejected.map((item) => `${item.requirement.name}: ${item.review?.reason}`).join("; ") || null;
+      if (!trimmedReason || trimmedReason.length > 500) throw new HttpError("VALIDATION_ERROR", [{ field: "reason", message: trimmedReason ? "Alasan maksimal 500 karakter." : "Alasan penolakan wajib diisi." }]);
     }
 
     if (existingReview) {
@@ -278,6 +293,9 @@ export async function recordStudentResubmission(
     }
 
     const now = input.resubmittedAt ?? new Date();
+    await tx.update(applicationRequirementReviews).set({ status: "menunggu", reason: null, reviewedBy: null, reviewedAt: null, updatedAt: now }).where(and(
+      eq(applicationRequirementReviews.applicationId, application.id), eq(applicationRequirementReviews.unit, input.unit), eq(applicationRequirementReviews.status, "ditolak"),
+    ));
     await tx
       .update(applicationUnitReviews)
       .set({
