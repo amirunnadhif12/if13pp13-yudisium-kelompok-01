@@ -73,7 +73,7 @@ export function AccountConfirmation({ user, action, isSelf, returnFocus, onClose
             else if (closedBy.current === "reload") onReload();
             else onClose();
           }}
-          className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border bg-popover p-5 text-foreground filter-none! transform-none!">
+          className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto [scrollbar-gutter:stable] rounded-lg border bg-popover p-5 text-foreground filter-none! transform-none!">
           <form onSubmit={confirm} className="grid gap-4">
             <header>
               <Dialog.Title className="text-[length:var(--workspace-section)] leading-6 font-semibold">{description.title}</Dialog.Title>

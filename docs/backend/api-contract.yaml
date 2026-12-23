@@ -971,6 +971,966 @@ paths:
         '403': { $ref: '#/components/responses/YudisiumRequirementsError' }
         '422': { $ref: '#/components/responses/YudisiumRequirementsError' }
         '503': { $ref: '#/components/responses/YudisiumRequirementsError' }
+  /api/verifiers/applications:
+    get:
+      operationId: getVerifierApplications
+      tags:
+        - Pengajuan Verifikator
+      summary: Cari antrean pengajuan unit penugasan
+      description: Tanpa periodId, gunakan periode terbuka terbaru. Ringkasan tidak dipengaruhi pencarian atau filter status.
+      security:
+        - sessionCookie: []
+      parameters:
+        - schema:
+            type: string
+            maxLength: 100
+          required: false
+          name: q
+          in: query
+        - schema:
+            type: string
+            enum:
+              - all
+              - menunggu
+              - disetujui
+              - ditolak
+            default: all
+          required: false
+          name: status
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+          required: false
+          name: periodId
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 10000
+            default: 1
+          required: false
+          name: page
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+          required: false
+          name: pageSize
+          in: query
+      responses:
+        "200":
+          description: Antrean, ringkasan, dan pagination.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      scope:
+                        type: object
+                        properties:
+                          unit:
+                            type: string
+                            enum:
+                              - perpustakaan
+                              - akademik
+                              - kaprodi
+                              - keuangan
+                              - laboratorium
+                              - kemahasiswaan
+                          studyProgramCode:
+                            type: string
+                        required:
+                          - unit
+                        additionalProperties: false
+                      summary:
+                        type: object
+                        properties:
+                          total:
+                            type: integer
+                            minimum: 0
+                          menunggu:
+                            type: integer
+                            minimum: 0
+                          disetujui:
+                            type: integer
+                            minimum: 0
+                          ditolak:
+                            type: integer
+                            minimum: 0
+                        required:
+                          - total
+                          - menunggu
+                          - disetujui
+                          - ditolak
+                        additionalProperties: false
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            applicationId:
+                              type: string
+                            student:
+                              type: object
+                              properties:
+                                name:
+                                  type: string
+                                nim:
+                                  type:
+                                    - string
+                                    - "null"
+                                studyProgramCode:
+                                  type:
+                                    - string
+                                    - "null"
+                              required:
+                                - name
+                                - nim
+                                - studyProgramCode
+                              additionalProperties: false
+                            period:
+                              type: object
+                              properties:
+                                id:
+                                  type: string
+                                name:
+                                  type: string
+                              required:
+                                - id
+                                - name
+                              additionalProperties: false
+                            submittedAt:
+                              type: string
+                              format: date-time
+                            uploadedFilesCount:
+                              type: integer
+                              minimum: 0
+                            requiredFilesCount:
+                              type: integer
+                              minimum: 0
+                            status:
+                              type: string
+                              enum:
+                                - menunggu
+                                - disetujui
+                                - ditolak
+                            verified:
+                              type: boolean
+                            actionStatus:
+                              type: string
+                              enum:
+                                - belum_diverifikasi
+                                - sudah_diverifikasi
+                            waitingDays:
+                              type:
+                                - integer
+                                - "null"
+                              minimum: 0
+                          required:
+                            - applicationId
+                            - student
+                            - period
+                            - submittedAt
+                            - uploadedFilesCount
+                            - requiredFilesCount
+                            - status
+                            - verified
+                            - actionStatus
+                            - waitingDays
+                          additionalProperties: false
+                      pagination:
+                        type: object
+                        properties:
+                          page:
+                            type: integer
+                            minimum: 0
+                          pageSize:
+                            type: integer
+                            minimum: 0
+                          totalItems:
+                            type: integer
+                            minimum: 0
+                          totalPages:
+                            type: integer
+                            minimum: 0
+                        required:
+                          - page
+                          - pageSize
+                          - totalItems
+                          - totalPages
+                        additionalProperties: false
+                    required:
+                      - scope
+                      - summary
+                      - items
+                      - pagination
+                    additionalProperties: false
+                required:
+                  - data
+                additionalProperties: false
+        "401": &verifier_1
+          description: Sesi tidak tersedia atau sudah berakhir.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        enum:
+                          - UNAUTHENTICATED
+                      message:
+                        type: string
+                      fieldErrors:
+                        type: object
+                        additionalProperties:
+                          type: string
+                    required:
+                      - code
+                      - message
+                    additionalProperties: false
+                required:
+                  - error
+                additionalProperties: false
+        "403": &verifier_2
+          description: Anda tidak memiliki izin untuk tindakan ini. Akses akun dinonaktifkan. Hubungi Admin SIYudisium.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        enum:
+                          - FORBIDDEN
+                          - ACCOUNT_FROZEN
+                      message:
+                        type: string
+                      fieldErrors:
+                        type: object
+                        additionalProperties:
+                          type: string
+                    required:
+                      - code
+                      - message
+                    additionalProperties: false
+                required:
+                  - error
+                additionalProperties: false
+        "404":
+          description: Periode yudisium tidak ditemukan.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        enum:
+                          - YUDISIUM_PERIOD_NOT_FOUND
+                      message:
+                        type: string
+                      fieldErrors:
+                        type: object
+                        additionalProperties:
+                          type: string
+                    required:
+                      - code
+                      - message
+                    additionalProperties: false
+                required:
+                  - error
+                additionalProperties: false
+        "422": &verifier_3
+          description: Periksa kembali data yang dikirim.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        enum:
+                          - VALIDATION_ERROR
+                      message:
+                        type: string
+                      fieldErrors:
+                        type: object
+                        additionalProperties:
+                          type: string
+                    required:
+                      - code
+                      - message
+                    additionalProperties: false
+                required:
+                  - error
+                additionalProperties: false
+        "503": &verifier_4
+          description: Layanan sementara tidak tersedia.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        enum:
+                          - SERVICE_UNAVAILABLE
+                      message:
+                        type: string
+                      fieldErrors:
+                        type: object
+                        additionalProperties:
+                          type: string
+                    required:
+                      - code
+                      - message
+                    additionalProperties: false
+                required:
+                  - error
+                additionalProperties: false
+  /api/verifiers/applications/detail:
+    get:
+      operationId: getVerifierApplicationDetail
+      tags:
+        - Pengajuan Verifikator
+      summary: Ambil checklist dan riwayat keputusan unit penugasan
+      security:
+        - sessionCookie: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+          required: true
+          name: applicationId
+          in: query
+      responses:
+        "200":
+          description: Detail pengajuan dalam cakupan unit.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      application:
+                        type: object
+                        properties:
+                          applicationId:
+                            type: string
+                          submittedAt:
+                            type: string
+                            format: date-time
+                          completedAt:
+                            type:
+                              - string
+                              - "null"
+                            format: date-time
+                          unitStatus:
+                            type: string
+                            enum:
+                              - menunggu
+                              - disetujui
+                              - ditolak
+                          waitingDays:
+                            type:
+                              - integer
+                              - "null"
+                            minimum: 0
+                          decidedAt:
+                            type:
+                              - string
+                              - "null"
+                            format: date-time
+                          decidedByName:
+                            type:
+                              - string
+                              - "null"
+                          note:
+                            type:
+                              - string
+                              - "null"
+                        required:
+                          - applicationId
+                          - submittedAt
+                          - completedAt
+                          - unitStatus
+                          - waitingDays
+                          - decidedAt
+                          - decidedByName
+                          - note
+                        additionalProperties: false
+                      student:
+                        type: object
+                        properties:
+                          name:
+                            type: string
+                          nim:
+                            type:
+                              - string
+                              - "null"
+                          studyProgramCode:
+                            type:
+                              - string
+                              - "null"
+                        required:
+                          - name
+                          - nim
+                          - studyProgramCode
+                        additionalProperties: false
+                      checklist:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            name:
+                              type: string
+                            instructions:
+                              type: string
+                            requirementIndex: { type: integer, minimum: 0 }
+                            review:
+                              $ref: "#/components/schemas/RequirementItemReview"
+                            document:
+                              type:
+                                - object
+                                - "null"
+                              properties:
+                                id:
+                                  type: string
+                                fileName:
+                                  type: string
+                                mimeType:
+                                  type: string
+                                  enum:
+                                    - application/pdf
+                                    - image/jpeg
+                                    - image/png
+                                sizeBytes:
+                                  type: integer
+                                  minimum: 0
+                                previewUrl:
+                                  type: string
+                                downloadUrl:
+                                  type: string
+                              required:
+                                - id
+                                - fileName
+                                - mimeType
+                                - sizeBytes
+                                - previewUrl
+                                - downloadUrl
+                              additionalProperties: false
+                          required:
+                            - name
+                            - instructions
+                            - requirementIndex
+                            - review
+                            - document
+                          additionalProperties: false
+                      itemReviewSummary:
+                        $ref: "#/components/schemas/RequirementItemSummary"
+                      hasUncommittedReviewChanges: { type: boolean }
+                      decisionHistory:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            eventType:
+                              type: string
+                              enum:
+                                - approved
+                                - rejected
+                                - resubmitted
+                            decisionStatus:
+                              type: string
+                              enum:
+                                - menunggu
+                                - disetujui
+                                - ditolak
+                            reason:
+                              type:
+                                - string
+                                - "null"
+                            actorName:
+                              type: string
+                            createdAt:
+                              type: string
+                              format: date-time
+                          required:
+                            - id
+                            - eventType
+                            - decisionStatus
+                            - reason
+                            - actorName
+                            - createdAt
+                          additionalProperties: false
+                      capabilities:
+                        type: object
+                        properties:
+                          approveBlockReason: { type: [string, "null"] }
+                          rejectBlockReason: { type: [string, "null"] }
+                          canApprove:
+                            type: boolean
+                          canReject:
+                            type: boolean
+                          lockReason:
+                            anyOf:
+                              - type: string
+                                enum:
+                                  - completed
+                              - type: "null"
+                        required:
+                          - approveBlockReason
+                          - rejectBlockReason
+                          - canApprove
+                          - canReject
+                          - lockReason
+                        additionalProperties: false
+                    required:
+                      - application
+                      - student
+                      - checklist
+                      - itemReviewSummary
+                      - hasUncommittedReviewChanges
+                      - decisionHistory
+                      - capabilities
+                    additionalProperties: false
+                required:
+                  - data
+                additionalProperties: false
+        "401": *verifier_1
+        "403": *verifier_2
+        "404": &verifier_5
+          description: Pengajuan yudisium tidak ditemukan.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        enum:
+                          - ADMIN_APPLICATION_NOT_FOUND
+                      message:
+                        type: string
+                      fieldErrors:
+                        type: object
+                        additionalProperties:
+                          type: string
+                    required:
+                      - code
+                      - message
+                    additionalProperties: false
+                required:
+                  - error
+                additionalProperties: false
+        "422": *verifier_3
+        "503": *verifier_4
+  /api/verifiers/applications/requirements/review:
+    put:
+      operationId: reviewVerifierRequirement
+      tags: [Pengajuan Verifikator]
+      summary: Simpan review persyaratan unit
+      description: Alasan wajib setelah trim (1?500 karakter) saat ditolak; kosong, null, atau dihilangkan untuk status lain.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: Origin, in: header, required: true, schema: { type: string, format: uri } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [applicationId, requirementIndex, status]
+              properties:
+                applicationId: { type: string, minLength: 1, maxLength: 128 }
+                requirementIndex: { type: integer, minimum: 0 }
+                status: { type: string, enum: [menunggu, disetujui, ditolak] }
+                reason: { type: [string, "null"], maxLength: 500 }
+      responses:
+        "200":
+          description: Review tersimpan.
+          headers: { Cache-Control: { required: true, schema: { type: string, const: no-store } } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [applicationId, requirementIndex, unit, review, itemReviewSummary, hasUncommittedReviewChanges, capabilities]
+                    properties:
+                      applicationId: { type: string }
+                      requirementIndex: { type: integer, minimum: 0 }
+                      unit: { type: string, enum: [perpustakaan, akademik, kaprodi, keuangan, laboratorium, kemahasiswaan] }
+                      review: { $ref: "#/components/schemas/RequirementItemReview" }
+                      itemReviewSummary: { $ref: "#/components/schemas/RequirementItemSummary" }
+                      hasUncommittedReviewChanges: { type: boolean }
+                      capabilities: { $ref: "#/components/schemas/RequirementCapabilities" }
+        "401":
+          description: Sesi tidak tersedia.
+          content:
+            application/json:
+              schema: { type: object, required: [error], properties: { error: { type: object, required: [code, message], properties: { code: { type: string }, message: { type: string }, fieldErrors: { type: object } } } } }
+        "403":
+          description: Akses atau Origin ditolak.
+          content:
+            application/json:
+              schema: { type: object, required: [error], properties: { error: { type: object, required: [code, message], properties: { code: { type: string }, message: { type: string }, fieldErrors: { type: object } } } } }
+        "404":
+          description: Pengajuan atau persyaratan tidak ditemukan.
+          content:
+            application/json:
+              schema: { type: object, required: [error], properties: { error: { type: object, required: [code, message], properties: { code: { type: string }, message: { type: string }, fieldErrors: { type: object } } } } }
+        "409":
+          description: Pengajuan sudah selesai.
+          content:
+            application/json:
+              schema: { type: object, required: [error], properties: { error: { type: object, required: [code, message], properties: { code: { type: string }, message: { type: string }, fieldErrors: { type: object } } } } }
+        "422":
+          description: Data tidak valid.
+          content:
+            application/json:
+              schema: { type: object, required: [error], properties: { error: { type: object, required: [code, message], properties: { code: { type: string }, message: { type: string }, fieldErrors: { type: object } } } } }
+  /api/verifiers/applications/decision:
+    post:
+      description: Alasan penolakan opsional jika ada item ditolak dan dirangkai otomatis; wajib untuk unit tanpa persyaratan. Ringkasan lebih dari 500 karakter menghasilkan 422. Syarat item yang belum terpenuhi menghasilkan 409.
+      operationId: recordVerifierApplicationDecision
+      tags:
+        - Pengajuan Verifikator
+      summary: Setujui atau tolak pengajuan untuk unit penugasan
+      parameters:
+        - name: Origin
+          in: header
+          required: true
+          schema:
+            type: string
+            format: uri
+          description: Origin dikirim oleh browser dan harus sama dengan origin aplikasi.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                applicationId:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                decision:
+                  type: string
+                  enum:
+                    - disetujui
+                    - ditolak
+                reason:
+                  type:
+                    - string
+                    - "null"
+                  maxLength: 500
+              required:
+                - applicationId
+                - decision
+              additionalProperties: false
+      responses:
+        "200":
+          description: Keputusan tercatat.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      applicationId:
+                        type: string
+                      unit:
+                        type: string
+                        enum:
+                          - perpustakaan
+                          - akademik
+                          - kaprodi
+                          - keuangan
+                          - laboratorium
+                          - kemahasiswaan
+                      decision:
+                        type: string
+                        enum:
+                          - disetujui
+                          - ditolak
+                      reason:
+                        type:
+                          - string
+                          - "null"
+                      decidedAt:
+                        type: string
+                        format: date-time
+                      eventId:
+                        type: string
+                      unitProgress:
+                        type: object
+                        properties:
+                          approvedUnitsCount:
+                            type: integer
+                            minimum: 0
+                          totalUnits:
+                            type: number
+                            enum:
+                              - 6
+                        required:
+                          - approvedUnitsCount
+                          - totalUnits
+                        additionalProperties: false
+                      completedAt:
+                        type:
+                          - string
+                          - "null"
+                        format: date-time
+                      overallCompleted:
+                        type: boolean
+                    required:
+                      - applicationId
+                      - unit
+                      - decision
+                      - reason
+                      - decidedAt
+                      - eventId
+                      - unitProgress
+                      - completedAt
+                      - overallCompleted
+                    additionalProperties: false
+                required:
+                  - data
+                additionalProperties: false
+        "400":
+          description: Permintaan tidak dapat dibaca.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        enum:
+                          - BAD_REQUEST
+                      message:
+                        type: string
+                      fieldErrors:
+                        type: object
+                        additionalProperties:
+                          type: string
+                    required:
+                      - code
+                      - message
+                    additionalProperties: false
+                required:
+                  - error
+                additionalProperties: false
+        "401": *verifier_1
+        "403":
+          description: Anda tidak memiliki izin untuk tindakan ini. Akses akun dinonaktifkan. Hubungi Admin SIYudisium. Origin permintaan ditolak.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        enum:
+                          - FORBIDDEN
+                          - ACCOUNT_FROZEN
+                          - CSRF_ORIGIN_REJECTED
+                      message:
+                        type: string
+                      fieldErrors:
+                        type: object
+                        additionalProperties:
+                          type: string
+                    required:
+                      - code
+                      - message
+                    additionalProperties: false
+                required:
+                  - error
+                additionalProperties: false
+        "404": *verifier_5
+        "409":
+          description: Keputusan sudah tercatat atau pengajuan sudah selesai.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        enum:
+                          - CONFLICT
+                          - REQUIREMENTS_APPROVAL_CONFLICT
+                          - REQUIREMENTS_REJECTION_CONFLICT
+                      message:
+                        type: string
+                      fieldErrors:
+                        type: object
+                        additionalProperties:
+                          type: string
+                    required:
+                      - code
+                      - message
+                    additionalProperties: false
+                required:
+                  - error
+                additionalProperties: false
+        "415":
+          description: Gunakan Content-Type application/json.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        enum:
+                          - UNSUPPORTED_MEDIA_TYPE
+                      message:
+                        type: string
+                      fieldErrors:
+                        type: object
+                        additionalProperties:
+                          type: string
+                    required:
+                      - code
+                      - message
+                    additionalProperties: false
+                required:
+                  - error
+                additionalProperties: false
+        "422": *verifier_3
+        "503": *verifier_4
   /api/verifiers/yudisium-requirements:
     get:
       operationId: getVerifierYudisiumRequirements
@@ -1648,6 +2608,34 @@ components:
         minimum: 1
       description: Jumlah detik sebelum mencoba lagi.
   schemas:
+    RequirementItemReview:
+      type: object
+      additionalProperties: false
+      required: [status, reason, reviewedByName, reviewedAt]
+      properties:
+        status: { type: string, enum: [menunggu, disetujui, ditolak] }
+        reason: { type: [string, "null"] }
+        reviewedByName: { type: [string, "null"] }
+        reviewedAt: { type: [string, "null"], format: date-time }
+    RequirementItemSummary:
+      type: object
+      additionalProperties: false
+      required: [total, menunggu, disetujui, ditolak]
+      properties:
+        total: { type: integer, minimum: 0 }
+        menunggu: { type: integer, minimum: 0 }
+        disetujui: { type: integer, minimum: 0 }
+        ditolak: { type: integer, minimum: 0 }
+    RequirementCapabilities:
+      type: object
+      additionalProperties: false
+      required: [canApprove, canReject, lockReason, approveBlockReason, rejectBlockReason]
+      properties:
+        canApprove: { type: boolean }
+        canReject: { type: boolean }
+        lockReason: { type: [string, "null"], enum: [completed, null] }
+        approveBlockReason: { type: [string, "null"] }
+        rejectBlockReason: { type: [string, "null"] }
     AdminUserAccessChange:
       type: object
       additionalProperties: false

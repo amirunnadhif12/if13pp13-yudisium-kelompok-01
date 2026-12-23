@@ -148,7 +148,7 @@ export function YudisiumPeriodDialog({ action, onClose, onSaved, onReload }: {
       <Dialog.Portal>
         <Dialog.Backdrop transition={transition} className="fixed inset-0 z-40 bg-black/35" />
         <Dialog.Popup initialFocus={statusChange ? cancel : undefined} finalFocus={() => trigger.isConnected ? trigger : undefined}
-          transition={transition} className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[31rem] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border bg-popover p-4 text-foreground filter-none! transform-none! sm:p-6">
+          transition={transition} className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[31rem] -translate-x-1/2 -translate-y-1/2 overflow-y-auto [scrollbar-gutter:stable] rounded-lg border bg-popover p-4 text-foreground filter-none! transform-none! sm:p-6">
           <form ref={form} onSubmit={save} className="grid gap-4">
             <div className="relative min-w-0 space-y-1 pe-11">
               <Dialog.Title className="text-lg leading-6 font-semibold">{kind === "schedule" ? "Ubah jadwal" : `${verb}${statusChange ? "?" : ""}`}</Dialog.Title>

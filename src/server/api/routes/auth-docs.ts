@@ -18,6 +18,10 @@ import { errors } from "../../auth/http";
 import { adminDashboardQuery, adminDashboardResponse } from "../../auth/admin-dashboard";
 import { documentQuery } from "../../auth/student-applications";
 import { saveRequirementsInput, verifierChecklistQuery } from "../../auth/yudisium-requirements";
+import {
+  verifierApplicationsQuery, verifierApplicationsResponse, verifierApplicationDetailQuery,
+  verifierApplicationDetailResponse, verifierDecisionInput, verifierDecisionResponse, requirementReviewInput, verifierRequirementReviewResponse,
+} from "../../auth/verifier-applications";
 import { roles, verifierUnits } from "../../auth/policy";
 import { emailCodeInput, emptyInput, linkInput, requestPasswordResetInput, resetPasswordInput, signInInput, signUpInput, studentProfileInput } from "../../auth/validation";
 import { authorizationStart, callbackQuery, currentUser, errorBody, signUpResult } from "../schemas/auth";
@@ -500,6 +504,64 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
   ];
 
   for (const operation of operations) registry.registerPath(operation);
+
+  function verifierFailure(first: keyof typeof errors, ...more: (keyof typeof errors)[]) {
+    return {
+      ...failure(first, ...more),
+      content: json(z.strictObject({ error: z.strictObject({
+        code: z.enum([first, ...more]), message: z.string(), fieldErrors: z.record(z.string(), z.string()).optional(),
+      }) })),
+    };
+  }
+  const verifierReadErrors = {
+    401: verifierFailure("UNAUTHENTICATED"),
+    403: verifierFailure("FORBIDDEN", "ACCOUNT_FROZEN"),
+    422: verifierFailure("VALIDATION_ERROR"),
+    503: verifierFailure("SERVICE_UNAVAILABLE"),
+  };
+  registry.registerPath(createRoute({
+    method: "get", path: "/verifiers/applications", operationId: "getVerifierApplications",
+    tags: ["Pengajuan Verifikator"], summary: "Cari antrean pengajuan unit penugasan",
+    description: "Tanpa periodId, gunakan periode terbuka terbaru. Ringkasan tidak dipengaruhi pencarian atau filter status.",
+    security: [session], request: { query: verifierApplicationsQuery },
+    responses: {
+      ...verifierReadErrors,
+      200: success("Antrean, ringkasan, dan pagination.", verifierApplicationsResponse),
+      404: verifierFailure("YUDISIUM_PERIOD_NOT_FOUND"),
+    },
+  }));
+  registry.registerPath(createRoute({
+    method: "get", path: "/verifiers/applications/detail", operationId: "getVerifierApplicationDetail",
+    tags: ["Pengajuan Verifikator"], summary: "Ambil checklist dan riwayat keputusan unit penugasan",
+    security: [session], request: { query: verifierApplicationDetailQuery },
+    responses: {
+      ...verifierReadErrors,
+      200: success("Detail pengajuan dalam cakupan unit.", verifierApplicationDetailResponse),
+      404: verifierFailure("ADMIN_APPLICATION_NOT_FOUND"),
+    },
+  }));
+  registry.registerPath(createRoute({
+    method: "put", path: "/verifiers/applications/requirements/review", operationId: "reviewVerifierRequirement",
+    tags: ["Pengajuan Verifikator"], summary: "Simpan review persyaratan unit",
+    description: "Alasan wajib setelah trim (1?500 karakter) untuk ditolak; kosong, null, atau dihilangkan untuk menunggu dan disetujui.",
+    parameters: [originParameter], security: [session], request: request(requirementReviewInput),
+    responses: { ...verifierReadErrors, 200: success("Review tersimpan.", verifierRequirementReviewResponse), 400: verifierFailure("BAD_REQUEST"), 403: verifierFailure("FORBIDDEN", "ACCOUNT_FROZEN", "CSRF_ORIGIN_REJECTED"), 404: verifierFailure("ADMIN_APPLICATION_NOT_FOUND"), 409: verifierFailure("CONFLICT"), 415: verifierFailure("UNSUPPORTED_MEDIA_TYPE") },
+  }));
+  registry.registerPath(createRoute({
+    method: "post", path: "/verifiers/applications/decision", operationId: "recordVerifierApplicationDecision",
+    tags: ["Pengajuan Verifikator"], summary: "Setujui atau tolak pengajuan untuk unit penugasan",
+    description: "Alasan penolakan opsional bila terdapat persyaratan ditolak dan otomatis dirangkai (maksimal 500 karakter); wajib untuk unit tanpa persyaratan. Ringkasan melebihi 500 karakter menghasilkan 422. Keputusan identik, pengajuan selesai, atau persyaratan yang belum memenuhi syarat menghasilkan 409.",
+    parameters: [originParameter], security: [session], request: request(verifierDecisionInput),
+    responses: {
+      ...verifierReadErrors,
+      200: success("Keputusan tercatat.", verifierDecisionResponse),
+      400: verifierFailure("BAD_REQUEST"),
+      403: verifierFailure("FORBIDDEN", "ACCOUNT_FROZEN", "CSRF_ORIGIN_REJECTED"),
+      404: verifierFailure("ADMIN_APPLICATION_NOT_FOUND"),
+      409: verifierFailure("CONFLICT", "REQUIREMENTS_APPROVAL_CONFLICT", "REQUIREMENTS_REJECTION_CONFLICT"),
+      415: verifierFailure("UNSUPPORTED_MEDIA_TYPE"),
+    },
+  }));
 
   registry.registerPath(createRoute({
     method: "get", path: "/admin/dashboard", operationId: "getAdminDashboard", tags: ["Dashboard Admin"],

@@ -255,7 +255,7 @@ export function OnboardingForm() {
               <Select.Portal>
                 <Select.Positioner alignItemWithTrigger={false} align="start" sideOffset={6} collisionPadding={12} className="z-50">
                   <Select.Popup
-                    className="max-h-[min(20rem,var(--available-height))] w-(--anchor-width) overflow-y-auto overscroll-contain rounded-lg border bg-surface text-foreground shadow-sm"
+                    className="max-h-[min(20rem,var(--available-height))] w-(--anchor-width) overflow-y-auto [scrollbar-gutter:stable] overscroll-contain rounded-lg border bg-surface text-foreground shadow-sm"
                     transition={{ duration: 0.17, ease: "easeOut" }}
                     exitTransition={{ duration: 0.12, ease: "easeIn" }}
                   >

@@ -24,6 +24,9 @@ export const errors = {
   ADMIN_USER_NOT_FOUND: [404, "Akun tidak ditemukan."],
   ADMIN_USER_CHANGED: [409, "Akses akun berubah sejak dialog dibuka. Muat ulang daftar dan coba lagi."],
   ADMIN_APPLICATION_NOT_FOUND: [404, "Pengajuan yudisium tidak ditemukan."],
+  CONFLICT: [409, "Keputusan sudah tercatat atau pengajuan sudah selesai."],
+  REQUIREMENTS_APPROVAL_CONFLICT: [409, "Seluruh persyaratan unit harus disetujui terlebih dahulu."],
+  REQUIREMENTS_REJECTION_CONFLICT: [409, "Tandai minimal satu persyaratan perlu revisi sebelum menolak pengajuan."],
   YUDISIUM_PERIOD_CODE_EXISTS: [409, "Kode periode sudah digunakan."],
   YUDISIUM_PERIOD_NOT_FOUND: [404, "Periode yudisium tidak ditemukan."],
   YUDISIUM_PERIOD_CHANGED: [409, "Periode sudah berubah. Muat ulang daftar periode."],
@@ -63,23 +66,29 @@ export function redirect(location: string, cookies: Headers) {
   return new Response(null, { status: 303, headers });
 }
 
-export function errorResponse(error: unknown, requestId: string, callback = false, cookies?: Headers) {
+export function errorResponse(error: unknown, requestId: string, callback = false, cookies?: Headers, fieldErrorMap = false) {
   const failure = error instanceof HttpError ? error : new HttpError("SERVICE_UNAVAILABLE");
   const [status, message] = errors[failure.code];
   const headers = responseHeaders(cookies);
   if (callback) headers.set("Referrer-Policy", "no-referrer");
   if (failure.retryAfter) headers.set("Retry-After", String(failure.retryAfter));
   audit(failure.code, requestId);
+  if (fieldErrorMap) {
+    const fieldErrors = failure.fields && Object.fromEntries(failure.fields.map(({ field, message }) => [field, message]));
+    return Response.json({
+      error: { code: failure.code, message, ...(fieldErrors ? { fieldErrors } : {}) },
+    }, { status, headers });
+  }
   return Response.json({
     error: { code: failure.code, message, requestId, ...(failure.fields ? { fields: failure.fields } : {}) },
   }, { status, headers });
 }
 
-export function endpoint(handler: (request: Request, requestId: string) => Promise<Response>, callback = false) {
+export function endpoint(handler: (request: Request, requestId: string) => Promise<Response>, callback = false, fieldErrorMap = false) {
   return async (request: Request) => {
     const id = randomUUID();
     try { return await handler(request, id); }
-    catch (error) { return errorResponse(error, id, callback); }
+    catch (error) { return errorResponse(error, id, callback, undefined, fieldErrorMap); }
   };
 }
 

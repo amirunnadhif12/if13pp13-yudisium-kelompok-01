@@ -1,12 +1,15 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { headers } from "next/headers";
+import { notFound, redirect } from "next/navigation";
+import { connection } from "next/server";
 import { ProtectedRouteGuard } from "@/components/auth/route-guard";
 import { VerifierUnitChecklist } from "@/components/dashboard/verifier-unit-checklist";
+import { Alert } from "@/components/ui/alert";
+import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  isValidVerifierUnit,
-} from "@/lib/auth-types";
+import { isValidVerifierUnit, resolveSafeNextPath, type CurrentUser } from "@/lib/auth-types";
+import { runAuthRoute } from "@/server/auth/runtime";
 
 export const metadata: Metadata = {
   title: "Portal Verifikator — SIYudisium UISI",
@@ -22,7 +25,17 @@ async function VerifikatorUnitContent({
   if (!isValidVerifierUnit(unit)) {
     notFound();
   }
-
+  await connection();
+  const session = await runAuthRoute("me", new Request("http://localhost/api/auth/me", { headers: await headers() }));
+  if (session.status === 401) redirect("/sign-in");
+  if (!session.ok) return (
+    <main className="mx-auto grid max-w-md gap-3 p-5">
+      <Alert className="block">Sesi belum dapat diperiksa.</Alert>
+      <a href="" className={buttonVariants({ variant: "outline" })}>Coba lagi</a>
+    </main>
+  );
+  const { data: user } = await session.json() as { data: CurrentUser };
+  if (user.role !== "verifikator" || user.verifierUnit !== unit) redirect(resolveSafeNextPath(user));
 
   return (
     <ProtectedRouteGuard
