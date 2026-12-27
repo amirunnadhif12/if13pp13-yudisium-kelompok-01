@@ -44,12 +44,13 @@ export async function runAuthRoute(route: keyof AuthRoutes, request: Request): P
 
 export async function runAuthMetaRoute(
   route: keyof AuthMetaRoutes,
-  request: Request
+  request: Request,
+  fieldErrorMap = false,
 ): Promise<Response> {
   try {
     const services = ensureServices();
     return await services.metaRoutes[route](request);
   } catch (error) {
-    return errorResponse(error, randomUUID(), false);
+    return errorResponse(error, randomUUID(), false, undefined, fieldErrorMap);
   }
 }

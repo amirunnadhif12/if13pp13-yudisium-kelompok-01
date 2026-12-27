@@ -9,7 +9,7 @@ import { applicationDocuments, applicationUnitReviews, users, yudisiumApplicatio
 import { isYudisiumPeriodOpen } from "../yudisium/period-status";
 import type { AuthConfig } from "./config";
 import { audit, endpoint, HttpError, ok, readInput } from "./http";
-import { documentScope, verifierUnits } from "./policy";
+import { documentScope, verifierUnits, type VerifierUnit } from "./policy";
 import { requireSession } from "./require-session";
 import type { SessionService } from "./session";
 
@@ -42,6 +42,50 @@ function requestedPage(request: Request) {
 
 function paged<T>(rows: T[]) {
   return ok({ rows: rows.slice(0, pageSize), hasNext: rows.length > pageSize });
+}
+
+export type VerifierApplicationScope = { unit: VerifierUnit; studyProgramCode?: string };
+
+export const verifierWaitingDays = sql<number | null>`case when ${applicationUnitReviews.status} = 'menunggu'
+  then greatest(0, (statement_timestamp() at time zone 'Asia/Jakarta')::date
+    - (coalesce(${applicationUnitReviews.resubmittedAt}, ${applications.submittedAt}) at time zone 'Asia/Jakarta')::date)
+  else null end`;
+
+export async function readVerifierChecklist(db: Database, scope: VerifierApplicationScope, applicationId: string, strictScope = false) {
+  const { unit } = scope;
+  const reviews = applicationUnitReviews;
+  const docs = applicationDocuments;
+  const programFilter = scope.studyProgramCode ? eq(users.studyProgramCode, scope.studyProgramCode) : undefined;
+  const rows = await db.select({
+    id: applications.id, period: periods.name, student: users.name, nim: users.nim,
+    program: users.studyProgramCode,
+    requirements: sql<Requirement[]>`coalesce(${applications.requirementsSnapshot} -> ${unit}::text, '[]'::jsonb)`,
+    status: reviews.status, decidedAt: reviews.decidedAt, note: reviews.note, reviewerName: reviews.reviewerName,
+    submittedAt: applications.submittedAt, completedAt: applications.completedAt,
+    calendarWaitingDays: verifierWaitingDays,
+    waitingDays: sql<number>`case when ${reviews.status} = 'menunggu'
+      then greatest(0, floor(extract(epoch from (statement_timestamp() - coalesce(${reviews.resubmittedAt}, ${applications.submittedAt}))) / 86400))
+      else 0 end`.mapWith(Number),
+    document: { id: docs.id, fileName: docs.fileName, mimeType: docs.mimeType, sizeBytes: docs.sizeBytes, index: docs.requirementIndex },
+  }).from(applications)
+    .innerJoin(periods, eq(periods.id, applications.periodId))
+    .innerJoin(users, eq(users.id, applications.studentId))
+    .leftJoin(reviews, and(eq(reviews.applicationId, applications.id), eq(reviews.unit, unit)))
+    .leftJoin(docs, and(eq(docs.applicationId, applications.id), eq(docs.unit, unit), isNotNull(reviews.id), programFilter))
+    .where(eq(applications.id, applicationId));
+  const row = rows[0];
+  if (!row) throw new HttpError("ADMIN_APPLICATION_NOT_FOUND");
+  if (scope.studyProgramCode && row.program !== scope.studyProgramCode) throw new HttpError("FORBIDDEN");
+  if (row.status === null) throw new HttpError(strictScope ? "FORBIDDEN" : "ADMIN_APPLICATION_NOT_FOUND");
+  const documents = new Map(rows.flatMap(({ document }) => {
+    if (!document) return [];
+    const { index, ...metadata } = document;
+    return [[index, metadata] as const];
+  }));
+  return {
+    row: { ...row, status: row.status },
+    items: row.requirements.map((requirement, index) => ({ ...requirement, document: documents.get(index) ?? null })),
+  };
 }
 
 export function createYudisiumRequirementRoutes(db: Database, config: AuthConfig, auth: SessionService) {
@@ -118,37 +162,12 @@ export function createYudisiumRequirementRoutes(db: Database, config: AuthConfig
         : [];
       const scope = documentScope(principal, assignment?.program ?? undefined);
       if (!scope?.unit) throw new HttpError("FORBIDDEN");
-      const reviews = applicationUnitReviews;
-      const docs = applicationDocuments;
-      const programFilter = scope.studyProgramCode ? eq(users.studyProgramCode, scope.studyProgramCode) : undefined;
-      const rows = await db.select({
-        id: applications.id, period: periods.name, student: users.name, nim: users.nim,
-        program: users.studyProgramCode,
-        requirements: sql<Requirement[]>`coalesce(${applications.requirementsSnapshot} -> ${unit}::text, '[]'::jsonb)`,
-        status: reviews.status, decidedAt: reviews.decidedAt,
-        waitingDays: sql<number>`case when ${reviews.status} = 'menunggu'
-          then greatest(0, floor(extract(epoch from (statement_timestamp() - coalesce(${reviews.resubmittedAt}, ${applications.submittedAt}))) / 86400))
-          else 0 end`.mapWith(Number),
-        document: { id: docs.id, fileName: docs.fileName, mimeType: docs.mimeType, sizeBytes: docs.sizeBytes, index: docs.requirementIndex },
-      }).from(applications)
-        .innerJoin(periods, eq(periods.id, applications.periodId))
-        .innerJoin(users, eq(users.id, applications.studentId))
-        .innerJoin(reviews, and(eq(reviews.applicationId, applications.id), eq(reviews.unit, unit)))
-        .leftJoin(docs, and(eq(docs.applicationId, applications.id), eq(docs.unit, unit), programFilter))
-        .where(eq(applications.id, applicationId));
-      const row = rows[0];
-      if (!row) throw new HttpError("ADMIN_APPLICATION_NOT_FOUND");
-      if (scope.studyProgramCode && row.program !== scope.studyProgramCode) throw new HttpError("FORBIDDEN");
-      const documents = new Map(rows.flatMap(({ document }) => {
-        if (!document) return [];
-        const { index, ...metadata } = document;
-        return [[index, metadata] as const];
-      }));
+      const { row, items } = await readVerifierChecklist(db, { ...scope, unit }, applicationId);
       return ok({
         id: row.id, unit, student: row.student, nim: row.nim, period: row.period,
         status: row.status, decidedAt: row.decidedAt?.toISOString() ?? null, waitingDays: row.waitingDays,
         statusTindakan: row.status === "menunggu" ? "belum_diverifikasi" : "sudah_diverifikasi",
-        items: row.requirements.map((requirement, index) => ({ ...requirement, document: documents.get(index) ?? null })),
+        items,
       } satisfies VerifierChecklist);
     }),
   };

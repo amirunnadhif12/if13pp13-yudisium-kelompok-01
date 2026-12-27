@@ -93,11 +93,12 @@ export async function recordVerifierDecision(
         id: yudisiumApplications.id,
         studentId: yudisiumApplications.studentId,
         studentStudyProgramCode: users.studyProgramCode,
+        completedAt: yudisiumApplications.completedAt,
       })
       .from(yudisiumApplications)
       .innerJoin(users, eq(users.id, yudisiumApplications.studentId))
       .where(eq(yudisiumApplications.id, input.applicationId))
-      .for("update");
+      .for("update", { of: yudisiumApplications });
 
     if (!application) {
       throw new HttpError("ADMIN_APPLICATION_NOT_FOUND");
@@ -122,6 +123,10 @@ export async function recordVerifierDecision(
         )
       )
       .for("update");
+
+    if (application.completedAt !== null || existingReview?.status === input.decision) {
+      throw new HttpError("CONFLICT");
+    }
 
     if (existingReview) {
       await tx
@@ -176,10 +181,11 @@ export async function recordVerifierDecision(
       .where(eq(applicationUnitReviews.applicationId, application.id));
 
     const progress = deriveApplicationProgress(allReviews);
+    const completedAt = progress.overallStatus === "lengkap" ? now : null;
     await tx
       .update(yudisiumApplications)
       .set({
-        completedAt: progress.overallStatus === "lengkap" ? now : null,
+        completedAt,
         updatedAt: now,
       })
       .where(eq(yudisiumApplications.id, application.id));
@@ -187,6 +193,7 @@ export async function recordVerifierDecision(
     return {
       event: toVerificationEventDto(event),
       progress,
+      completedAt: completedAt?.toISOString() ?? null,
     };
   });
 }
