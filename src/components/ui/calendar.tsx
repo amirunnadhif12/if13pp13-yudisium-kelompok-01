@@ -217,7 +217,7 @@ function CalendarDropdown({ options, value, onChange, disabled, "aria-label": la
           <Select.Popup transition={transition} exitTransition={transition}
             className="w-max max-w-(--available-width) min-w-[max(6rem,var(--anchor-width))] overflow-hidden rounded-md border bg-popover text-foreground shadow-md">
             <Select.List ref={listRef} aria-label={label} data-animate-ui-handoff
-              className="relative max-h-[min(13rem,calc(var(--available-height)-2px))] overflow-x-hidden overflow-y-auto overscroll-contain p-1">
+              className="relative max-h-[min(13rem,calc(var(--available-height)-2px))] overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable] overscroll-contain p-1">
               {options?.map((option) => (
                 <Select.Item key={option.value} value={String(option.value)} label={option.label} disabled={option.disabled}
                   className="grid h-8 cursor-default grid-cols-[minmax(0,1fr)_0.875rem] items-center gap-2 rounded px-2 text-[13px] font-normal outline-none data-disabled:opacity-50 data-highlighted:bg-selection-surface data-selected:bg-selection-surface data-selected:text-primary">

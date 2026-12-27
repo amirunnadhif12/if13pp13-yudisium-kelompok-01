@@ -221,9 +221,6 @@ input.auth-password-field::-ms-clear {
 
   html {
     @apply font-sans;
-  }
-
-  html:has([data-auth-photo]) {
     scrollbar-gutter: stable;
   }
 

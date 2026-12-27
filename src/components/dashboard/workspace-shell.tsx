@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { Dialog } from "@animate-ui/react/primitives/base-ui/dialog";
 import { Slide } from "@animate-ui/react/primitives/effects/slide";
@@ -135,7 +135,6 @@ function subscribeToSystemTheme(listener: () => void) {
 
 function SidebarNav({
   compact,
-  dark,
   path,
   role,
   title,
@@ -143,7 +142,6 @@ function SidebarNav({
   onToggleDesktop,
 }: {
   compact: boolean;
-  dark: boolean;
   path: string;
   role: string;
   title: string;
@@ -198,10 +196,10 @@ function SidebarNav({
             <>
               <div role="img" aria-label="SIYudisium UISI" className="min-w-0 flex-1">
                 <Image
-                  src={dark ? "/assets/auth/LogoSIYudisium3.png" : "/assets/auth/LogoSIYudisium1.png"}
+                  src="/assets/auth/LogoSIYudisium5.png"
                   alt=""
-                  width={709}
-                  height={354}
+                  width={2818}
+                  height={1408}
                   sizes="80px"
                   loading="eager"
                   className="h-10 w-auto max-w-[170px] object-contain object-left"
@@ -228,7 +226,7 @@ function SidebarNav({
 
       {/* Scrollable navigation area */}
       <div
-        className={`flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain ${
+        className={`flex min-h-0 flex-1 flex-col overflow-y-auto [scrollbar-gutter:stable] overscroll-contain ${
           mobile ? "p-3 text-sm [--workspace-control:2.75rem]" : "px-2 py-3"
         }`}
       >
@@ -400,15 +398,7 @@ function AdminCommandPalette({
   );
 }
 
-function AccountMenu({
-  role,
-  dark,
-  toggleTheme,
-}: {
-  role: string;
-  dark: boolean;
-  toggleTheme: () => void;
-}) {
+function AccountMenu({ role }: { role: string }) {
   const router = useRouter();
   const { user, logout, googleLinkStatus } = useAuth();
   const pathname = usePathname();
@@ -461,18 +451,6 @@ function AccountMenu({
               )}
             </div>
             <Menu.Separator className="my-1 border-t" />
-            <Menu.Item
-              closeOnClick={false}
-              className="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] outline-none data-highlighted:bg-secondary md:min-h-8"
-              onClick={toggleTheme}
-            >
-              {dark ? (
-                <Sun className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-              ) : (
-                <Moon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-              )}
-              <span>{dark ? "Tema Terang" : "Tema Gelap"}</span>
-            </Menu.Item>
             {canLink && (
               <Menu.Item
                 className="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] outline-none data-highlighted:bg-secondary md:min-h-8"
@@ -560,10 +538,10 @@ function WorkspacePanels({
               <Dialog.Title className="sr-only">Menu</Dialog.Title>
               <div role="img" aria-label="SIYudisium UISI" className="min-w-0 flex-1">
                 <Image
-                  src={dark ? "/assets/auth/LogoSIYudisium3.png" : "/assets/auth/LogoSIYudisium1.png"}
+                  src="/assets/auth/LogoSIYudisium5.png"
                   alt=""
-                  width={709}
-                  height={354}
+                  width={2818}
+                  height={1408}
                   sizes="80px"
                   loading="eager"
                   className="h-10 w-auto max-w-[170px] object-contain object-left"
@@ -578,7 +556,7 @@ function WorkspacePanels({
               />
             </div>
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              <SidebarNav mobile compact={false} dark={dark} path={path} role={role} title={navTitle} />
+              <SidebarNav mobile compact={false} path={path} role={role} title={navTitle} />
             </div>
           </BaseDialog.Popup>
         </Dialog.Portal>
@@ -614,7 +592,6 @@ function WorkspacePanels({
             {!isMobile && (
               <SidebarNav
                 compact={!open}
-                dark={dark}
                 path={path}
                 role={role}
                 title={navTitle}
@@ -665,27 +642,27 @@ function WorkspacePanels({
                 ) : null}
 
                 <Breadcrumb aria-label="Lokasi halaman" className={isAdmin ? "md:hidden" : undefined}>
-                  <BreadcrumbList className="text-xs">
+                  <BreadcrumbList className={detailLabel ? "min-w-0 flex-nowrap gap-1 text-xs" : "text-xs"}>
                     {(!isMobile || detailLabel) && title !== role && (
                       <>
-                        <BreadcrumbItem>{role}</BreadcrumbItem>
+                        <BreadcrumbItem className={detailLabel ? "shrink-0" : undefined}>{role}</BreadcrumbItem>
                         <BreadcrumbSeparator />
                       </>
                     )}
-                    <BreadcrumbItem>
+                    <BreadcrumbItem className={detailLabel ? "shrink-0" : undefined}>
                       {detailLabel ? <span>{title}</span> : <BreadcrumbPage className="font-medium md:font-normal">{title}</BreadcrumbPage>}
                     </BreadcrumbItem>
                     {detailLabel && <>
                       <BreadcrumbSeparator />
                       <BreadcrumbItem className="min-w-0">
-                        <BreadcrumbPage className="break-words">{detailLabel}</BreadcrumbPage>
+                        <BreadcrumbPage title={detailLabel} className="block truncate">{detailLabel}</BreadcrumbPage>
                       </BreadcrumbItem>
                     </>}
                   </BreadcrumbList>
                 </Breadcrumb>
               </div>
 
-              <div className="flex shrink-0 items-center gap-1">
+              <div className="flex shrink-0 items-center gap-2">
                 {isAdmin && (
                   <WorkspaceButton
                     type="button"
@@ -697,7 +674,10 @@ function WorkspacePanels({
                     <Search aria-hidden />
                   </WorkspaceButton>
                 )}
-                <AccountMenu role={role} dark={dark} toggleTheme={toggleTheme} />
+                <WorkspaceButton type="button" variant="ghost" aria-label={dark ? "Ubah ke tema terang" : "Ubah ke tema gelap"} onClick={toggleTheme} className="size-11 p-0 md:size-9">
+                  <motion.span key={dark ? "dark" : "light"} initial={reduced ? false : { opacity: 0, rotate: -90 }} animate={{ opacity: 1, rotate: 0 }} transition={{ duration: reduced ? 0 : 0.2 }} className="inline-flex">{dark ? <Sun aria-hidden className="size-4" /> : <Moon aria-hidden className="size-4" />}</motion.span>
+                </WorkspaceButton>
+                <AccountMenu role={role} />
               </div>
             </header>
             <ToastSlot className="relative z-30 h-0" />
@@ -776,3 +756,4 @@ export function WorkspaceShell({
     </MotionConfig>
   );
 }
+

@@ -108,7 +108,7 @@ export function WorkspaceCombobox({ id, label, options, value, onChange, disable
           <Combobox.Popup transition={{ duration: reduced ? 0 : 0.14, ease: "easeOut" }}
             className={cn("w-(--anchor-width) max-w-(--available-width) overflow-hidden rounded-md border bg-popover p-1 text-[length:var(--workspace-text)] shadow-md", mobileFilter && mobileFilterText)}>
             <Combobox.Empty className="px-2 py-1 text-muted-foreground">Tidak ada hasil.</Combobox.Empty>
-            <Combobox.List className="max-h-[min(22rem,calc(var(--available-height)_-_10px))] overflow-x-hidden overflow-y-auto overscroll-contain">
+            <Combobox.List className="max-h-[min(22rem,calc(var(--available-height)_-_10px))] overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable] overscroll-contain">
               {(option: Option) => {
                 const content = (
                   <span className="flex min-w-0 flex-1 items-center gap-2 wrap-anywhere">

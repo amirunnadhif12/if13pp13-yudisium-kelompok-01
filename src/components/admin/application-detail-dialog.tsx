@@ -171,7 +171,7 @@ export function ApplicationDetailDialog({
             />
           </header>
 
-          <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-3 sm:p-5">
+          <div className="min-h-0 space-y-4 overflow-y-auto [scrollbar-gutter:stable] overscroll-contain p-3 sm:p-5">
           {error?.hideSnapshot ? (
             <AuthAlert variant="error" role="alert">
               {error.error}

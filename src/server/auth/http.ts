@@ -25,6 +25,8 @@ export const errors = {
   ADMIN_USER_CHANGED: [409, "Akses akun berubah sejak dialog dibuka. Muat ulang daftar dan coba lagi."],
   ADMIN_APPLICATION_NOT_FOUND: [404, "Pengajuan yudisium tidak ditemukan."],
   CONFLICT: [409, "Keputusan sudah tercatat atau pengajuan sudah selesai."],
+  REQUIREMENTS_APPROVAL_CONFLICT: [409, "Seluruh persyaratan unit harus disetujui terlebih dahulu."],
+  REQUIREMENTS_REJECTION_CONFLICT: [409, "Tandai minimal satu persyaratan perlu revisi sebelum menolak pengajuan."],
   YUDISIUM_PERIOD_CODE_EXISTS: [409, "Kode periode sudah digunakan."],
   YUDISIUM_PERIOD_NOT_FOUND: [404, "Periode yudisium tidak ditemukan."],
   YUDISIUM_PERIOD_CHANGED: [409, "Periode sudah berubah. Muat ulang daftar periode."],

@@ -107,7 +107,7 @@ function CreateAccountForm({ saving, setSaving, popupContainer, onSaved }: {
   }
 
   return (
-    <form onSubmit={submit} className="grid max-h-[calc(100dvh-2rem)] gap-3 overflow-y-auto p-5">
+    <form onSubmit={submit} className="grid max-h-[calc(100dvh-2rem)] gap-3 overflow-y-auto [scrollbar-gutter:stable] p-5">
       <header>
         <Dialog.Title className="text-[length:var(--workspace-section)] leading-6 font-semibold">Tambahkan Akun</Dialog.Title>
         <Dialog.Description className="mt-1 text-[length:var(--workspace-text)] leading-5 text-muted-foreground">

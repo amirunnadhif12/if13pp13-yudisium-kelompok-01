@@ -5,7 +5,8 @@ import { verifierUnits } from "../../src/server/auth/policy";
 import { createAuthMetaRoutes } from "../../src/server/auth/routes";
 import { createSessionService } from "../../src/server/auth/session";
 import type { Database } from "../../src/server/db";
-import { applicationDocuments, applicationUnitReviews as reviews, users, yudisiumApplications as applications, yudisiumPeriods as periods } from "../../src/server/db/schema";
+import { applicationDocuments, applicationRequirementReviews as itemReviews, applicationVerificationEvents as events, applicationUnitReviews as reviews, users, yudisiumApplications as applications, yudisiumPeriods as periods } from "../../src/server/db/schema";
+import { recordStudentResubmission } from "../../src/server/yudisium/verification-history";
 import { assertContract } from "./api-contract";
 import { cookies, origin, staff, students, userByEmail } from "./fixture";
 
@@ -40,12 +41,12 @@ export async function verifierApplicationCases(db: Database, config: AuthConfig)
       headers.set("Origin", origin);
       headers.set("Content-Type", "application/json");
     }
-    const route = path === "/decision" ? routes.verifierApplicationDecision : path === "/detail" ? routes.verifierApplicationDetail : routes.verifierApplications;
+    const route = path === "/requirements/review" ? routes.verifierRequirementReview : path === "/decision" ? routes.verifierApplicationDecision : path === "/detail" ? routes.verifierApplicationDetail : routes.verifierApplications;
     const response = await route(new Request(url, {
-      headers, method: input ? "POST" : "GET", body: input ? JSON.stringify(input) : undefined,
+      headers, method: path === "/requirements/review" ? "PUT" : input ? "POST" : "GET", body: input ? JSON.stringify(input) : undefined,
     }));
     assert.equal(response.status, expected, await response.clone().text());
-    await assertContract(base + path, input ? "POST" : "GET", response);
+    await assertContract(base + path, path === "/requirements/review" ? "PUT" : input ? "POST" : "GET", response);
     return response.json();
   }
   const list = (account = perpus, query: Record<string, string> = {}) => call("", 200, account, { periodId: period, ...query });
@@ -53,6 +54,8 @@ export async function verifierApplicationCases(db: Database, config: AuthConfig)
   const decide = (expected: number, account: typeof admin, applicationId: string, decision: string, reason?: string) =>
     call("/decision", expected, account, {}, { applicationId, decision, reason });
 
+  const reviewItem = (expected: number, account: typeof admin | undefined, applicationId: string, status: string, reason?: string, requirementIndex = 0) => call("/requirements/review", expected, account, {}, { applicationId, requirementIndex, status, reason });
+  const hybridIds = ["resubmit", "long-reason", "race"].map((suffix) => period + "-hybrid-" + suffix);
   try {
     await db.insert(periods).values({ id: period, code: "US07-QA", name: "US-07 QA", isActive: true, startsAt: new Date() });
     await db.insert(users).values(studentIds.map((id, index) => ({
@@ -132,9 +135,46 @@ export async function verifierApplicationCases(db: Database, config: AuthConfig)
     assert.equal(file.previewUrl, "/api/documents/" + pending + "-perpustakaan-file");
     assert.equal(file.downloadUrl, file.previewUrl + "?download=1");
 
-    for (const reason of [undefined, "  ", "a".repeat(501)]) {
-      assert.equal(typeof (await decide(422, perpus, pending, "ditolak", reason)).error.fieldErrors.reason, "string");
-    }
+    const initialDetail = (await detail(200, perpus)).data;
+    assert.equal(initialDetail.checklist[0].requirementIndex, 0);
+    assert.equal(initialDetail.checklist[0].review.status, "menunggu");
+    assert.equal(initialDetail.itemReviewSummary.menunggu, 1);
+    await reviewItem(401, undefined, pending, "disetujui");
+    await reviewItem(403, student, pending, "disetujui");
+    await reviewItem(404, perpus, "missing", "disetujui");
+    await reviewItem(404, perpus, pending, "disetujui", undefined, 1);
+    await reviewItem(403, perpus, unassigned, "disetujui", undefined, 999);
+    for (const reason of [undefined, "  ", "a".repeat(501)]) await reviewItem(422, perpus, pending, "ditolak", reason);
+    await reviewItem(422, perpus, pending, "disetujui", "alasan");
+    await reviewItem(422, perpus, pending, "menunggu", "alasan");
+    const beforeReview = await db.select().from(reviews).where(and(eq(reviews.applicationId, pending), eq(reviews.unit, "perpustakaan")));
+    const beforeEvents = await db.select().from(events).where(eq(events.applicationId, pending));
+    const marked = (await reviewItem(200, perpus, pending, "ditolak", "  Perlu revisi  ")).data;
+    assert.equal(marked.review.reason, "Perlu revisi");
+    assert.deepEqual(await db.select().from(reviews).where(and(eq(reviews.applicationId, pending), eq(reviews.unit, "perpustakaan"))), beforeReview);
+    assert.deepEqual(await db.select().from(events).where(eq(events.applicationId, pending)), beforeEvents);
+    await reviewItem(200, perpus, pending, "menunggu");
+    const [reset] = await db.select().from(itemReviews).where(eq(itemReviews.applicationId, pending));
+    assert.equal(reset.reason, null); assert.equal(reset.reviewedBy, null); assert.equal(reset.reviewedAt, null);
+    await decide(409, perpus, pending, "disetujui");
+    await decide(409, perpus, pending, "ditolak");
+    await reviewItem(200, perpus, pending, "disetujui");
+
+    await reviewItem(200, perpus, approved, "ditolak", "  Tidak jelas  ");
+    assert.equal((await detail(200, perpus, approved)).data.hasUncommittedReviewChanges, true);
+    const corrected = (await decide(200, perpus, approved, "ditolak")).data;
+    assert.equal(corrected.reason, "Surat QA: Tidak jelas");
+    assert.equal((await detail(200, perpus, approved)).data.hasUncommittedReviewChanges, false);
+    await reviewItem(200, perpus, approved, "ditolak", "Revisi lain");
+    assert.equal((await detail(200, perpus, approved)).data.hasUncommittedReviewChanges, false);
+    await reviewItem(200, perpus, approved, "disetujui");
+    await decide(200, perpus, approved, "disetujui");
+    await reviewItem(200, perpus, approved, "ditolak", "Revisi lagi");
+    assert.equal((await decide(200, perpus, approved, "ditolak", "Alasan khusus")).data.reason, "Alasan khusus");
+    await reviewItem(200, perpus, approved, "disetujui");
+    await decide(200, perpus, approved, "disetujui");
+    const zeroUnit = byUnit.get("akademik")!;
+    await decide(422, zeroUnit, pending, "ditolak");
 
     for (const unit of verifierUnits) {
       const account = byUnit.get(unit)!;
@@ -158,7 +198,7 @@ export async function verifierApplicationCases(db: Database, config: AuthConfig)
     const afterParallel = (await detail(200, perpus)).data;
     assert.equal(afterParallel.application.waitingDays, null);
     assert.equal(afterParallel.decisionHistory.length, 1);
-    assert.deepEqual(afterParallel.capabilities, { canApprove: false, canReject: true, lockReason: null });
+    assert.deepEqual(afterParallel.capabilities, { canApprove: false, canReject: false, lockReason: null, approveBlockReason: null, rejectBlockReason: "Tandai minimal satu persyaratan perlu revisi sebelum menolak pengajuan." });
 
     for (const [index, unit] of verifierUnits.slice(1, -1).entries()) {
       const approval = (await decide(200, byUnit.get(unit)!, pending, "disetujui")).data;
@@ -171,7 +211,7 @@ export async function verifierApplicationCases(db: Database, config: AuthConfig)
     assert.deepEqual(finalReject.unitProgress, { approvedUnitsCount: 5, totalUnits: 6 });
     assert.equal(finalReject.completedAt, null);
     const rejectedDetail = (await detail(200, last)).data;
-    assert.deepEqual(rejectedDetail.capabilities, { canApprove: true, canReject: false, lockReason: null });
+    assert.deepEqual(rejectedDetail.capabilities, { canApprove: true, canReject: false, lockReason: null, approveBlockReason: null, rejectBlockReason: null });
 
     async function adminGet(handler: "adminDashboard" | "adminApplicationHistory", path: string, query: Record<string, string>) {
       const response = await routes[handler](new Request(origin + path + "?" + new URLSearchParams(query), {
@@ -191,7 +231,7 @@ export async function verifierApplicationCases(db: Database, config: AuthConfig)
     await decide(409, last, pending, "ditolak", "Koreksi setelah selesai");
     const locked = (await detail(200, last)).data;
     assert.equal(locked.application.completedAt, finalApprove.completedAt);
-    assert.deepEqual(locked.capabilities, { canApprove: false, canReject: false, lockReason: "completed" });
+    assert.deepEqual(locked.capabilities, { canApprove: false, canReject: false, lockReason: "completed", approveBlockReason: null, rejectBlockReason: null });
     assert.deepEqual(locked.decisionHistory.map((entry: { decisionStatus: string }) => entry.decisionStatus), ["disetujui", "ditolak"]);
     const history = await adminGet("adminApplicationHistory", "/api/admin/applications/history", { applicationId: pending });
     assert.equal(history.events.length, 7);
@@ -199,7 +239,52 @@ export async function verifierApplicationCases(db: Database, config: AuthConfig)
     assert.equal(after.statistics.ditolak, 1);
     assert.equal(after.statistics.lengkap, 1);
     assert.ok(after.recentActivities.some((event: { id: string }) => event.id === finalApprove.eventId));
+
+    const hybridStudents = hybridIds.map((id) => `${id}-student`);
+    await db.insert(users).values(hybridStudents.map((id, index) => ({ id, email: `${id}@example.test`, name: "Hybrid QA", role: "mahasiswa" as const, nim: String(3991000100 + index), studyProgramCode: "IF" })));
+    await db.insert(applications).values(hybridIds.map((id, index) => ({ id, periodId: period, studentId: hybridStudents[index], requirementsSnapshot: { perpustakaan: [requirement, { name: "Surat kedua", instructions: "Berkas kedua" }] } })));
+    await db.insert(reviews).values(hybridIds.map((applicationId) => ({ id: `${applicationId}-perpus`, applicationId, unit: "perpustakaan" as const, status: "menunggu" as const })));
+    const [resubmitId, longId, raceId] = hybridIds;
+
+    await reviewItem(200, perpus, resubmitId, "disetujui");
+    await reviewItem(200, perpus, resubmitId, "ditolak", "Perbaiki", 1);
+    await decide(200, perpus, resubmitId, "ditolak");
+    const previousItems = await db.select().from(itemReviews).where(eq(itemReviews.applicationId, resubmitId));
+    const approvedItem = previousItems.find((item) => item.requirementIndex === 0)!;
+    await recordStudentResubmission(db, { applicationId: resubmitId, unit: "perpustakaan", studentId: hybridStudents[0] });
+    const afterResubmit = await db.select().from(itemReviews).where(eq(itemReviews.applicationId, resubmitId));
+    const kept = afterResubmit.find((item) => item.requirementIndex === 0)!;
+    const cleared = afterResubmit.find((item) => item.requirementIndex === 1)!;
+    assert.equal(kept.status, "disetujui"); assert.equal(kept.reviewedBy, approvedItem.reviewedBy); assert.deepEqual(kept.reviewedAt, approvedItem.reviewedAt);
+    assert.equal(cleared.status, "menunggu"); assert.equal(cleared.reason, null); assert.equal(cleared.reviewedBy, null); assert.equal(cleared.reviewedAt, null);
+    assert.equal((await detail(200, perpus, resubmitId)).data.application.unitStatus, "menunggu");
+    assert.ok((await db.select().from(events).where(eq(events.applicationId, resubmitId))).some((event) => event.eventType === "resubmitted"));
+
+    await reviewItem(200, perpus, longId, "ditolak", "a".repeat(260));
+    await reviewItem(200, perpus, longId, "ditolak", "b".repeat(260), 1);
+    assert.equal(typeof (await decide(422, perpus, longId, "ditolak")).error.fieldErrors.reason, "string");
+    assert.equal((await detail(200, perpus, longId)).data.application.unitStatus, "menunggu");
+    assert.equal((await db.select().from(events).where(eq(events.applicationId, longId))).filter((event) => event.eventType === "rejected").length, 0);
+
+    await reviewItem(200, perpus, raceId, "disetujui");
+    await reviewItem(200, perpus, raceId, "disetujui", undefined, 1);
+    const headers = { Origin: origin, "Content-Type": "application/json", Cookie: perpus.session.join("; ") };
+    const concurrent = await Promise.allSettled([
+      routes.verifierRequirementReview(new Request(origin + base + "/requirements/review", { method: "PUT", headers, body: JSON.stringify({ applicationId: raceId, requirementIndex: 1, status: "ditolak", reason: "Revisi" }) })),
+      routes.verifierApplicationDecision(new Request(origin + base + "/decision", { method: "POST", headers, body: JSON.stringify({ applicationId: raceId, decision: "disetujui" }) })),
+    ]);
+    assert.ok(concurrent.every((result) => result.status === "fulfilled"));
+    const [put, post] = concurrent.map((result) => (result as PromiseFulfilledResult<Response>).value);
+    assert.equal(put.status, 200); assert.ok([200, 409].includes(post.status));
+    const raceDetail = (await detail(200, perpus, raceId)).data;
+    assert.equal(raceDetail.checklist[1].review.status, "ditolak");
+    const approvals = (await db.select().from(events).where(eq(events.applicationId, raceId))).filter((event) => event.eventType === "approved");
+    if (post.status === 200) { assert.equal(raceDetail.application.unitStatus, "disetujui"); assert.equal(raceDetail.hasUncommittedReviewChanges, true); assert.equal(approvals.length, 1); }
+    else { assert.equal(raceDetail.application.unitStatus, "menunggu"); assert.equal(approvals.length, 0); }
+
   } finally {
+    await db.delete(applications).where(inArray(applications.id, hybridIds));
+    await db.delete(users).where(inArray(users.id, hybridIds.map((id) => `${id}-student`)));
     await db.delete(applications).where(inArray(applications.id, ids));
     await db.delete(users).where(inArray(users.id, studentIds));
     await db.delete(periods).where(eq(periods.id, period));

@@ -77,7 +77,7 @@ export function AssignmentDialog({ user, returnFocus, onClose, onReload, onSaved
       <Dialog.Portal>
         <Dialog.Backdrop transition={{ duration: reduced ? 0 : 0.16 }} className="fixed inset-0 z-40 bg-black/35" />
         <Dialog.Popup initialFocus={cancel} finalFocus={() => returnFocus} transition={{ duration: reduced ? 0 : 0.16 }}
-          className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border bg-popover p-5 text-[length:var(--workspace-text)] text-foreground filter-none! transform-none!">
+          className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto [scrollbar-gutter:stable] rounded-lg border bg-popover p-5 text-[length:var(--workspace-text)] text-foreground filter-none! transform-none!">
       <form onSubmit={save} className="grid gap-3">
         <header>
           <Dialog.Title className="text-[length:var(--workspace-section)] leading-6 font-semibold">Ubah penugasan</Dialog.Title>

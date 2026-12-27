@@ -255,7 +255,7 @@ function DashboardLists({ data }: { data: Dashboard }) {
         </div>
         {period && data.unattendedApplications.length ? (
           <>
-            <ul className="max-h-[360px] divide-y divide-border/80 overflow-y-auto overscroll-contain border-t">
+            <ul className="max-h-[360px] divide-y divide-border/80 overflow-y-auto [scrollbar-gutter:stable] overscroll-contain border-t">
               {data.unattendedApplications.map((application) => (
                 <li key={application.applicationId}>
                   <MonitoringLink periodId={period.id} applicationId={application.applicationId} className={rowClass}>

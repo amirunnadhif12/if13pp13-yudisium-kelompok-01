@@ -1454,6 +1454,9 @@ paths:
                               type: string
                             instructions:
                               type: string
+                            requirementIndex: { type: integer, minimum: 0 }
+                            review:
+                              $ref: "#/components/schemas/RequirementItemReview"
                             document:
                               type:
                                 - object
@@ -1487,8 +1490,13 @@ paths:
                           required:
                             - name
                             - instructions
+                            - requirementIndex
+                            - review
                             - document
                           additionalProperties: false
+                      itemReviewSummary:
+                        $ref: "#/components/schemas/RequirementItemSummary"
+                      hasUncommittedReviewChanges: { type: boolean }
                       decisionHistory:
                         type: array
                         items:
@@ -1528,6 +1536,8 @@ paths:
                       capabilities:
                         type: object
                         properties:
+                          approveBlockReason: { type: [string, "null"] }
+                          rejectBlockReason: { type: [string, "null"] }
                           canApprove:
                             type: boolean
                           canReject:
@@ -1539,6 +1549,8 @@ paths:
                                   - completed
                               - type: "null"
                         required:
+                          - approveBlockReason
+                          - rejectBlockReason
                           - canApprove
                           - canReject
                           - lockReason
@@ -1547,6 +1559,8 @@ paths:
                       - application
                       - student
                       - checklist
+                      - itemReviewSummary
+                      - hasUncommittedReviewChanges
                       - decisionHistory
                       - capabilities
                     additionalProperties: false
@@ -1590,13 +1604,81 @@ paths:
                 additionalProperties: false
         "422": *verifier_3
         "503": *verifier_4
+  /api/verifiers/applications/requirements/review:
+    put:
+      operationId: reviewVerifierRequirement
+      tags: [Pengajuan Verifikator]
+      summary: Simpan review persyaratan unit
+      description: Alasan wajib setelah trim (1?500 karakter) saat ditolak; kosong, null, atau dihilangkan untuk status lain.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: Origin, in: header, required: true, schema: { type: string, format: uri } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [applicationId, requirementIndex, status]
+              properties:
+                applicationId: { type: string, minLength: 1, maxLength: 128 }
+                requirementIndex: { type: integer, minimum: 0 }
+                status: { type: string, enum: [menunggu, disetujui, ditolak] }
+                reason: { type: [string, "null"], maxLength: 500 }
+      responses:
+        "200":
+          description: Review tersimpan.
+          headers: { Cache-Control: { required: true, schema: { type: string, const: no-store } } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [applicationId, requirementIndex, unit, review, itemReviewSummary, hasUncommittedReviewChanges, capabilities]
+                    properties:
+                      applicationId: { type: string }
+                      requirementIndex: { type: integer, minimum: 0 }
+                      unit: { type: string, enum: [perpustakaan, akademik, kaprodi, keuangan, laboratorium, kemahasiswaan] }
+                      review: { $ref: "#/components/schemas/RequirementItemReview" }
+                      itemReviewSummary: { $ref: "#/components/schemas/RequirementItemSummary" }
+                      hasUncommittedReviewChanges: { type: boolean }
+                      capabilities: { $ref: "#/components/schemas/RequirementCapabilities" }
+        "401":
+          description: Sesi tidak tersedia.
+          content:
+            application/json:
+              schema: { type: object, required: [error], properties: { error: { type: object, required: [code, message], properties: { code: { type: string }, message: { type: string }, fieldErrors: { type: object } } } } }
+        "403":
+          description: Akses atau Origin ditolak.
+          content:
+            application/json:
+              schema: { type: object, required: [error], properties: { error: { type: object, required: [code, message], properties: { code: { type: string }, message: { type: string }, fieldErrors: { type: object } } } } }
+        "404":
+          description: Pengajuan atau persyaratan tidak ditemukan.
+          content:
+            application/json:
+              schema: { type: object, required: [error], properties: { error: { type: object, required: [code, message], properties: { code: { type: string }, message: { type: string }, fieldErrors: { type: object } } } } }
+        "409":
+          description: Pengajuan sudah selesai.
+          content:
+            application/json:
+              schema: { type: object, required: [error], properties: { error: { type: object, required: [code, message], properties: { code: { type: string }, message: { type: string }, fieldErrors: { type: object } } } } }
+        "422":
+          description: Data tidak valid.
+          content:
+            application/json:
+              schema: { type: object, required: [error], properties: { error: { type: object, required: [code, message], properties: { code: { type: string }, message: { type: string }, fieldErrors: { type: object } } } } }
   /api/verifiers/applications/decision:
     post:
+      description: Alasan penolakan opsional jika ada item ditolak dan dirangkai otomatis; wajib untuk unit tanpa persyaratan. Ringkasan lebih dari 500 karakter menghasilkan 422. Syarat item yang belum terpenuhi menghasilkan 409.
       operationId: recordVerifierApplicationDecision
       tags:
         - Pengajuan Verifikator
       summary: Setujui atau tolak pengajuan untuk unit penugasan
-      description: Alasan wajib saat ditolak. Keputusan identik dan pengajuan yang sudah selesai menghasilkan 409.
       parameters:
         - name: Origin
           in: header
@@ -1799,6 +1881,8 @@ paths:
                         type: string
                         enum:
                           - CONFLICT
+                          - REQUIREMENTS_APPROVAL_CONFLICT
+                          - REQUIREMENTS_REJECTION_CONFLICT
                       message:
                         type: string
                       fieldErrors:
@@ -2524,6 +2608,34 @@ components:
         minimum: 1
       description: Jumlah detik sebelum mencoba lagi.
   schemas:
+    RequirementItemReview:
+      type: object
+      additionalProperties: false
+      required: [status, reason, reviewedByName, reviewedAt]
+      properties:
+        status: { type: string, enum: [menunggu, disetujui, ditolak] }
+        reason: { type: [string, "null"] }
+        reviewedByName: { type: [string, "null"] }
+        reviewedAt: { type: [string, "null"], format: date-time }
+    RequirementItemSummary:
+      type: object
+      additionalProperties: false
+      required: [total, menunggu, disetujui, ditolak]
+      properties:
+        total: { type: integer, minimum: 0 }
+        menunggu: { type: integer, minimum: 0 }
+        disetujui: { type: integer, minimum: 0 }
+        ditolak: { type: integer, minimum: 0 }
+    RequirementCapabilities:
+      type: object
+      additionalProperties: false
+      required: [canApprove, canReject, lockReason, approveBlockReason, rejectBlockReason]
+      properties:
+        canApprove: { type: boolean }
+        canReject: { type: boolean }
+        lockReason: { type: [string, "null"], enum: [completed, null] }
+        approveBlockReason: { type: [string, "null"] }
+        rejectBlockReason: { type: [string, "null"] }
     AdminUserAccessChange:
       type: object
       additionalProperties: false

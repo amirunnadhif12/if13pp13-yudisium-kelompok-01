@@ -242,7 +242,7 @@ export function YudisiumRequirements() {
         <Dialog.Popup initialFocus={removing ? cancel : undefined}
           finalFocus={() => returnFocus.current?.isConnected ? returnFocus.current : heading.current}
           transition={{ duration: reduced ? 0 : 0.16 }}
-          className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border bg-popover p-4 text-foreground filter-none! transform-none!">
+          className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto [scrollbar-gutter:stable] rounded-lg border bg-popover p-4 text-foreground filter-none! transform-none!">
           <form noValidate onSubmit={save} className="space-y-4">
             <div className={removing ? "space-y-1" : "relative grid gap-1 pe-11"}>
               <Dialog.Title className="text-base font-semibold">{removing ? "Hapus persyaratan" : editor.kind === "add" ? "Tambah persyaratan" : "Ubah persyaratan"}</Dialog.Title>

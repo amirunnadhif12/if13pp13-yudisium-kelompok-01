@@ -98,7 +98,7 @@ export function AccountDetailDialog({ user, cache, returnFocus, onClose, onAcces
       <Dialog.Portal>
         <Dialog.Backdrop transition={{ duration: reduced ? 0 : 0.15 }} className="fixed inset-0 z-40 bg-black/35" />
         <Dialog.Popup finalFocus={() => returnFocus} transition={{ duration: reduced ? 0 : 0.17, ease: "easeOut" }}
-          className="fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-lg border bg-popover p-5 text-foreground filter-none! transform-none!">
+          className="fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto [scrollbar-gutter:stable] rounded-lg border bg-popover p-5 text-foreground filter-none! transform-none!">
           <header className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <Dialog.Title className="text-(length:--workspace-section) leading-6 font-semibold">Detail akun</Dialog.Title>
@@ -129,7 +129,7 @@ export function AccountDetailDialog({ user, cache, returnFocus, onClose, onAcces
                 </div>}
                 {detail && (detail.accessChanges.length === 0 ? <p className="mt-2 text-(length:--workspace-text) text-muted-foreground">Belum ada perubahan akses yang tercatat.</p> : (
                   <ol tabIndex={0} aria-labelledby="account-access-history"
-                    className="control-focus h-full divide-y overflow-y-auto rounded-sm pr-1 text-(length:--workspace-text)">
+                    className="control-focus h-full divide-y overflow-y-auto [scrollbar-gutter:stable] rounded-sm pr-1 text-(length:--workspace-text)">
                     {detail.accessChanges.map((change) => <li key={change.id} className="space-y-1 py-2.5 wrap-anywhere">
                       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
                         <span className="font-medium">{change.actorName}</span>

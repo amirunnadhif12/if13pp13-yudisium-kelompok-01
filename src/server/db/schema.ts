@@ -156,6 +156,23 @@ export const applicationUnitReviews = pgTable("application_unit_reviews", {
   check("application_unit_reviews_revision_check", sql`${t.revisionCount} >= 0`),
 ]).enableRLS();
 
+export const applicationRequirementReviews = pgTable("application_requirement_reviews", {
+  id: text().primaryKey(),
+  applicationId: text("application_id").notNull().references(() => yudisiumApplications.id, { onDelete: "cascade" }),
+  unit: text({ enum: verifierUnits }).notNull(),
+  requirementIndex: integer("requirement_index").notNull(),
+  status: text({ enum: APPLICATION_UNIT_STATUSES }).notNull().default("menunggu"),
+  reason: text(),
+  reviewedBy: text("reviewed_by").references(() => users.id, { onDelete: "set null" }),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  ...auditColumns(),
+}, (t) => [
+  unique("application_requirement_reviews_app_unit_index_unique").on(t.applicationId, t.unit, t.requirementIndex),
+  check("application_requirement_reviews_unit_check", sql`${t.unit} IN ('perpustakaan','akademik','kaprodi','keuangan','laboratorium','kemahasiswaan')`),
+  check("application_requirement_reviews_index_check", sql`${t.requirementIndex} >= 0`),
+  check("application_requirement_reviews_status_reason_check", sql`(${t.status} = 'ditolak' AND ${t.reason} IS NOT NULL AND length(btrim(${t.reason})) BETWEEN 1 AND 500 AND ${t.reason} = btrim(${t.reason})) OR (${t.status} IN ('menunggu','disetujui') AND ${t.reason} IS NULL)`),
+]).enableRLS();
+
 export const applicationVerificationEvents = pgTable("application_verification_events", {
   id: text().primaryKey(),
   applicationId: text("application_id").notNull().references(() => yudisiumApplications.id, { onDelete: "cascade" }),
