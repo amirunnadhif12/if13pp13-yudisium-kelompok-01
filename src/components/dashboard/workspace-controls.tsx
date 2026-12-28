@@ -21,7 +21,7 @@ export function WorkspaceButton({ variant, small, className, children, pending, 
   const reduced = useReducedMotion();
   return (
     <RippleButton type="button" tapScale={1} {...props} disabled={disabled || pending} aria-busy={pending || props["aria-busy"]} className={cn(
-      buttonVariants({ variant }), "relative min-h-(--workspace-control) min-w-(--workspace-small-control) cursor-pointer overflow-hidden px-2.5 py-1 text-[length:var(--workspace-text)] leading-[1.125rem] font-medium [&_svg]:size-3.5",
+      buttonVariants({ variant }), "relative min-h-(--workspace-control) min-w-(--workspace-small-control) cursor-pointer overflow-hidden gap-(--workspace-control-gap) px-(--workspace-control-x) py-1 text-[length:var(--workspace-text)] leading-[1.125rem] font-medium [&_svg]:size-3.5",
       small && "min-h-(--workspace-small-control)", className,
     )}>
       {pending && <Spinner aria-hidden />}
@@ -41,7 +41,7 @@ export function WorkspaceTooltip({ label, trigger }: { label: string; trigger: R
       <Tooltip.Portal>
         <Tooltip.Positioner side="top" sideOffset={6} className="z-60">
           <Tooltip.Popup id={tooltipId} role="tooltip" transition={{ duration: reduced ? 0 : 0.14 }}
-            className="max-w-[min(24rem,85vw)] rounded-md border bg-popover px-2 py-1 text-xs leading-4 wrap-anywhere text-foreground shadow-sm">
+            className="max-w-[min(24rem,85vw)] rounded-md border bg-popover px-2 py-1 text-xs leading-4 wrap-anywhere text-foreground shadow-card">
             {label}
           </Tooltip.Popup>
         </Tooltip.Positioner>
@@ -97,7 +97,7 @@ export function WorkspaceCombobox({ id, label, options, value, onChange, disable
         </span>}
         <Combobox.Input id={id} placeholder={label} aria-label={label} title={selected?.label}
           className={cn("control-focus min-h-(--workspace-control) w-full rounded-md border border-input bg-control-surface py-1 pr-8 text-base leading-[1.125rem] md:text-[length:var(--workspace-text)] disabled:opacity-50",
-            icon ? "pl-8" : "pl-2.5", mobileFilter && mobileFilterText, compact && "max-md:min-h-11 max-md:text-[length:var(--workspace-text)]")} />
+            icon ? "pl-8" : "pl-(--workspace-control-x)", mobileFilter && mobileFilterText, compact && "max-md:min-h-11 max-md:text-[length:var(--workspace-text)]")} />
         <Combobox.Trigger aria-label={`Buka pilihan ${label.toLowerCase()}`}
           className="control-focus absolute inset-y-0 right-0 grid w-8 cursor-pointer place-items-center rounded-md text-muted-foreground">
           <ChevronDown className={compact ? "size-4" : "size-3.5"} aria-hidden />
@@ -106,7 +106,7 @@ export function WorkspaceCombobox({ id, label, options, value, onChange, disable
       <Combobox.Portal container={portalContainer}>
         <Combobox.Positioner sideOffset={4} positionMethod={portalContainer ? "fixed" : undefined} className="z-60">
           <Combobox.Popup transition={{ duration: reduced ? 0 : 0.14, ease: "easeOut" }}
-            className={cn("w-(--anchor-width) max-w-(--available-width) overflow-hidden rounded-md border bg-popover p-1 text-[length:var(--workspace-text)] shadow-md", mobileFilter && mobileFilterText)}>
+            className={cn("w-(--anchor-width) max-w-(--available-width) overflow-hidden rounded-md border bg-popover p-1 text-[length:var(--workspace-text)] shadow-overlay", mobileFilter && mobileFilterText)}>
             <Combobox.Empty className="px-2 py-1 text-muted-foreground">Tidak ada hasil.</Combobox.Empty>
             <Combobox.List className="max-h-[min(22rem,calc(var(--available-height)_-_10px))] overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable] overscroll-contain">
               {(option: Option) => {

@@ -4,7 +4,7 @@ import { Dialog } from "@animate-ui/react/primitives/base-ui/dialog";
 import { X } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
-import { AuthAlert } from "@/components/auth/auth-alert";
+import { DashboardAlert } from "@/components/dashboard/dashboard-alert";
 import { WorkspaceButton as Button } from "@/components/dashboard/workspace-controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { AdminApplicationDetail, AdminApplicationListItem, UnitReviewState } from "@/lib/admin-applications";
@@ -31,21 +31,21 @@ function UnitReviewCard({ review }: { review: UnitReviewState }) {
         <h4 className="min-w-0 text-sm leading-5 font-semibold wrap-anywhere">{VERIFIER_UNIT_LABELS[review.unit]}</h4>
         <ApplicationStatusBadge status={review.status} unit />
       </header>
-      {review.status === "menunggu" && <p className="text-[13px] leading-5 text-muted-foreground">Menunggu pemeriksaan.</p>}
+      {review.status === "menunggu" && <p className="text-sm leading-5 text-muted-foreground">Menunggu pemeriksaan.</p>}
       {review.note && (
-        <div className={`space-y-0.5 rounded-sm px-2 py-1.5 text-[13px] leading-5 wrap-anywhere ${review.status === "ditolak" ? "bg-rejected-surface text-rejected-text" : "bg-secondary text-muted-foreground"}`}>
+        <div className={`space-y-1 rounded-sm px-2 py-2 text-sm leading-5 wrap-anywhere ${review.status === "ditolak" ? "bg-rejected-surface text-rejected-text" : "bg-secondary text-muted-foreground"}`}>
           <p className="text-xs font-semibold">Catatan verifikator</p>
           <p className="whitespace-pre-wrap">{review.note}</p>
         </div>
       )}
       {(review.decidedAt || review.reviewerName) && (
-        <div className="text-[13px] leading-5 wrap-anywhere text-muted-foreground">
+        <div className="text-sm leading-5 wrap-anywhere text-muted-foreground">
           {review.decidedAt && <p>Keputusan: <ReviewDate value={review.decidedAt} /></p>}
           {review.reviewerName && <p>{review.reviewerName}</p>}
         </div>
       )}
       {review.resubmittedAt && review.revisionCount > 0 && (
-        <div className="text-[13px] leading-5 text-muted-foreground">
+        <div className="text-sm leading-5 text-muted-foreground">
           <p>Revisi ke-{review.revisionCount} dikirim</p>
           <ReviewDate value={review.resubmittedAt} />
         </div>
@@ -144,7 +144,7 @@ export function ApplicationDetailDialog({
         <Dialog.Popup
           finalFocus={() => returnFocus?.isConnected ? returnFocus : fallbackFocus}
           transition={{ duration: reduced ? 0 : 0.17, ease: "easeOut" }}
-          className="fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border bg-popover text-foreground filter-none! transform-none! sm:max-h-[calc(100dvh-2rem)]"
+          className="outline-none fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border bg-popover shadow-overlay text-foreground filter-none! transform-none! sm:max-h-[calc(100dvh-2rem)]"
         >
           <header className="flex shrink-0 items-start justify-between gap-2 border-b px-3 py-3 sm:px-5">
             <div className="min-w-0">
@@ -173,9 +173,9 @@ export function ApplicationDetailDialog({
 
           <div className="min-h-0 space-y-4 overflow-y-auto [scrollbar-gutter:stable] overscroll-contain p-3 sm:p-5">
           {error?.hideSnapshot ? (
-            <AuthAlert variant="error" role="alert">
+            <DashboardAlert variant="error" role="alert">
               {error.error}
-            </AuthAlert>
+            </DashboardAlert>
           ) : summary ? (
             <>
               <dl className="grid grid-cols-2 gap-3 rounded-md border bg-surface p-3 text-(length:--workspace-text) wrap-anywhere">
@@ -269,9 +269,9 @@ export function ApplicationDetailDialog({
 
                 {error && (
                   <div className="space-y-2">
-                    <AuthAlert variant="error" role="alert">
+                    <DashboardAlert variant="error" role="alert">
                       {error.error}
-                    </AuthAlert>
+                    </DashboardAlert>
                     <Button
                       variant="outline"
                       onClick={() => {
@@ -294,7 +294,7 @@ export function ApplicationDetailDialog({
             </>
           ) : error ? (
             <div className="space-y-2">
-              <AuthAlert variant="error" role="alert">{error.error}</AuthAlert>
+              <DashboardAlert variant="error" role="alert">{error.error}</DashboardAlert>
               <Button variant="outline" onClick={() => {
                 setResult(undefined);
                 setAttempt((value) => value + 1);

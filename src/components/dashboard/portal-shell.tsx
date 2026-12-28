@@ -3,7 +3,8 @@
 import type { ReactNode } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Badge } from "@/components/ui/badge";
-import { WorkspaceShell } from "./workspace-shell";
+import { DashboardShell } from "./dashboard-shell";
+import { PageHeader } from "./page-header";
 
 export function PortalShell({ portalTitle, roleBadge, showIdentity = true, detailLabel, children }: {
   portalTitle: string;
@@ -14,10 +15,10 @@ export function PortalShell({ portalTitle, roleBadge, showIdentity = true, detai
 }) {
   const { user } = useAuth();
   return (
-    <WorkspaceShell path={user?.nextPath ?? "/dashboard"} role={roleBadge} title={portalTitle} detailLabel={detailLabel}>
-      <main className="min-w-0 space-y-5 p-(--workspace-padding)">
-        <h1 className="text-[length:var(--workspace-title)] leading-7 font-semibold tracking-tight">{portalTitle}</h1>
-        {showIdentity && <dl className="grid gap-4 rounded-lg border bg-surface p-4 sm:grid-cols-3">
+    <DashboardShell path={user?.nextPath ?? "/dashboard"} role={roleBadge} title={portalTitle} detailLabel={detailLabel}>
+      <main className="min-w-0 space-y-6 px-4 py-6">
+        <PageHeader title={portalTitle} description="Kirim berkas persyaratan dan pantau hasil pemeriksaan setiap unit." />
+        {showIdentity && <dl className="grid gap-4 rounded-xl border bg-surface p-4 shadow-card sm:grid-cols-3 sm:p-6">
           <div className="min-w-0">
             <dt className="text-xs text-muted-foreground">Nama</dt>
             <dd className="font-medium wrap-anywhere">{user?.name}</dd>
@@ -33,6 +34,6 @@ export function PortalShell({ portalTitle, roleBadge, showIdentity = true, detai
         </dl>}
         {children}
       </main>
-    </WorkspaceShell>
+    </DashboardShell>
   );
 }

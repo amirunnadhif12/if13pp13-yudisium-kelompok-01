@@ -7,8 +7,9 @@ import { useReducedMotion } from "motion/react";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Calendar } from "@/components/animate-ui/icons/calendar";
 import { Lock } from "@/components/animate-ui/icons/lock";
-import { AuthAlert } from "@/components/auth/auth-alert";
+import { DashboardAlert } from "@/components/dashboard/dashboard-alert";
 import { RequirementLoadState, RequirementPager, useRequirementData } from "@/components/dashboard/requirement-controls";
+import { PageHeader } from "@/components/dashboard/page-header";
 import { WorkspaceButton, WorkspaceCombobox, WorkspaceField } from "@/components/dashboard/workspace-controls";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -27,7 +28,7 @@ import { AdminCard, AdminResults } from "./admin-results";
 const unitOptions = VERIFIER_UNITS.map((value) => ({ value, label: VERIFIER_UNIT_LABELS[value] }));
 const pageSize = 20;
 const headClass = "h-9 px-3 text-xs text-muted-foreground";
-const menuItemClass = "flex min-h-11 cursor-pointer items-center rounded-md px-2.5 text-[13px] outline-none data-highlighted:bg-secondary md:min-h-(--workspace-control)";
+const menuItemClass = "flex min-h-11 cursor-pointer items-center rounded-sm px-3 text-sm outline-none data-highlighted:bg-secondary md:min-h-(--workspace-control)";
 const editorFieldClass = "control-focus rounded-md border-input bg-[light-dark(#fff,var(--control-surface))] px-3 py-2 text-sm leading-5 dark:bg-[light-dark(#fff,var(--control-surface))]";
 
 type Action = { kind: "add" } | { kind: "edit" | "remove"; index: number };
@@ -39,7 +40,7 @@ function RequirementMenu({ name, onAction }: { name: string; onAction: (kind: "e
       aria-label={`Tindakan untuk ${name}`} />}><EllipsisVertical aria-hidden /></Menu.Trigger>
     <Menu.Portal>
       <Menu.Positioner align="end" sideOffset={4} className="z-40">
-        <Menu.Popup className="min-w-40 rounded-md border bg-popover p-1 text-foreground motion-safe:transition-opacity data-starting-style:opacity-0 data-ending-style:opacity-0">
+        <Menu.Popup className="min-w-40 rounded-md border bg-popover p-1 shadow-overlay text-foreground motion-safe:transition-opacity data-starting-style:opacity-0 data-ending-style:opacity-0">
           <Menu.Item className={menuItemClass} onClick={() => { if (trigger.current) onAction("edit", trigger.current); }}>Ubah</Menu.Item>
           <Menu.Item className={`${menuItemClass} text-destructive`} onClick={() => { if (trigger.current) onAction("remove", trigger.current); }}>Hapus</Menu.Item>
         </Menu.Popup>
@@ -57,9 +58,9 @@ function RequirementResults({ rows, offset, editable, action }: {
     : null;
 
   return <AdminResults pending={false}
-    renderTable={() => <div className="rounded-lg border bg-surface">
-      <Table aria-label="Daftar persyaratan" className="table-fixed text-[13px]">
-        <TableHeader className="bg-muted/50">
+    renderTable={() => <div className="rounded-md border bg-surface">
+      <Table aria-label="Daftar persyaratan" className="table-fixed text-sm">
+        <TableHeader>
           <TableRow>
             <TableHead scope="col" className={`${headClass} w-[34%] whitespace-normal`}>Persyaratan</TableHead>
             <TableHead scope="col" className={`${headClass} whitespace-normal`}>Petunjuk untuk Mahasiswa</TableHead>
@@ -68,8 +69,8 @@ function RequirementResults({ rows, offset, editable, action }: {
         </TableHeader>
         <TableBody>
           {rows.map((item, index) => <TableRow key={offset + index}>
-            <th scope="row" className="px-3 py-2.5 text-left align-top text-[13px] font-medium wrap-anywhere">{item.name}</th>
-            <TableCell className="px-3 py-2.5 align-top wrap-anywhere whitespace-pre-line text-muted-foreground">{item.instructions}</TableCell>
+            <th scope="row" className="px-3 py-3 text-left align-top text-sm font-medium wrap-anywhere">{item.name}</th>
+            <TableCell className="px-3 py-3 align-top wrap-anywhere whitespace-pre-line text-muted-foreground">{item.instructions}</TableCell>
             {editable && <TableCell className="p-1 text-center align-top">{menu(item, index)}</TableCell>}
           </TableRow>)}
         </TableBody>
@@ -78,12 +79,12 @@ function RequirementResults({ rows, offset, editable, action }: {
     renderCards={() => <ul aria-label="Daftar persyaratan" className="space-y-3">
       {rows.map((item, index) => <AdminCard key={offset + index}>
         <div className="flex items-start justify-between gap-2">
-          <h3 className="min-w-0 text-[13px] font-medium wrap-anywhere">{item.name}</h3>
+          <h3 className="min-w-0 text-sm font-medium wrap-anywhere">{item.name}</h3>
           {menu(item, index)}
         </div>
         <dl>
           <dt className="text-xs text-muted-foreground">Petunjuk untuk Mahasiswa</dt>
-          <dd className="mt-0.5 text-[13px] wrap-anywhere whitespace-pre-line">{item.instructions}</dd>
+          <dd className="mt-1 text-sm wrap-anywhere whitespace-pre-line">{item.instructions}</dd>
         </dl>
       </AdminCard>)}
     </ul>}
@@ -191,7 +192,7 @@ export function YudisiumRequirements() {
   }
 
   return <section className="w-full min-w-0 space-y-4">
-    <h1 className="text-(length:--workspace-title) leading-7 font-semibold tracking-tight">Persyaratan Yudisium</h1>
+    <PageHeader title="Persyaratan Yudisium" description="Tentukan berkas yang diperiksa setiap unit pada tiap periode." />
     <RequirementLoadState {...periods} />
     {periods.data && <div className="space-y-3">
       {!periods.data.periods.length && <p className="text-muted-foreground">Belum ada periode pada halaman ini.</p>}
@@ -214,16 +215,16 @@ export function YudisiumRequirements() {
     {current.data && <section aria-labelledby="unit-requirements-title" className="space-y-3 pt-1">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 ref={heading} tabIndex={-1} id="unit-requirements-title" className="text-base font-semibold">Persyaratan {title}</h2>
-        {current.data.locked && <Badge variant="secondary" className="h-6 shrink-0 gap-1.5 rounded-sm text-xs">
+        {current.data.locked && <Badge variant="secondary" className="h-6 shrink-0 gap-2 rounded-sm text-xs">
           <Lock aria-hidden className="size-4" />Terkunci
         </Badge>}
         {canAdd && list.length > 0 && addButton()}
       </div>
       {current.data.locked && <Alert role="status" className="bg-muted/40">
-        <Info aria-hidden className="mt-0.5 text-muted-foreground" />
+        <Info aria-hidden className="mt-1 text-muted-foreground" />
         <AlertDescription>Persyaratan periode ini tidak dapat diubah.</AlertDescription>
       </Alert>}
-      {saved && <AuthAlert variant="success">Daftar persyaratan disimpan.</AuthAlert>}
+      {saved && <DashboardAlert variant="success">Daftar persyaratan disimpan.</DashboardAlert>}
       {list.length > 0 ? <RequirementResults rows={visible} offset={offset} editable={editable} action={start} /> : <Empty>
         <ClipboardList aria-hidden className="size-5 text-muted-foreground" />
         <EmptyTitle>Belum ada persyaratan</EmptyTitle>
@@ -242,11 +243,11 @@ export function YudisiumRequirements() {
         <Dialog.Popup initialFocus={removing ? cancel : undefined}
           finalFocus={() => returnFocus.current?.isConnected ? returnFocus.current : heading.current}
           transition={{ duration: reduced ? 0 : 0.16 }}
-          className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto [scrollbar-gutter:stable] rounded-lg border bg-popover p-4 text-foreground filter-none! transform-none!">
+          className="outline-none fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto [scrollbar-gutter:stable] rounded-lg border bg-popover shadow-overlay p-4 text-foreground filter-none! transform-none!">
           <form noValidate onSubmit={save} className="space-y-4">
             <div className={removing ? "space-y-1" : "relative grid gap-1 pe-11"}>
               <Dialog.Title className="text-base font-semibold">{removing ? "Hapus persyaratan" : editor.kind === "add" ? "Tambah persyaratan" : "Ubah persyaratan"}</Dialog.Title>
-              <Dialog.Description className="text-[13px] wrap-anywhere text-muted-foreground">
+              <Dialog.Description className="text-sm wrap-anywhere text-muted-foreground">
                 {removing ? `Hapus “${draft.name}” dari daftar ${title}?` : [title, periodName].filter(Boolean).join(" · ")}
               </Dialog.Description>
               {!removing && <div className="absolute end-0 -top-1.5">
@@ -270,7 +271,7 @@ export function YudisiumRequirements() {
                 {instructionsError && <p id="requirement-instructions-error" role="alert" className="text-xs text-destructive">Masukkan petunjuk untuk Mahasiswa.</p>}
               </WorkspaceField>
             </div>}
-            {editorError && <AuthAlert variant="error" className={removing ? undefined : "text-xs"}>{editorError}</AuthAlert>}
+            {editorError && <DashboardAlert variant="error" className={removing ? undefined : "text-xs"}>{editorError}</DashboardAlert>}
             <div className="flex justify-end gap-2 [&_button]:min-h-11 md:[&_button]:min-h-(--workspace-control)">
               <WorkspaceButton ref={cancel} variant="outline" disabled={saving} onClick={() => setOpen(false)}>Batal</WorkspaceButton>
               <WorkspaceButton type="submit" variant={removing ? "destructive" : "default"} pending={saving}

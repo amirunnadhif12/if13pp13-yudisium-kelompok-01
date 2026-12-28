@@ -37,6 +37,9 @@ export interface StudentApplicationDocument {
   uploadedAt: string;
 }
 
+/** A file stored on the server for a period the student has not submitted yet. */
+export type StudentDraftDocument = Omit<StudentApplicationDocument, "applicationId">;
+
 export interface StudentOpenPeriod {
   id: string;
   code: string;
@@ -45,6 +48,7 @@ export interface StudentOpenPeriod {
   endsAt: string | null;
   requirements: PeriodRequirements;
   alreadySubmitted: boolean;
+  drafts: StudentDraftDocument[];
 }
 
 export interface StudentSubmittedApplication {

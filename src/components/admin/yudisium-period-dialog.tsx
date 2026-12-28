@@ -4,7 +4,7 @@ import { Dialog } from "@animate-ui/react/primitives/base-ui/dialog";
 import { X } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { AuthAlert } from "@/components/auth/auth-alert";
+import { DashboardAlert } from "@/components/dashboard/dashboard-alert";
 import { WorkspaceButton, WorkspaceField } from "@/components/dashboard/workspace-controls";
 import { Input } from "@/components/ui/input";
 import {
@@ -148,7 +148,7 @@ export function YudisiumPeriodDialog({ action, onClose, onSaved, onReload }: {
       <Dialog.Portal>
         <Dialog.Backdrop transition={transition} className="fixed inset-0 z-40 bg-black/35" />
         <Dialog.Popup initialFocus={statusChange ? cancel : undefined} finalFocus={() => trigger.isConnected ? trigger : undefined}
-          transition={transition} className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[31rem] -translate-x-1/2 -translate-y-1/2 overflow-y-auto [scrollbar-gutter:stable] rounded-lg border bg-popover p-4 text-foreground filter-none! transform-none! sm:p-6">
+          transition={transition} className="outline-none fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[31rem] -translate-x-1/2 -translate-y-1/2 overflow-y-auto [scrollbar-gutter:stable] rounded-lg border bg-popover shadow-overlay p-4 text-foreground filter-none! transform-none! sm:p-6">
           <form ref={form} onSubmit={save} className="grid gap-4">
             <div className="relative min-w-0 space-y-1 pe-11">
               <Dialog.Title className="text-lg leading-6 font-semibold">{kind === "schedule" ? "Ubah jadwal" : `${verb}${statusChange ? "?" : ""}`}</Dialog.Title>
@@ -187,7 +187,7 @@ export function YudisiumPeriodDialog({ action, onClose, onSaved, onReload }: {
                 <p className="text-xs text-muted-foreground">Waktu menggunakan WIB (UTC+7).{kind === "schedule" && !period.isActive && " Jadwal berlaku setelah pendaftaran diaktifkan."}</p>
               </div>
             )}
-            {error && <AuthAlert variant="error" role="alert">{error}</AuthAlert>}
+            {error && <DashboardAlert variant="error" role="alert">{error}</DashboardAlert>}
             <div className="flex flex-wrap justify-end gap-2 max-sm:[&_button]:min-h-11">
               <WorkspaceButton ref={cancel} variant="outline" disabled={pending} onClick={() => setOpen(false)}>Batal</WorkspaceButton>
               {stale ? (

@@ -12,7 +12,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { memo, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Clock } from "@/components/animate-ui/icons/clock";
 import { SlidersHorizontal } from "@/components/animate-ui/icons/sliders-horizontal";
-import { AuthAlert } from "@/components/auth/auth-alert";
+import { DashboardAlert } from "@/components/dashboard/dashboard-alert";
 import { useAuth } from "@/components/auth/auth-provider";
 import {
   OverflowText,
@@ -21,6 +21,7 @@ import {
   WorkspaceField,
   WorkspaceTooltip,
 } from "@/components/dashboard/workspace-controls";
+import { PageHeader } from "@/components/dashboard/page-header";
 import { Command, CommandInput, CommandList } from "@/components/ui/command";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -122,8 +123,8 @@ function SubmittedAt({ value }: { value: string }) {
 function ApplicationIdentity({ application, mobile = false }: { application: AdminApplicationListItem; mobile?: boolean }) {
   return (
     <div className="min-w-0 wrap-anywhere">
-      <div className={`${mobile ? "text-sm leading-5" : "text-[13px] leading-4"} font-semibold`}>{application.studentName}</div>
-      <div className="mt-0.5 font-mono text-xs leading-4 text-muted-foreground tabular-nums">{application.nim}</div>
+      <div className={`${mobile ? "text-sm leading-5" : "text-sm leading-4"} font-semibold`}>{application.studentName}</div>
+      <div className="mt-1 font-mono text-xs leading-4 text-muted-foreground tabular-nums">{application.nim}</div>
     </div>
   );
 }
@@ -367,9 +368,7 @@ function AdminApplicationsTable({ initialStatus, initialPeriod, linkedApplicatio
 
   return (
     <section className="space-y-4">
-      <h1 className="text-(length:--workspace-title) leading-7 font-semibold tracking-tight">
-        Pemantauan Pengajuan Yudisium
-      </h1>
+      <PageHeader title="Pemantauan Pengajuan" description="Pantau status verifikasi setiap pengajuan di enam unit." />
 
       {/* Search & Filters */}
       <div className="workspace-filters grid grid-cols-2 items-start gap-3 [--workspace-control:2.5rem] lg:grid-cols-[minmax(14rem,1.4fr)_minmax(10rem,1fr)_minmax(10rem,1fr)_minmax(9rem,0.9fr)] pointer-coarse:[--workspace-control:2.75rem]">
@@ -497,9 +496,9 @@ function AdminApplicationsTable({ initialStatus, initialPeriod, linkedApplicatio
 
       {error && (
         <div className="space-y-2">
-          <AuthAlert variant="error" role="alert">
+          <DashboardAlert variant="error" role="alert">
             {error}
-          </AuthAlert>
+          </DashboardAlert>
           <WorkspaceButton
             variant="outline"
             onClick={() => setRevision((value) => value + 1)}
@@ -511,9 +510,9 @@ function AdminApplicationsTable({ initialStatus, initialPeriod, linkedApplicatio
 
       {/* Table */}
       <AdminResults pending={pending} renderTable={() => (
-      <div className="min-w-0 rounded-lg border">
-        <Table scrollLabel="Daftar pengajuan yudisium" className="text-xs">
-          <TableHeader className="bg-secondary">
+      <div className="min-w-0 rounded-md border">
+        <Table scrollLabel="Daftar pengajuan yudisium" className="text-sm">
+          <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
                 {headerGroup.headers.map((header) => (

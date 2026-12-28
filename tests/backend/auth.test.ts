@@ -8,6 +8,7 @@ import { reserveAuthEmail } from "../../src/server/auth/rate-limit";
 import { connectDatabase } from "../../src/server/db";
 import { authAccounts, authVerifications, users } from "../../src/server/db/schema";
 import { createClient, origin, password, signIn, staff, students } from "./fixture";
+import { accountSettingsCases } from "./account-settings-cases";
 import { adminApplicationCases } from "./admin-application-cases";
 import { adminDashboardCases } from "./admin-dashboard-cases";
 import { adminUserCases } from "./admin-user-cases";
@@ -117,6 +118,8 @@ test("US-01 API with migrations, isolated PostgreSQL, signed Google fixtures, an
       assert.equal(scheduled.length, 1);
       await scheduled.shift()!();
     });
+    await t.test("Account settings keep phone, photo and password changes to the caller", () =>
+      accountSettingsCases(db, config, client));
     await googleCases(t, db, client, google, createAuthMetaRoutes(db, config).googleLinkStatus);
     await t.test("HTTPS routes set and clear the host-only Secure cookie", async () => {
       const httpsOrigin = "https://yudisium.example.test";

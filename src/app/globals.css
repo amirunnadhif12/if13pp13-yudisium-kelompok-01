@@ -59,6 +59,8 @@ input.auth-password-field::-ms-clear {
   --radius-sm: var(--status-radius);
   --radius-md: var(--control-radius);
   --radius-lg: var(--panel-radius);
+  --shadow-card: var(--depth-card);
+  --shadow-overlay: var(--depth-overlay);
 }
 
 :root {
@@ -93,6 +95,8 @@ input.auth-password-field::-ms-clear {
   --control-radius: 6px;
   --panel-radius: 12px;
   --control-min-height: 44px;
+  --depth-card: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --depth-overlay: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
 }
 
   html:has([data-workspace-theme]) {
@@ -104,6 +108,8 @@ input.auth-password-field::-ms-clear {
     --workspace-label: 0.75rem;
     --workspace-meta: 0.6875rem;
     --workspace-gap: 0.5rem;
+    --workspace-control-x: 0.625rem;
+    --workspace-control-gap: 0.375rem;
     --workspace-padding: 1.25rem;
     --workspace-control: 2rem;
     --workspace-small-control: 1.75rem;
@@ -211,6 +217,73 @@ input.auth-password-field::-ms-clear {
   @media (prefers-reduced-motion: no-preference) and (min-width: 48rem) {
     [data-workspace-theme] [data-group]:not(:has([data-separator]:active)) > [data-panel] {
       transition: flex-grow 160ms ease-out;
+    }
+  }
+
+  /* Dashboard palette and scale from the shadcn-admin template. Applies only while DashboardShell is mounted,
+     so auth pages keep the tokens above. Status and unit colors are inherited from the workspace theme. */
+  html:has([data-dashboard-ui]) {
+    --workspace-text: 0.875rem;
+    --workspace-account-name: 0.875rem;
+    --workspace-search-surface: var(--background);
+    --workspace-title: 1.5rem;
+    --workspace-section: 1rem;
+    --workspace-label: 0.875rem;
+    --workspace-meta: 0.75rem;
+    --workspace-padding: 1.5rem;
+    --workspace-control: 2.25rem;
+    --workspace-small-control: 2rem;
+    --workspace-control-x: 0.75rem;
+    --workspace-control-gap: 0.5rem;
+    /* Radii step by 4px, so a child inside 4px of padding uses the next one down. */
+    --status-radius: 4px;
+    --control-radius: 8px;
+    --panel-radius: 12px;
+    --radius-xl: 16px;
+    /* Ambient, contact, then the lit top edge. */
+    --depth-card: 0 8px 24px -8px light-dark(rgb(15 23 42 / 0.08), rgb(0 0 0 / 0.4)), 0 1px 2px light-dark(rgb(15 23 42 / 0.08), rgb(0 0 0 / 0.5)), inset 0 1px 0 light-dark(rgb(255 255 255 / 0.8), rgb(255 255 255 / 0.06));
+    --depth-overlay: 0 20px 48px -12px light-dark(rgb(15 23 42 / 0.2), rgb(0 0 0 / 0.6)), 0 4px 8px -2px light-dark(rgb(15 23 42 / 0.12), rgb(0 0 0 / 0.5)), inset 0 1px 0 light-dark(rgb(255 255 255 / 0.8), rgb(255 255 255 / 0.1));
+    /* Dark surfaces get lighter as they come closer: page, card, control, menu or dialog. */
+    --background: light-dark(oklch(0.984 0.003 247.858), oklch(0.129 0.042 264.695));
+    --surface: light-dark(oklch(1 0 0), oklch(0.17 0.04 264.695));
+    --foreground: light-dark(oklch(0.129 0.042 264.695), oklch(0.984 0.003 247.858));
+    --popover-surface: light-dark(oklch(1 0 0), oklch(0.24 0.04 264.695));
+    --control-surface: light-dark(oklch(1 0 0), oklch(0.205 0.04 264.695));
+    --primary: light-dark(oklch(0.208 0.042 265.755), oklch(0.929 0.013 255.508));
+    --primary-foreground: light-dark(oklch(0.984 0.003 247.858), oklch(0.208 0.042 265.755));
+    --primary-fill: var(--primary);
+    --primary-hover: light-dark(oklch(0.3 0.042 265.755), oklch(0.85 0.02 255.508));
+    --primary-fill-hover: var(--primary-hover);
+    --secondary: light-dark(oklch(0.955 0.009 247.896), oklch(0.29 0.041 260.031));
+    --secondary-foreground: light-dark(oklch(0.208 0.042 265.755), oklch(0.984 0.003 247.858));
+    --selection-surface: var(--secondary);
+    --muted-foreground: light-dark(oklch(0.52 0.046 257.417), oklch(0.704 0.04 256.788));
+    --accent: var(--secondary-foreground);
+    --accent-surface: var(--secondary);
+    --hairline: light-dark(oklch(0.929 0.013 255.508), oklch(1 0 0 / 10%));
+    --input: light-dark(oklch(0.869 0.022 252.894), oklch(1 0 0 / 20%));
+    --control-focus: light-dark(oklch(0.554 0.046 257.417), oklch(0.704 0.04 256.788));
+  }
+
+  html:has([data-dashboard-ui]) :is([data-slot="dialog-content"], [data-slot="popover-content"]) {
+    box-shadow: 0 0 0 1px var(--hairline), var(--depth-overlay);
+  }
+
+  html:has([data-dashboard-ui][data-large-text]) {
+    --workspace-text: 1rem;
+    --workspace-account-name: 1rem;
+    --workspace-label: 1rem;
+    --workspace-meta: 0.875rem;
+    --workspace-section: 1.125rem;
+    --workspace-title: 1.75rem;
+    --text-sm: 1rem;
+    --text-xs: 0.875rem;
+  }
+
+  @media (pointer: coarse) {
+    html:has([data-dashboard-ui]) {
+      --workspace-control: 2.75rem;
+      --workspace-small-control: 2.75rem;
     }
   }
 

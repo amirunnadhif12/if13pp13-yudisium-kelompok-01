@@ -42,7 +42,7 @@ export function ApplicationStatusBadge(props: { status: ApplicationOverallStatus
     <WorkspaceTooltip
       label={description}
       trigger={
-        <Badge tabIndex={0} variant="outline" className={`control-focus h-auto gap-1.5 rounded-sm px-2 py-0.5 text-xs leading-4 ${appearance[status].tone}`}>
+        <Badge tabIndex={0} variant="outline" className={`control-focus h-auto gap-2 rounded-sm px-2 py-1 text-xs leading-4 ${appearance[status].tone}`}>
           <ApplicationStatusIcon status={status} />
           {label}
         </Badge>

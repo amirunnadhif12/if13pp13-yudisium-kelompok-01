@@ -5,10 +5,11 @@ import { Menu } from "@base-ui/react/menu";
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef, type SortingState } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, EllipsisVertical, Mail, X } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { AuthAlert } from "@/components/auth/auth-alert";
+import { DashboardAlert } from "@/components/dashboard/dashboard-alert";
 import { useAuth } from "@/components/auth/auth-provider";
 import { GoogleMark } from "@/components/auth/google-mark";
 import { OverflowText, WorkspaceButton, WorkspaceCombobox, WorkspaceField, WorkspaceTooltip } from "@/components/dashboard/workspace-controls";
+import { PageHeader } from "@/components/dashboard/page-header";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Command, CommandInput, CommandList } from "@/components/ui/command";
@@ -44,7 +45,7 @@ const actionSuccess = { freeze: "Akses akun dinonaktifkan.", unfreeze: "Akun dia
 function AccountMenu({ user, onAction, mobile = false }: { user: AdminUserListItem; onAction: (action: AccountAction) => void; mobile?: boolean }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const statusAction = user.frozen ? "unfreeze" : "freeze";
-  const itemClass = "cursor-pointer rounded-md px-2.5 py-2 text-(length:--workspace-text) outline-none data-highlighted:bg-secondary";
+  const itemClass = "cursor-pointer rounded-sm px-3 py-2 text-(length:--workspace-text) outline-none data-highlighted:bg-secondary";
   return (
     <Menu.Root modal={false}>
       <Menu.Trigger ref={trigger} render={<WorkspaceButton small variant="ghost" className={mobile ? "size-11 shrink-0 [&_svg]:size-4" : undefined} aria-label={`Menu akun ${user.name}`} />}>
@@ -52,7 +53,7 @@ function AccountMenu({ user, onAction, mobile = false }: { user: AdminUserListIt
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner align="end" sideOffset={5} className="z-40">
-          <Menu.Popup className="min-w-44 rounded-md border bg-popover p-1 text-foreground motion-safe:transition-[opacity,translate] motion-safe:duration-150 motion-safe:ease-out motion-safe:data-starting-style:-translate-y-0.5 motion-safe:data-ending-style:-translate-y-0.5 data-starting-style:opacity-0 data-ending-style:opacity-0">
+          <Menu.Popup className="min-w-44 rounded-md border bg-popover p-1 shadow-overlay text-foreground motion-safe:transition-[opacity,translate] motion-safe:duration-150 motion-safe:ease-out motion-safe:data-starting-style:-translate-y-0.5 motion-safe:data-ending-style:-translate-y-0.5 data-starting-style:opacity-0 data-ending-style:opacity-0">
             <Menu.Item className={itemClass} onClick={() => onAction({ kind: "detail", user, trigger: trigger.current })}>Lihat detail akun</Menu.Item>
             <Menu.Item className={itemClass} onClick={() => onAction({ kind: "assignment", user, trigger: trigger.current })}>Ubah penugasan</Menu.Item>
             <Menu.Separator className="my-1 border-t" />
@@ -80,7 +81,7 @@ function AccountIdentity({ user, mobile = false }: { user: AdminUserListItem; mo
         </AvatarFallback>
       </Avatar>
       <div className="min-w-0 wrap-anywhere">
-        <div className={`${mobile ? "text-sm leading-5" : "text-[13px] leading-4"} font-semibold`}>{user.name}</div>
+        <div className={`${mobile ? "text-sm leading-5" : "text-sm leading-4"} font-semibold`}>{user.name}</div>
         <div className="text-xs leading-4 text-muted-foreground">{user.email}</div>
       </div>
     </div>
@@ -145,7 +146,7 @@ function accountColumns(onAction: (action: AccountAction) => void): ColumnDef<Ad
     },
     {
       accessorKey: "role", header: "Role", size: 114, minSize: 96,
-      cell: ({ row }) => <Badge variant="outline" className="h-auto rounded-sm px-1.5 py-0.5 text-xs leading-4">{ADMIN_USER_ROLE_LABELS[row.original.role]}</Badge>,
+      cell: ({ row }) => <Badge variant="outline" className="h-auto rounded-sm px-2 py-1 text-xs leading-4">{ADMIN_USER_ROLE_LABELS[row.original.role]}</Badge>,
     },
     {
       id: "unit", accessorKey: "verifierUnit", header: "Unit", size: 116, minSize: 90,
@@ -312,18 +313,16 @@ function AdminUsersTable({ actorId }: { actorId: string }) {
 
   return (
     <>
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <h1 className="text-(length:--workspace-title) leading-7 font-semibold tracking-tight">Manajemen Pengguna</h1>
-          <span role="status" className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+      <PageHeader title="Manajemen Pengguna" description="Kelola akun, peran, dan unit penugasan." status={
+        <span role="status" className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
             {pending && data && <><Spinner aria-hidden /><span className="sr-only sm:not-sr-only">Memperbarui hasil…</span></>}
           </span>
-        </div>
+      }>
         <CreateAccountDialog onCreated={() => {
           invalidate();
           notify({ variant: "success", title: "Akun ditambahkan." });
         }} />
-      </div>
+      </PageHeader>
       <div className="workspace-filters grid max-w-180 grid-cols-2 items-start gap-3 [--workspace-control:2.5rem] lg:grid-cols-[minmax(14rem,20rem)_minmax(8rem,11.25rem)_minmax(8rem,12.5rem)] pointer-coarse:[--workspace-control:2.75rem]">
         <div className="col-span-2 min-w-0 lg:col-span-1">
           <WorkspaceField htmlFor={searchInput?.id ?? "admin-user-search"} label="Cari pengguna">
@@ -364,16 +363,16 @@ function AdminUsersTable({ actorId }: { actorId: string }) {
       </div>
       {error && (
         <div className="space-y-2">
-          <AuthAlert variant="error" role="alert">{error}</AuthAlert>
+          <DashboardAlert variant="error" role="alert">{error}</DashboardAlert>
           <WorkspaceButton variant="outline" onClick={invalidate}>Coba lagi</WorkspaceButton>
         </div>
       )}
       {(!error || data) && (
         <AdminResults pending={pending} renderTable={() => (
-        <div className="min-w-0 rounded-lg border">
-          <Table scrollLabel="Daftar akun" className="table-fixed text-xs" style={{ minWidth: table.getTotalSize() }}>
+        <div className="min-w-0 rounded-md border">
+          <Table scrollLabel="Daftar akun" className="table-fixed text-sm" style={{ minWidth: table.getTotalSize() }}>
             <colgroup>{table.getVisibleLeafColumns().map((column) => <col key={column.id} style={{ width: column.getSize() }} />)}</colgroup>
-            <TableHeader className="bg-secondary">
+            <TableHeader>
               {table.getHeaderGroups().map((group) => <TableRow key={group.id}>
                 {group.headers.map((header) => {
                   const sorted = header.column.getIsSorted();
@@ -383,7 +382,7 @@ function AdminUsersTable({ actorId }: { actorId: string }) {
                   const max = header.column.columnDef.maxSize ?? 480;
                   return (
                     <TableHead key={header.id} scope="col" aria-sort={sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : undefined}
-                      className={`h-9 py-0 pr-2 pl-2 text-xs text-muted-foreground ${header.id === "actions" ? "sticky right-0 z-10 bg-secondary" : "relative"}`}>
+                      className={`h-9 py-0 pr-2 pl-2 text-xs text-muted-foreground ${header.id === "actions" ? "sticky right-0 z-10 bg-surface" : "relative"}`}>
                       {header.column.getCanSort() ? (
                         <WorkspaceButton variant="ghost" small onClick={header.column.getToggleSortingHandler()} aria-label={`Urutkan ${label.toLowerCase()}`}
                           className="max-w-full justify-start gap-1 px-1 text-xs text-muted-foreground">
@@ -414,7 +413,7 @@ function AdminUsersTable({ actorId }: { actorId: string }) {
               {data?.users.length === 0 && <TableRow><TableCell colSpan={columns.length} className="p-5 text-center text-muted-foreground">{emptyMessage}</TableCell></TableRow>}
               {table.getRowModel().rows.map((row) => (
                 <TableRow key={row.id}>
-                  {row.getVisibleCells().map((cell) => <TableCell key={cell.id} className={cell.column.id === "actions" ? "sticky right-0 z-10 bg-surface px-2 text-right" : "px-3 py-1.5 whitespace-normal"}>
+                  {row.getVisibleCells().map((cell) => <TableCell key={cell.id} className={cell.column.id === "actions" ? "sticky right-0 z-10 bg-surface px-2 text-right" : "px-3 py-2 whitespace-normal"}>
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}
                   </TableCell>)}
                 </TableRow>
@@ -466,9 +465,9 @@ function AdminUsersTable({ actorId }: { actorId: string }) {
             <WorkspaceButton small variant="ghost" aria-label="Halaman sebelumnya" disabled={pending || data.page === 1} onClick={() => setPage(data.page - 1)}><ChevronLeft /></WorkspaceButton>
             {activePages.map((number, index) => <span key={number} className="flex items-center gap-1">
               {index > 0 && number > activePages[index - 1] + 1 && <span className="text-xs text-muted-foreground" aria-hidden>…</span>}
-              <WorkspaceButton small variant="ghost" data-slot="pagination-link" aria-current={number === data.page ? "page" : undefined}
+              <WorkspaceButton small variant={number === data.page ? "default" : "ghost"} data-slot="pagination-link" aria-current={number === data.page ? "page" : undefined}
                 aria-label={`Halaman ${number}`} disabled={pending}
-                className="min-w-(--workspace-small-control) text-xs aria-[current=page]:bg-selection-surface aria-[current=page]:text-primary"
+                className="min-w-(--workspace-small-control) text-xs"
                 onClick={() => setPage(number)}>{number}</WorkspaceButton>
             </span>)}
             <WorkspaceButton small variant="ghost" aria-label="Halaman berikutnya" disabled={pending || data.page === data.totalPages} onClick={() => setPage(data.page + 1)}><ChevronRight /></WorkspaceButton>

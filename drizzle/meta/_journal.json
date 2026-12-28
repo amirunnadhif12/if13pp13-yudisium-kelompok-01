@@ -71,6 +71,20 @@
       "when": 1798031916829,
       "tag": "0009_blue_black_cat",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798423740428,
+      "tag": "0010_account_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798425783463,
+      "tag": "0011_application_draft_documents",
+      "breakpoints": true
     }
   ]
 }

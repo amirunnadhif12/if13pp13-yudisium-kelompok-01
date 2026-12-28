@@ -240,6 +240,7 @@ test("student application & document OpenAPI contracts validate overview, submis
                 perpustakaan: [{ name: "Bebas Pustaka", instructions: "Unggah PDF" }],
               },
               alreadySubmitted: true,
+              drafts: [],
             },
           ],
           applications: [submittedApp],

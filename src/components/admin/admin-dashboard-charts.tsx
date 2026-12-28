@@ -109,18 +109,18 @@ export function UnitQueueBarChart({
   const highestItem =
     highestValue > 0 ? unitQueues.find((item) => item.menunggu === highestValue) : undefined;
   const { max, ticks } = computeScale(highestValue);
-  const plotHeight = 192;
+  const plotHeight = 264;
   const svgWidth = Math.max(plotWidth, 240);
   const columnCount = Math.max(1, unitQueues.length);
   const slotWidth = svgWidth / columnCount;
   const barWidth = Math.max(16, Math.min(44, Math.floor(slotWidth * 0.52)));
-  const barRadius = Math.min(8, barWidth / 2);
+  const barRadius = 4;
   const activeItem = activeIndex === null ? null : unitQueues[activeIndex];
   const hasAnyQueue = highestValue > 0;
 
   return (
     <section
-      className="@container flex h-full min-w-0 flex-col rounded-2xl border border-border/80 bg-card p-4 text-card-foreground shadow-xs"
+      className="@container flex h-full min-w-0 flex-col rounded-xl border bg-card p-4 text-card-foreground sm:p-6 shadow-card"
       aria-labelledby="dashboard-queues"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -128,12 +128,12 @@ export function UnitQueueBarChart({
           <h2 id="dashboard-queues" className="text-base/6 font-semibold">
             Antrean per Unit
           </h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">
+          <p className="mt-1 text-xs text-muted-foreground">
             Pengajuan yang menunggu keputusan di tiap unit.
           </p>
         </div>
         {highestItem && (
-          <p className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-medium text-primary tabular-nums">
+          <p className="inline-flex shrink-0 items-center gap-2 rounded-full bg-secondary px-3 py-1 text-xs font-medium text-secondary-foreground tabular-nums">
             <span aria-hidden="true" className="size-1.5 rounded-full bg-primary" />
             Tertinggi: {VERIFIER_UNIT_LABELS[highestItem.unit]} ({numberFormat.format(highestItem.menunggu)})
           </p>
@@ -164,7 +164,7 @@ export function UnitQueueBarChart({
 
           {/* Plot + interactive overlay */}
           <div ref={plotRef} className="relative min-w-0 flex-1" style={{ height: plotHeight }}>
-            {/* Crisp SVG gridlines, capsule tracks and bars */}
+            {/* Crisp SVG gridlines and bars */}
             <svg
               aria-hidden="true"
               className="block h-full w-full overflow-visible"
@@ -180,7 +180,7 @@ export function UnitQueueBarChart({
                     x2={svgWidth}
                     y1={y}
                     y2={y}
-                    stroke="var(--border)"
+                    stroke="var(--hairline)"
                     strokeWidth={1}
                     strokeDasharray={tick === 0 ? undefined : "3 3"}
                   />
@@ -194,26 +194,14 @@ export function UnitQueueBarChart({
                 const x = centerX - barWidth / 2;
                 const y = plotHeight - barHeight;
                 const isActive = activeIndex === index;
-                const isBottleneck = hasAnyQueue && item.menunggu === highestValue;
                 const dimmed = activeIndex !== null && !isActive;
 
                 return (
                   <g key={item.unit}>
-                    {/* Capsule background track */}
-                    <rect
-                      x={x}
-                      y={0}
-                      width={barWidth}
-                      height={plotHeight}
-                      rx={barRadius}
-                      fill="var(--secondary)"
-                      className="motion-safe:transition-opacity motion-safe:duration-150"
-                      style={{ opacity: dimmed ? 0.5 : 0.8 }}
-                    />
                     {barHeight > 0 && (
                       <motion.path
                         d={roundedTopBarPath(x, y, barWidth, barHeight, barRadius)}
-                        fill={isBottleneck ? "var(--primary-fill)" : "var(--chart-bar-muted)"}
+                        fill="var(--primary-fill)"
                         initial={{ scaleY: 0 }}
                         animate={{ scaleY: 1, opacity: dimmed ? 0.4 : 1 }}
                         transition={{
@@ -263,7 +251,7 @@ export function UnitQueueBarChart({
                     {/* Value label seated directly above each bar */}
                     <span
                       aria-hidden="true"
-                      className={`pointer-events-none absolute -translate-y-full pb-1.5 text-[11px] leading-none font-semibold tabular-nums motion-safe:transition-opacity motion-safe:duration-150 ${
+                      className={`pointer-events-none absolute -translate-y-full pb-2 text-[11px] leading-none font-semibold tabular-nums motion-safe:transition-opacity motion-safe:duration-150 ${
                         item.menunggu === 0
                           ? "text-muted-foreground"
                           : isBottleneck
@@ -285,7 +273,7 @@ export function UnitQueueBarChart({
                           animate={{ opacity: 1, y: 0 }}
                           exit={{ opacity: 0, y: 2 }}
                           transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-                          className={`pointer-events-none absolute z-20 -top-2 -translate-y-full whitespace-nowrap rounded-lg border bg-popover px-2.5 py-1.5 text-left text-xs text-popover-foreground shadow-md ${tooltipAlignClass(
+                          className={`pointer-events-none absolute z-20 -top-2 -translate-y-full whitespace-nowrap rounded-lg border bg-popover px-3 py-2 text-left text-xs text-popover-foreground shadow-overlay ${tooltipAlignClass(
                             index,
                             unitQueues.length,
                           )}`}
@@ -306,7 +294,7 @@ export function UnitQueueBarChart({
         </div>
 
         {/* Crisp HTML X-axis labels */}
-        <div className="mt-2.5 ml-9 grid grid-cols-6 gap-1 sm:ml-11">
+        <div className="mt-3 ml-9 grid grid-cols-6 gap-1 sm:ml-11">
           {unitQueues.map((item, index) => {
             const isActive = activeIndex === index;
             const isBottleneck = hasAnyQueue && item.menunggu === highestValue;
@@ -394,14 +382,14 @@ export function StatusDistributionDonutChart({
 
   return (
     <section
-      className="flex h-full min-w-0 flex-col rounded-2xl border border-border/80 bg-card p-4 text-card-foreground shadow-xs"
+      className="flex h-full min-w-0 flex-col rounded-xl border bg-card p-4 text-card-foreground sm:p-6 shadow-card"
       aria-labelledby="dashboard-status-distribution"
     >
       <div>
         <h2 id="dashboard-status-distribution" className="text-base/6 font-semibold">
           Distribusi Status
         </h2>
-        <p className="mt-0.5 text-xs text-muted-foreground">
+        <p className="mt-1 text-xs text-muted-foreground">
           Proporsi status pengajuan pada periode terpilih.
         </p>
       </div>
@@ -486,10 +474,10 @@ export function StatusDistributionDonutChart({
                   <span className="text-[11px] leading-4 font-medium text-muted-foreground">
                     {highlighted.shortLabel}
                   </span>
-                  <span className="font-mono text-2xl leading-7 font-semibold tracking-tight tabular-nums">
+                  <span className="text-2xl leading-7 font-bold tracking-tight tabular-nums">
                     {percentFormat.format(highlighted.percentage)}%
                   </span>
-                  <span className="mt-0.5 text-[11px] leading-3 text-muted-foreground tabular-nums">
+                  <span className="mt-1 text-[11px] leading-3 text-muted-foreground tabular-nums">
                     {numberFormat.format(highlighted.value)} pengajuan
                   </span>
                 </motion.div>
@@ -505,10 +493,10 @@ export function StatusDistributionDonutChart({
                   <span className="text-[11px] leading-4 font-medium text-muted-foreground">
                     Selesai
                   </span>
-                  <span className="font-mono text-2xl leading-7 font-semibold tracking-tight tabular-nums">
+                  <span className="text-2xl leading-7 font-bold tracking-tight tabular-nums">
                     {percentFormat.format(completionPercentage)}%
                   </span>
-                  <span className="mt-0.5 text-[11px] leading-3 text-muted-foreground tabular-nums">
+                  <span className="mt-1 text-[11px] leading-3 text-muted-foreground tabular-nums">
                     Total {numberFormat.format(statistics.total)}
                   </span>
                 </motion.div>
@@ -520,7 +508,7 @@ export function StatusDistributionDonutChart({
         <ul className="w-full min-w-0 space-y-1" aria-label="Rincian status pengajuan">
           {segments.map((segment) => {
             const isHighlighted = highlighted?.status === segment.status;
-            const rowClasses = `flex min-h-9 w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs motion-safe:transition-colors motion-safe:duration-150 focus-visible:outline-2 focus-visible:outline-ring ${
+            const rowClasses = `flex min-h-9 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs motion-safe:transition-colors motion-safe:duration-150 focus-visible:outline-2 focus-visible:outline-ring ${
               isHighlighted ? "bg-secondary" : "hover:bg-secondary/70"
             }`;
             const content = (
@@ -533,7 +521,7 @@ export function StatusDistributionDonutChart({
                   />
                   <span className="truncate font-medium text-foreground">{segment.label}</span>
                 </span>
-                <span className="flex shrink-0 items-baseline gap-1.5 tabular-nums">
+                <span className="flex shrink-0 items-baseline gap-2 tabular-nums">
                   <span className="font-semibold text-foreground">
                     {numberFormat.format(segment.value)}
                   </span>

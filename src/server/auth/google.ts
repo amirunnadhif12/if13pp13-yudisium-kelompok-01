@@ -10,6 +10,7 @@ import { audit, HttpError, ok, redirect, responseHeaders } from "./http";
 import type { SessionService } from "./session";
 
 const ttl = 600;
+const linkPage = "/dashboard/settings?bagian=tautan";
 const callbackPath = "/api/auth/callback/google";
 const randomToken = () => randomBytes(32).toString("base64url");
 const digest = (input: string) => createHash("sha256").update(input).digest("base64url");
@@ -131,7 +132,7 @@ export function createGoogleFlow(db: Database, config: AuthConfig, auth: Session
         status?: number;
       }) => {
         audit(code, requestId, undefined, diagnostic);
-        return redirect((flow.link ? "/auth/link" : "/sign-in") + "?authError=" + code, cookies);
+        return redirect((flow.link ? linkPage + "&" : "/sign-in?") + "authError=" + code, cookies);
       };
       if (flow.link) {
         const current = await auth.current(request.headers);
@@ -161,7 +162,7 @@ export function createGoogleFlow(db: Database, config: AuthConfig, auth: Session
         const failureCode = await linkGoogle(db, flow.link, identity);
         if (failureCode) return failure(failureCode);
         audit("GOOGLE_LINKED", requestId, flow.link.userId);
-        return redirect("/auth/link?status=linked", cookies);
+        return redirect(linkPage + "&status=linked", cookies);
       }
 
       const result = await userFromGoogle(db, identity);

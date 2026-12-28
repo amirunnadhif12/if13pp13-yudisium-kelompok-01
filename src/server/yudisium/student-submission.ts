@@ -10,9 +10,11 @@ import {
   flattenPeriodRequirements,
   normalizeDeclaredMimeType,
   normalizeDocumentFileName,
+  requirementFieldKey,
   validateDocumentFileMeta,
   type StudentApplicationDocument,
   type StudentApplicationOverview,
+  type StudentDraftDocument,
   type StudentDocumentMimeType,
   type StudentOpenPeriod,
   type StudentSubmittedApplication,
@@ -24,6 +26,7 @@ import type { Database } from "../db";
 import {
   applicationDocumentContents,
   applicationDocuments,
+  applicationDraftDocuments,
   applicationUnitReviews,
   users,
   yudisiumApplications,
@@ -79,6 +82,29 @@ function toUnitReviewState(
   };
 }
 
+function checkDocumentFile(
+  file: Omit<UploadedRequirementFile, "slotKey">
+): { mimeType: StudentDocumentMimeType } | { error: string } {
+  const metaError = validateDocumentFileMeta({
+    name: file.fileName,
+    type: file.declaredMimeType,
+    size: file.bytes.byteLength,
+  });
+  if (metaError) return { error: metaError };
+
+  const mimeType = detectDocumentMimeFromBytes(file.bytes);
+  if (!mimeType) {
+    return { error: "Isi file tidak valid atau bukan berkas PDF, JPG, atau PNG." };
+  }
+  if (
+    file.declaredMimeType.trim() &&
+    normalizeDeclaredMimeType(file.declaredMimeType) !== mimeType
+  ) {
+    return { error: "Isi file tidak sesuai dengan tipe berkas yang dipilih." };
+  }
+  return { mimeType };
+}
+
 /**
  * Validates all uploaded files against the locked period's requirements snapshot,
  * verifying completeness, metadata limits, and actual file magic bytes.
@@ -121,33 +147,9 @@ export function validateUploadedDocuments(
       continue;
     }
 
-    const metaError = validateDocumentFileMeta({
-      name: file.fileName,
-      type: file.declaredMimeType,
-      size: file.bytes.byteLength,
-    });
-    if (metaError) {
-      fieldErrors.push({ field: slot.key, message: metaError });
-      continue;
-    }
-
-    const detectedMime = detectDocumentMimeFromBytes(file.bytes);
-    if (!detectedMime) {
-      fieldErrors.push({
-        field: slot.key,
-        message: "Isi file tidak valid atau bukan berkas PDF, JPG, atau PNG.",
-      });
-      continue;
-    }
-
-    const declaredMime = file.declaredMimeType.trim()
-      ? normalizeDeclaredMimeType(file.declaredMimeType)
-      : null;
-    if (declaredMime && declaredMime !== detectedMime) {
-      fieldErrors.push({
-        field: slot.key,
-        message: "Isi file tidak sesuai dengan tipe berkas yang dipilih.",
-      });
+    const checked = checkDocumentFile(file);
+    if ("error" in checked) {
+      fieldErrors.push({ field: slot.key, message: checked.error });
       continue;
     }
 
@@ -156,7 +158,7 @@ export function validateUploadedDocuments(
       requirementIndex: slot.index,
       requirementName: slot.name,
       fileName: normalizeDocumentFileName(file.fileName),
-      mimeType: detectedMime,
+      mimeType: checked.mimeType,
       sizeBytes: file.bytes.byteLength,
       bytes: file.bytes,
     });
@@ -220,10 +222,28 @@ export async function submitStudentApplicationWithDocuments(
       input.periodId,
       "submission"
     );
-    const validatedDocs = validateUploadedDocuments(
-      requirementsSnapshot,
-      input.files
+    const draftScope = and(
+      eq(applicationDraftDocuments.studentId, input.studentId),
+      eq(applicationDraftDocuments.periodId, input.periodId)
     );
+    const drafts = await tx
+      .select()
+      .from(applicationDraftDocuments)
+      .where(draftScope)
+      .for("update");
+    const sentKeys = new Set(input.files.map((file) => file.slotKey));
+    const validatedDocs = validateUploadedDocuments(requirementsSnapshot, [
+      ...input.files,
+      ...drafts
+        .filter((draft) => draftMatchesRequirement(draft, requirementsSnapshot))
+        .map((draft) => ({
+          slotKey: requirementFieldKey(draft.unit, draft.requirementIndex),
+          fileName: draft.fileName,
+          declaredMimeType: draft.mimeType,
+          bytes: draft.content,
+        }))
+        .filter((draft) => !sentKeys.has(draft.slotKey)),
+    ]);
 
     const [application] = await tx
       .insert(yudisiumApplications)
@@ -278,6 +298,8 @@ export async function submitStudentApplicationWithDocuments(
       );
     }
 
+    await tx.delete(applicationDraftDocuments).where(draftScope);
+
     const units = normalizeUnitReviews(insertedReviews.map(toUnitReviewState));
     const progress = deriveApplicationProgress(units);
 
@@ -298,11 +320,155 @@ export async function submitStudentApplicationWithDocuments(
   });
 }
 
+const draftColumns = {
+  id: applicationDraftDocuments.id,
+  unit: applicationDraftDocuments.unit,
+  requirementIndex: applicationDraftDocuments.requirementIndex,
+  requirementName: applicationDraftDocuments.requirementName,
+  fileName: applicationDraftDocuments.fileName,
+  mimeType: applicationDraftDocuments.mimeType,
+  sizeBytes: applicationDraftDocuments.sizeBytes,
+  uploadedAt: applicationDraftDocuments.uploadedAt,
+};
+type DraftRow = Omit<
+  typeof applicationDraftDocuments.$inferSelect,
+  "content" | "studentId" | "periodId"
+>;
+
+function toDraftDto(row: DraftRow): StudentDraftDocument {
+  return {
+    id: row.id,
+    unit: row.unit,
+    requirementIndex: row.requirementIndex,
+    requirementName: row.requirementName,
+    fileName: row.fileName,
+    mimeType: row.mimeType,
+    sizeBytes: row.sizeBytes,
+    uploadedAt: row.uploadedAt.toISOString(),
+  };
+}
+
+/** An Admin may edit requirements while the period is open, which would put a draft under the wrong item. */
+function draftMatchesRequirement(
+  draft: Pick<DraftRow, "unit" | "requirementIndex" | "requirementName">,
+  requirements: PeriodRequirements
+) {
+  return (
+    requirements[draft.unit]?.[draft.requirementIndex]?.name ===
+    draft.requirementName
+  );
+}
+
+export async function saveStudentDraftDocument(
+  db: Database,
+  input: {
+    studentId: string;
+    periodId: string;
+    file: UploadedRequirementFile;
+  }
+): Promise<StudentDraftDocument> {
+  const { slotKey, fileName, bytes } = input.file;
+  const reject = (message: string) =>
+    new HttpError("VALIDATION_ERROR", [{ field: slotKey, message }]);
+  const checked = checkDocumentFile(input.file);
+  if ("error" in checked) throw reject(checked.error);
+
+  return db.transaction(async (tx) => {
+    const requirements = await requireOpenYudisiumPeriod(
+      tx,
+      input.periodId,
+      "submission"
+    );
+    const slot = flattenPeriodRequirements(requirements).find(
+      (item) => item.key === slotKey
+    );
+    if (!slot) {
+      throw reject("Item persyaratan tidak terdaftar pada periode ini.");
+    }
+    const [submitted] = await tx
+      .select({ id: yudisiumApplications.id })
+      .from(yudisiumApplications)
+      .where(
+        and(
+          eq(yudisiumApplications.studentId, input.studentId),
+          eq(yudisiumApplications.periodId, input.periodId)
+        )
+      );
+    if (submitted) throw new HttpError("YUDISIUM_APPLICATION_EXISTS");
+
+    // A replacement gets a new id, so a stale preview URL never shows a different file.
+    const values = {
+      id: randomUUID(),
+      requirementName: slot.name,
+      fileName: normalizeDocumentFileName(fileName),
+      mimeType: checked.mimeType,
+      sizeBytes: bytes.byteLength,
+      content: bytes,
+      uploadedAt: new Date(),
+    };
+    const [saved] = await tx
+      .insert(applicationDraftDocuments)
+      .values({
+        ...values,
+        studentId: input.studentId,
+        periodId: input.periodId,
+        unit: slot.unit,
+        requirementIndex: slot.index,
+      })
+      .onConflictDoUpdate({
+        target: [
+          applicationDraftDocuments.studentId,
+          applicationDraftDocuments.periodId,
+          applicationDraftDocuments.unit,
+          applicationDraftDocuments.requirementIndex,
+        ],
+        set: values,
+      })
+      .returning(draftColumns);
+    return toDraftDto(saved);
+  });
+}
+
+const ownDraft = (studentId: string, draftId: string) =>
+  and(
+    eq(applicationDraftDocuments.id, draftId),
+    eq(applicationDraftDocuments.studentId, studentId)
+  );
+
+export async function getStudentDraftContent(
+  db: Database,
+  studentId: string,
+  draftId: string
+) {
+  const [row] = await db
+    .select({
+      fileName: applicationDraftDocuments.fileName,
+      mimeType: applicationDraftDocuments.mimeType,
+      sizeBytes: applicationDraftDocuments.sizeBytes,
+      content: applicationDraftDocuments.content,
+    })
+    .from(applicationDraftDocuments)
+    .where(ownDraft(studentId, draftId));
+  return row ?? null;
+}
+
+export async function deleteStudentDraftDocument(
+  db: Database,
+  studentId: string,
+  draftId: string
+) {
+  const [removed] = await db
+    .delete(applicationDraftDocuments)
+    .where(ownDraft(studentId, draftId))
+    .returning({ id: applicationDraftDocuments.id });
+  return Boolean(removed);
+}
+
 export async function getStudentApplicationOverview(
   db: Database,
   studentId: string
 ): Promise<StudentApplicationOverview> {
-  const [openPeriodRows, appRows] = await Promise.all([
+  const [openPeriodRows, appRows, draftRows] = await Promise.all([
     db
       .select({
         id: yudisiumPeriods.id,
@@ -336,6 +502,10 @@ export async function getStudentApplicationOverview(
       )
       .where(eq(yudisiumApplications.studentId, studentId))
       .orderBy(desc(yudisiumApplications.submittedAt)),
+    db
+      .select({ periodId: applicationDraftDocuments.periodId, ...draftColumns })
+      .from(applicationDraftDocuments)
+      .where(eq(applicationDraftDocuments.studentId, studentId)),
   ]);
 
   const appIds = appRows.map((row) => row.id);
@@ -376,6 +546,15 @@ export async function getStudentApplicationOverview(
     endsAt: row.endsAt ? row.endsAt.toISOString() : null,
     requirements: row.requirements,
     alreadySubmitted: submittedPeriodIds.has(row.id),
+    drafts: submittedPeriodIds.has(row.id)
+      ? []
+      : draftRows
+          .filter(
+            (draft) =>
+              draft.periodId === row.id &&
+              draftMatchesRequirement(draft, row.requirements)
+          )
+          .map(toDraftDto),
   }));
 
   const applications: StudentSubmittedApplication[] = appRows.map((row) => {

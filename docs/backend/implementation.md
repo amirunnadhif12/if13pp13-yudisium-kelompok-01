@@ -308,9 +308,21 @@ Migrasi `drizzle/0008_student_application_documents.sql` menambahkan dua tabel b
 ### Endpoint, validasi, dan RBAC
 
 - `GET /api/students/me/application`: khusus Mahasiswa profil lengkap (`401` anonim, `403` non-Mahasiswa atau belum onboarding). Mengembalikan periode terbuka (`openPeriods`), penanda `alreadySubmitted`, progres 6 unit, dan metadata berkas pengajuan.
-- `POST /api/students/me/application`: menerima `multipart/form-data` (`periodId` dan `file:<unit>:<index>`), memeriksa CSRF `Origin`, kelengkapan item terhadap `requirementsSnapshot` periode aktif, batas 2 MB, serta *magic bytes* berkas. Menolak periode tutup (`409 YUDISIUM_PERIOD_CLOSED`) dan pengajuan ganda pada periode sama (`409 YUDISIUM_APPLICATION_EXISTS`).
+- `POST /api/students/me/application`: menerima `multipart/form-data` berisi `periodId`. Berkas diambil dari draf, dan field `file:<unit>:<index>` bersifat opsional untuk menggantikan draf pada item yang sama. Handler memeriksa CSRF `Origin`, kelengkapan item terhadap `requirementsSnapshot` periode aktif, batas 2 MB, serta *magic bytes* berkas. Menolak periode tutup (`409 YUDISIUM_PERIOD_CLOSED`) dan pengajuan ganda pada periode sama (`409 YUDISIUM_APPLICATION_EXISTS`).
 - `GET /api/documents/[documentId]`: mengembalikan berkas biner dengan `Cache-Control: no-store` dan `X-Content-Type-Options: nosniff` menggunakan guard `canAccessDocument` (hanya pemilik Mahasiswa, Verifikator unit/Prodi terkait, atau Admin; `403` untuk pihak lain).
 - UI Portal Mahasiswa (`src/components/dashboard/student-application-workspace.tsx` pada `src/app/dashboard/mahasiswa/page.tsx`) menyajikan formulir unggah berkas per 6 unit, status periode tutup, dialog konfirmasi kirim, serta ringkasan status 6 unit dan tautan berkas tersimpan.
+
+### Draf berkas
+
+Migrasi `drizzle/0011_application_draft_documents.sql` menambahkan `application_draft_documents`: satu berkas per Mahasiswa, periode, dan item persyaratan, disimpan sebelum pengajuan dikirim.
+
+- `PUT /api/students/me/drafts` menyimpan satu berkas (`periodId`, `slot` = `<unit>:<index>`, `file`). Pemeriksaannya sama dengan pengajuan. Unggahan baru menggantikan draf lama dan mendapat ID baru. Batasnya 120 permintaan per 5 menit.
+- `GET` dan `DELETE /api/students/me/drafts/[draftId]` hanya untuk pemilik. Verifikator dan Admin baru melihat berkas setelah pengajuan dikirim.
+- Pengiriman menyalin draf ke `application_documents` lalu menghapusnya dalam satu transaksi.
+- Bila Admin mengganti nama persyaratan, draf lama pada item itu tidak dihitung lagi dan Mahasiswa perlu mengunggah ulang.
+- `npm run auth:cleanup` menghapus draf yang periodenya berakhir lebih dari 30 hari lalu.
+
+Di client, `src/lib/draft-uploader.ts` mengatur antrean (tiga unggahan bersamaan), progres, dan retry per berkas. Berkas yang putus dikirim ulang dari awal karena ukurannya paling besar 2 MB. Berkas lain yang sudah tersimpan tidak ikut diulang.
 
 ### Checklist Verifikator
 

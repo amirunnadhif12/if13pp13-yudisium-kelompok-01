@@ -219,10 +219,10 @@ export async function googleCases(
       const explicit = await start(local.session, user.password);
       const differentSession = await signIn(client, user.email, user.password);
       const refused = await callback(explicit, await mock.code(explicit, identity), 303, differentSession.session);
-      assert.equal(refused.headers.get("location"), "/auth/link?authError=LINK_SESSION_EXPIRED");
+      assert.equal(refused.headers.get("location"), "/dashboard/settings?bagian=tautan&authError=LINK_SESSION_EXPIRED");
       const retry = await start(local.session, user.password);
       const linked = await callback(retry, await mock.code(retry, identity), 303, local.session);
-      assert.equal(linked.headers.get("location"), "/auth/link?status=linked");
+      assert.equal(linked.headers.get("location"), "/dashboard/settings?bagian=tautan&status=linked");
       assert.deepEqual(await linkStatus(local.session), { canLinkGoogle: false, hasLocalPassword: true, googleLinked: true });
       await client("me", 200, { cookies: local.session });
       const after = await userByEmail(db, user.email);
@@ -269,19 +269,19 @@ export async function googleCases(
 
     const unverified = await start(local.session, password);
     const invalidClaim = await callback(unverified, await mock.code(unverified, { ...identity, verified: false }), 303, local.session);
-    assert.equal(invalidClaim.headers.get("Location"), "/auth/link?authError=GOOGLE_EMAIL_UNVERIFIED");
+    assert.equal(invalidClaim.headers.get("Location"), "/dashboard/settings?bagian=tautan&authError=GOOGLE_EMAIL_UNVERIFIED");
     const nonce = await start(local.session, password);
     const badNonce = await callback(nonce, await mock.code(nonce, identity, "nonce"), 303, local.session);
-    assert.equal(badNonce.headers.get("Location"), "/auth/link?authError=OAUTH_FAILED");
+    assert.equal(badNonce.headers.get("Location"), "/dashboard/settings?bagian=tautan&authError=OAUTH_FAILED");
 
     const cancelled = await start(local.session, password);
     const cancelResult = await client("googleCallback", 303, { cookies: cancelled.cookies, query:
       "?state=" + cancelled.url.searchParams.get("state") + "&error=access_denied" });
-    assert.equal(cancelResult.headers.get("Location"), "/auth/link?authError=LINK_SESSION_EXPIRED");
+    assert.equal(cancelResult.headers.get("Location"), "/dashboard/settings?bagian=tautan&authError=LINK_SESSION_EXPIRED");
     const cancelledWithSession = await start(local.session, password);
     const cancellation = await client("googleCallback", 303, { cookies: [...cancelledWithSession.cookies, ...local.session], query:
       "?state=" + cancelledWithSession.url.searchParams.get("state") + "&error=access_denied" });
-    assert.equal(cancellation.headers.get("Location"), "/auth/link?authError=OAUTH_CANCELLED");
+    assert.equal(cancellation.headers.get("Location"), "/dashboard/settings?bagian=tautan&authError=OAUTH_CANCELLED");
     const [saved] = await db.select().from(authAccounts)
       .where(and(eq(authAccounts.providerId, "google"), eq(authAccounts.userId, local.data.id)));
     assert.equal(saved, undefined);
@@ -297,7 +297,7 @@ export async function googleCases(
     mock.onExchange(code, async () => { await client("logout", 204, { cookies: local.session }); });
     const response = await callback(flow, code, 303, local.session);
     assert.equal(mock.calls.get(code), 1);
-    assert.equal(response.headers.get("Location"), "/auth/link?authError=LINK_SESSION_EXPIRED");
+    assert.equal(response.headers.get("Location"), "/dashboard/settings?bagian=tautan&authError=LINK_SESSION_EXPIRED");
     const [saved] = await db.select().from(authAccounts)
       .where(and(eq(authAccounts.providerId, "google"), eq(authAccounts.userId, local.data.id)));
     assert.equal(saved, undefined);
@@ -308,14 +308,14 @@ export async function googleCases(
     const student = await signIn(client, students.second);
     const flow = await start(student.session, password);
     const duplicate = await callback(flow, await mock.code(flow, { email: students.second, sub: newGoogle.sub }), 303, student.session);
-    assert.equal(duplicate.headers.get("location"), "/auth/link?authError=GOOGLE_ACCOUNT_CONFLICT");
+    assert.equal(duplicate.headers.get("location"), "/dashboard/settings?bagian=tautan&authError=GOOGLE_ACCOUNT_CONFLICT");
     const conflict = await start(student.session, password);
     const diff = await callback(conflict, await mock.code(conflict, { email: "another@example.test", sub: "new-conflict" }), 303, student.session);
-    assert.equal(diff.headers.get("location"), "/auth/link?authError=GOOGLE_ACCOUNT_CONFLICT");
+    assert.equal(diff.headers.get("location"), "/dashboard/settings?bagian=tautan&authError=GOOGLE_ACCOUNT_CONFLICT");
     const expired = await start(student.session, password);
     await client("logout", 204, { cookies: student.session });
     const closed = await callback(expired, await mock.code(expired, { email: students.second, sub: "closed" }), 303, student.session);
-    assert.equal(closed.headers.get("location"), "/auth/link?authError=LINK_SESSION_EXPIRED");
+    assert.equal(closed.headers.get("location"), "/dashboard/settings?bagian=tautan&authError=LINK_SESSION_EXPIRED");
     const emailChanged = await start();
     const known = await callback(emailChanged, await mock.code(emailChanged, { email: "changed@example.test", sub: newGoogle.sub }));
     assert.equal(known.headers.get("location"), "/dashboard/mahasiswa");
@@ -330,7 +330,7 @@ export async function googleCases(
     const identity = { email: students.second, sub: "parallel-link" };
     const codes = await Promise.all([mock.code(first, identity), mock.code(second, identity)]);
     const responses = await Promise.all([callback(first, codes[0], 303, local.session), callback(second, codes[1], 303, local.session)]);
-    for (const response of responses) assert.equal(response.headers.get("Location"), "/auth/link?status=linked");
+    for (const response of responses) assert.equal(response.headers.get("Location"), "/dashboard/settings?bagian=tautan&status=linked");
     const rows = await db.select().from(authAccounts)
       .where(and(eq(authAccounts.providerId, "google"), eq(authAccounts.userId, local.data.id)));
     assert.equal(rows.length, 1);

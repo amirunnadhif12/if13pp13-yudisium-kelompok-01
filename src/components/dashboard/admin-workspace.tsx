@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { PageTransition } from "@/components/animate-ui/page-transition";
 import { useAuth } from "@/components/auth/auth-provider";
 import { ProtectedRouteGuard } from "@/components/auth/route-guard";
-import { WorkspaceShell } from "./workspace-shell";
+import { DashboardShell } from "./dashboard-shell";
 
 const titles: Record<string, string> = {
   "/dashboard/admin": "Dashboard",
@@ -30,9 +30,9 @@ export function AdminWorkspace({ children }: { children: ReactNode }) {
   }
 
   return (
-    <WorkspaceShell path={path} role="Admin" title={title}>
+    <DashboardShell path={path} role="Admin" title={title}>
       <PageTransition pageKey={path}>{children}</PageTransition>
-    </WorkspaceShell>
+    </DashboardShell>
   );
 }
 
@@ -40,5 +40,5 @@ export function AdminPage({ children, className = "" }: { children: ReactNode; c
   const { status, user } = useAuth();
   if (status !== "authenticated" || user?.role !== "admin") return null;
 
-  return <main className={`min-w-0 space-y-5 p-4 md:p-(--workspace-padding) ${className}`}>{children}</main>;
+  return <main className={`min-w-0 space-y-6 px-4 py-6 ${className}`}>{children}</main>;
 }

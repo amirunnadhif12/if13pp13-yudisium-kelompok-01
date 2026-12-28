@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { Requirement } from "@/lib/yudisium-requirements";
-import { AuthAlert } from "@/components/auth/auth-alert";
+import { DashboardAlert } from "@/components/dashboard/dashboard-alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { WorkspaceButton } from "./workspace-controls";
 
@@ -40,7 +40,7 @@ export function RequirementLoadState({ pending, error, retry }: { pending: boole
   if (pending) return <div role="status"><span className="sr-only">Memuat data</span><Skeleton className="h-16 w-full" /></div>;
   if (!error) return null;
   return <div className="space-y-2">
-    <AuthAlert variant="error">{error}</AuthAlert>
+    <DashboardAlert variant="error">{error}</DashboardAlert>
     <WorkspaceButton variant="outline" onClick={retry}>Coba lagi</WorkspaceButton>
   </div>;
 }
@@ -59,7 +59,7 @@ export function RequirementPager({ page, hasNext, onChange, label }: {
 export function RequirementList({ items }: { items: Requirement[] }) {
   if (!items.length) return <p className="text-sm text-muted-foreground">Belum ada persyaratan yang tercatat.</p>;
   return <ul className="divide-y overflow-hidden rounded-md border bg-surface">
-    {items.map((item, index) => <li key={index} className="space-y-1 px-3 py-2.5 wrap-anywhere">
+    {items.map((item, index) => <li key={index} className="space-y-1 px-3 py-3 wrap-anywhere">
       <p className="font-medium">{item.name}</p>
       <p className="whitespace-pre-line text-muted-foreground">{item.instructions}</p>
     </li>)}

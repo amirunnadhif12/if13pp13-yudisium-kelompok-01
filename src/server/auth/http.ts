@@ -35,6 +35,9 @@ export const errors = {
   YUDISIUM_APPLICATION_EXISTS: [409, "Anda sudah mengirim pengajuan untuk periode ini."],
   YUDISIUM_REQUIREMENTS_LOCKED: [409, "Persyaratan dikunci. Pilih periode berikutnya."],
   DOCUMENT_NOT_FOUND: [404, "Berkas pengajuan tidak ditemukan."],
+  AVATAR_NOT_FOUND: [404, "Foto profil belum ada."],
+  AVATAR_TOO_LARGE: [413, "Ukuran foto maksimal 512 KB."],
+  AVATAR_FORMAT_UNSUPPORTED: [415, "Gunakan foto JPG atau PNG."],
   INVALID_OAUTH_STATE: [400, "Transaksi Google tidak valid atau sudah berakhir."],
 } as const;
 

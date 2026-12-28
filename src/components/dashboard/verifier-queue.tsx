@@ -40,23 +40,23 @@ export function ActionStatusBadge({ status }: { status: UnitStatus }) {
   const { icon: Icon, className } = statusStyle[status];
   return (
     <Badge className={cn("h-auto max-w-full items-start whitespace-normal py-1 text-left text-xs leading-4 font-medium", className)}>
-      <Icon className="mt-0.5 shrink-0" aria-hidden />
+      <Icon className="mt-1 shrink-0" aria-hidden />
       <span>{status === "menunggu" ? "Belum diverifikasi" : "Sudah diverifikasi"} · {labels[status]}</span>
     </Badge>
   );
 }
 
 export function WaitingDays({ days, showPrefix = false }: { days: number | null; showPrefix?: boolean }) {
-  return <span className="text-[13px] text-muted-foreground tabular-nums">{days === null ? "—" : days === 0 ? "Hari ini" : `${showPrefix ? "Menunggu " : ""}${days} hari`}</span>;
+  return <span className="text-sm text-muted-foreground tabular-nums">{days === null ? "—" : days === 0 ? "Hari ini" : `${showPrefix ? "Menunggu " : ""}${days} hari`}</span>;
 }
 
 export function FileProgress({ uploaded, total }: { uploaded: number; total: number }) {
   const reduced = useReducedMotion();
-  if (!total) return <span className="text-[13px] text-muted-foreground">Tanpa persyaratan</span>;
+  if (!total) return <span className="text-sm text-muted-foreground">Tanpa persyaratan</span>;
   const percent = Math.round(uploaded / total * 100);
   const label = `${uploaded} dari ${total} berkas terunggah · ${percent}%`;
   return <WorkspaceTooltip label={label} trigger={
-    <div tabIndex={0} className="control-focus inline-flex max-w-full flex-col items-center gap-1 rounded-sm text-[13px] tabular-nums">
+    <div tabIndex={0} className="control-focus inline-flex max-w-full flex-col items-center gap-1 rounded-sm text-sm tabular-nums">
       <span>{uploaded}/{total}</span>
       <Progress.Root value={Math.min(uploaded, total)} max={total} aria-label="Progres berkas" aria-valuetext={label} className="w-20 max-w-full">
         <Progress.Track className="h-1.5 overflow-hidden rounded-full bg-muted">
@@ -71,7 +71,7 @@ function FilterSelect<T extends string>({ id, label, value, options, onChange }:
   id: string; label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void;
 }) {
   const reduced = useReducedMotion();
-  return <div className="flex min-w-0 flex-wrap items-center gap-2 text-[13px]">
+  return <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
     <Label id={`${id}-label`} htmlFor={id}>{label}</Label>
     <Select.Root<T> items={options} value={value} modal={false} onValueChange={(choice) => { if (choice !== null) onChange(choice); }}>
       <Select.Trigger id={id} aria-labelledby={`${id}-label`} className="control-focus inline-flex min-h-11 min-w-16 items-center justify-between gap-2 rounded-md border border-input bg-surface px-2 md:min-h-8">
@@ -79,7 +79,7 @@ function FilterSelect<T extends string>({ id, label, value, options, onChange }:
       </Select.Trigger>
       <Select.Portal>
         <Select.Positioner alignItemWithTrigger={false} sideOffset={4} collisionPadding={8} className="z-[60]">
-          <Select.Popup transition={{ duration: reduced ? 0 : 0.16, ease: "easeOut" }} className="min-w-(--anchor-width) rounded-md border bg-surface p-1 text-[13px]">
+          <Select.Popup transition={{ duration: reduced ? 0 : 0.16, ease: "easeOut" }} className="min-w-(--anchor-width) rounded-md border bg-popover p-1 text-sm shadow-overlay">
             <Select.List aria-labelledby={`${id}-label`}>
               {options.map((option) => <Select.Item key={option.value} value={option.value} label={option.label}
                 className="flex min-h-11 cursor-default items-center gap-2 rounded-sm px-2 outline-none data-highlighted:bg-selection-surface data-selected:font-semibold md:min-h-8">
@@ -228,7 +228,7 @@ export function VerifierQueue({ filters, revision, onOpen }: {
       {data?.scope.studyProgramCode && <Badge variant="outline">Prodi: <span className="font-mono">{data.scope.studyProgramCode}</span></Badge>}
     </div>
     <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-md border bg-border text-xs md:hidden" aria-label="Ringkasan antrean">
-      {queueStatuses.map((status) => <div key={status} className="flex min-w-0 justify-between gap-1 bg-surface px-2 py-1.5">
+      {queueStatuses.map((status) => <div key={status} className="flex min-w-0 justify-between gap-1 bg-surface px-2 py-2">
         <dt className="text-muted-foreground">{labels[status]}</dt>
         <dd className="font-semibold tabular-nums">{data?.summary[status === "all" ? "total" : status] ?? "—"}</dd>
       </div>)}
@@ -237,10 +237,10 @@ export function VerifierQueue({ filters, revision, onOpen }: {
       if (queueStatuses.some((value) => value === status)) updateQueueUrl({ status: status as QueueStatus, page: 1 });
     }} className="min-w-0 space-y-3">
       <Tabs.List aria-label="Filter status pengajuan" activateOnFocus={false} transition={{ duration: reduced ? 0 : 0.18, ease: "easeOut" }}
-        className="relative hidden grid-cols-4 divide-x rounded-md border bg-muted/35 md:grid">
+        className="relative hidden grid-cols-4 gap-1 rounded-lg bg-muted p-1 md:grid">
         {queueStatuses.map((status) => {
           const count = data?.summary[status === "all" ? "total" : status];
-          return <Tabs.Tab value={status} key={status} className="control-focus relative flex min-w-0 cursor-pointer items-center justify-center gap-2 border-b-2 border-transparent px-3 py-2 text-[13px] text-muted-foreground hover:bg-muted/60 data-active:border-primary data-active:bg-selection-surface data-active:font-semibold data-active:text-foreground">
+          return <Tabs.Tab value={status} key={status} className="control-focus relative flex min-w-0 cursor-pointer items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground data-active:bg-[light-dark(#fff,oklch(0.38_0.04_260))] data-active:text-foreground data-active:shadow-card">
             <span>{labels[status]}</span>
             <span className="font-semibold tabular-nums">
               {count === undefined ? <Skeleton className={cn(shimmer, "h-4 w-5 motion-safe:animate-none")} />
@@ -256,7 +256,7 @@ export function VerifierQueue({ filters, revision, onOpen }: {
           <div className="relative md:mt-1">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
             <Input ref={searchInput} id="verifier-queue-search" type="search" placeholder="Cari nama atau NIM" value={search} maxLength={100}
-              className="min-h-11 pr-11 pl-8 md:min-h-8 md:pr-9 md:text-[13px] [&::-webkit-search-cancel-button]:appearance-none"
+              className="min-h-11 pr-11 pl-8 md:min-h-8 md:pr-9 md:text-sm [&::-webkit-search-cancel-button]:appearance-none"
               onChange={(event) => {
                 const value = event.target.value;
                 clearTimeout(timer.current);
@@ -295,8 +295,8 @@ export function VerifierQueue({ filters, revision, onOpen }: {
         </Empty>}
         {rows.length > 0 && <>
           <div className="hidden rounded-md border border-hairline md:block">
-            <Table className="table-fixed text-[13px]">
-              <TableHeader className="bg-muted/45 text-xs">
+            <Table className="table-fixed text-sm">
+              <TableHeader>
                 <TableRow>
                   <TableHead className="w-[19%] whitespace-normal">Mahasiswa / NIM</TableHead>
                   <TableHead className="w-[13%]">Periode</TableHead>
@@ -316,8 +316,8 @@ export function VerifierQueue({ filters, revision, onOpen }: {
               </TableRow>)}</TableBody>
             </Table>
           </div>
-          <ul className="grid min-w-0 gap-2.5 md:hidden" aria-label="Daftar pengajuan">
-            {rows.map((row) => <li key={row.applicationId} className="min-w-0 space-y-2 rounded-md border border-hairline p-3 text-[13px]">
+          <ul className="grid min-w-0 gap-3 md:hidden" aria-label="Daftar pengajuan">
+            {rows.map((row) => <li key={row.applicationId} className="min-w-0 space-y-2 rounded-xl border border-hairline bg-surface p-4 text-sm shadow-card">
               <div className="grid grid-cols-2 items-start gap-2">
                 <StudentIdentity student={row.student} />
                 <div className="min-w-0 justify-self-end"><ActionStatusBadge status={row.status} /></div>

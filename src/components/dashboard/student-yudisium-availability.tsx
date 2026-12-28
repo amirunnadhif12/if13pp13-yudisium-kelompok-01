@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AuthAlert } from "@/components/auth/auth-alert";
+import { DashboardAlert } from "@/components/dashboard/dashboard-alert";
 import { WorkspaceButton } from "./workspace-controls";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -30,14 +30,14 @@ export function StudentYudisiumAvailability() {
   if (status === undefined) return <div role="status"><span className="sr-only">Memeriksa periode yudisium…</span><Skeleton className="h-10 w-full max-w-sm" /></div>;
   if (status === "error") return (
     <div className="space-y-2">
-      <AuthAlert variant="error" role="alert">Status penerimaan gagal dimuat.</AuthAlert>
+      <DashboardAlert variant="error" role="alert">Status penerimaan gagal dimuat.</DashboardAlert>
       <WorkspaceButton variant="outline" onClick={() => { setStatus(undefined); setAttempt((value) => value + 1); }}>Coba lagi</WorkspaceButton>
     </div>
   );
 
-  return <AuthAlert variant="info" role="status">
+  return <DashboardAlert variant="info" role="status">
     {status === "open"
       ? "Penerimaan pengajuan baru dan revisi sedang dibuka."
       : "Penerimaan ditutup. Pengajuan baru dan revisi tidak dapat dikirim."}
-  </AuthAlert>;
+  </DashboardAlert>;
 }

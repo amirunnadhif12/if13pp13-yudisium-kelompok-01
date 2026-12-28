@@ -7,8 +7,9 @@ import { useEffect, useRef, useState } from "react";
 import { Lock } from "@/components/animate-ui/icons/lock";
 import { LockOpen } from "@/components/animate-ui/icons/lock-open";
 import { Pencil } from "@/components/animate-ui/icons/pencil";
-import { AuthAlert } from "@/components/auth/auth-alert";
+import { DashboardAlert } from "@/components/dashboard/dashboard-alert";
 import { useAuth } from "@/components/auth/auth-provider";
+import { PageHeader } from "@/components/dashboard/page-header";
 import { WorkspaceButton } from "@/components/dashboard/workspace-controls";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -25,15 +26,15 @@ const tableCell = "px-3 py-2 whitespace-normal";
 function PeriodStatus({ period }: { period: YudisiumPeriod }) {
   const open = period.status === "open";
   const Icon = open ? LockOpen : Lock;
-  return <Badge variant="secondary" className={`h-6 gap-1.5 rounded-sm text-xs font-medium ${open ? "bg-verified-surface text-verified-text" : ""}`}>
+  return <Badge variant="secondary" className={`h-6 gap-2 rounded-sm text-xs font-medium ${open ? "bg-verified-surface text-verified-text" : ""}`}>
     <span aria-hidden className="inline-flex"><Icon className="size-4" /></span>{open ? "Terbuka" : "Tertutup"}
     {period.status === "scheduled" && <span className="sr-only">, akan dibuka sesuai jadwal</span>}
   </Badge>;
 }
 
-function PeriodTime({ value, compact }: { value: string | null; compact?: boolean }) {
+function PeriodTime({ value }: { value: string | null }) {
   return value
-    ? <time dateTime={value} className={`block leading-5 tabular-nums ${compact ? "text-[13px]" : "text-sm"}`}>
+    ? <time dateTime={value} className="block text-sm leading-5 tabular-nums">
       <span className="block">{date.format(new Date(value))}</span>
       <span className="block text-xs leading-4 text-muted-foreground">{time.format(new Date(value))} WIB</span>
     </time>
@@ -43,7 +44,7 @@ function PeriodTime({ value, compact }: { value: string | null; compact?: boolea
 function PeriodMenu({ period, onAction, mobile }: { period: YudisiumPeriod; onAction: (action: PeriodAction) => void; mobile?: boolean }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const StatusIcon = period.isActive ? Lock : LockOpen;
-  const itemClass = "flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-[13px] font-normal outline-none data-highlighted:bg-secondary";
+  const itemClass = "flex cursor-pointer items-center gap-2 rounded-sm px-3 py-2 text-sm font-normal outline-none data-highlighted:bg-secondary";
   function openDialog(kind: "schedule" | "status") {
     if (trigger.current) onAction({ kind, period, trigger: trigger.current });
   }
@@ -53,7 +54,7 @@ function PeriodMenu({ period, onAction, mobile }: { period: YudisiumPeriod; onAc
         aria-label={`Menu periode ${period.name}`} />}><EllipsisVertical aria-hidden /></Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner align="end" sideOffset={5} className="z-40">
-          <Menu.Popup className="min-w-44 rounded-md border bg-popover p-1 text-foreground motion-safe:transition-opacity motion-safe:duration-150 data-starting-style:opacity-0 data-ending-style:opacity-0">
+          <Menu.Popup className="min-w-44 rounded-md border bg-popover p-1 shadow-overlay text-foreground motion-safe:transition-opacity motion-safe:duration-150 data-starting-style:opacity-0 data-ending-style:opacity-0">
             <Menu.Item className={itemClass} onClick={() => openDialog("schedule")}><Pencil className="size-4 text-muted-foreground" aria-hidden />Ubah jadwal</Menu.Item>
             <Menu.Item className={itemClass} onClick={() => openDialog("status")}><StatusIcon className="size-4 text-muted-foreground" aria-hidden />{periodStatusAction(period)}</Menu.Item>
           </Menu.Popup>
@@ -118,13 +119,12 @@ export function YudisiumPeriods() {
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-(length:--workspace-title) leading-7 font-semibold tracking-tight">Periode Yudisium</h1>
+      <PageHeader title="Periode Yudisium" description="Atur jadwal dan buka atau tutup penerimaan pengajuan.">
         <WorkspaceButton className="min-h-11 shrink-0 sm:min-h-(--workspace-control)"
           onClick={(event) => setAction({ kind: "create", trigger: event.currentTarget })}><Plus aria-hidden />Buat periode</WorkspaceButton>
-      </div>
+      </PageHeader>
       {error && <div className="space-y-2">
-        <AuthAlert variant="error" role="alert">{error}</AuthAlert>
+        <DashboardAlert variant="error" role="alert">{error}</DashboardAlert>
         <WorkspaceButton variant="outline" onClick={refresh}>Coba lagi</WorkspaceButton>
       </div>}
       {pending && !data && <><span className="sr-only" role="status">Memuat daftar periode…</span><AdminCardSkeletons /></>}
@@ -133,9 +133,9 @@ export function YudisiumPeriods() {
       ) : (
         <AdminResults pending={pending}
           renderTable={() => (
-            <div className="rounded-lg border">
-              <Table scrollLabel="Daftar periode yudisium" className="text-[13px]">
-                <TableHeader className="bg-secondary">
+            <div className="rounded-md border">
+              <Table scrollLabel="Daftar periode yudisium" className="text-sm">
+                <TableHeader>
                   <TableRow><TableHead scope="col" className={tableHead}>Periode Yudisium</TableHead>
                     <TableHead scope="col" className={`${tableHead} whitespace-normal`}>Mulai pendaftaran</TableHead>
                     <TableHead scope="col" className={`${tableHead} whitespace-normal`}>Batas pendaftaran</TableHead>
@@ -145,11 +145,11 @@ export function YudisiumPeriods() {
                 <TableBody>{periods.map((period) => (
                   <TableRow key={period.id}>
                     <TableCell className={`${tableCell} wrap-anywhere`}>
-                      <span className="block text-[13px] leading-5 font-semibold">{period.name}</span>
+                      <span className="block text-sm leading-5 font-semibold">{period.name}</span>
                       <span className="block text-xs leading-4 text-muted-foreground">{period.code}</span>
                     </TableCell>
-                    <TableCell className={tableCell}><PeriodTime compact value={period.startsAt} /></TableCell>
-                    <TableCell className={tableCell}><PeriodTime compact value={period.endsAt} /></TableCell>
+                    <TableCell className={tableCell}><PeriodTime value={period.startsAt} /></TableCell>
+                    <TableCell className={tableCell}><PeriodTime value={period.endsAt} /></TableCell>
                     <TableCell className={tableCell}><PeriodStatus period={period} /></TableCell>
                     <TableCell className="px-2 text-center"><PeriodMenu period={period} onAction={setAction} /></TableCell>
                   </TableRow>

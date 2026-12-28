@@ -41,7 +41,7 @@ export function AdminResults({ pending, renderTable, renderCards }: {
 }
 
 export function AdminCard({ children }: { children: ReactNode }) {
-  return <li className="min-w-0 space-y-3 rounded-lg border bg-surface p-3 sm:p-4">{children}</li>;
+  return <li className="min-w-0 space-y-3 rounded-xl border bg-surface p-4 shadow-card">{children}</li>;
 }
 
 export const adminCardFields = "grid min-w-0 grid-cols-2 items-start gap-3";
@@ -52,9 +52,9 @@ export function AdminCardField({ label, children, className }: {
   className?: string;
 }) {
   return (
-    <div className={cn("min-w-0 space-y-0.5", className)}>
+    <div className={cn("min-w-0 space-y-1", className)}>
       <dt className="text-xs leading-4 text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 text-[13px] leading-5 wrap-anywhere">{children}</dd>
+      <dd className="min-w-0 text-sm leading-5 wrap-anywhere">{children}</dd>
     </div>
   );
 }

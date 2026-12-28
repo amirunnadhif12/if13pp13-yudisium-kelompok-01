@@ -15,13 +15,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
 import { VERIFIER_UNIT_LABELS, type VerifierUnit } from "@/lib/auth-types";
 import { cn } from "@/lib/utils";
-import { WorkspaceShell } from "./workspace-shell";
+import { DashboardShell } from "./dashboard-shell";
 import {
   listUrl, readQueueFilters, restoreVerifierReturn, shimmer, useVerifierData, verifierApplicationsEndpoint,
   type QueueFilters, type VerifierDecision, type VerifierDetail, type VerifierList, type VerifierRequirementReview, reviewVerifierRequirement, VerifierRequestError, type UnitStatus,
 } from "./verifier-applications-data";
 import { DecisionDialog, type DecisionChoice } from "./verifier-decision-dialog";
 import { ActionStatusBadge, FileProgress, VerifierLoadError, VerifierQueue, WaitingDays } from "./verifier-queue";
+import { PageHeader } from "./page-header";
 import { WorkspaceTooltip } from "./workspace-controls";
 
 const DocumentPreview = dynamic(() => import("./verifier-document-preview"), {
@@ -46,7 +47,7 @@ function DecisionHistory({ events }: { events: VerifierDetail["decisionHistory"]
 
   function entries(rows: typeof events, start: number) {
     return <ol start={start} className="divide-y divide-hairline">
-      {rows.map((entry) => <li key={entry.id} className="py-2.5 text-[13px]">
+      {rows.map((entry) => <li key={entry.id} className="py-3 text-sm">
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
           <span className="font-semibold">{eventLabels[entry.eventType]}</span>
           <span className="wrap-anywhere">{entry.actorName}</span>
@@ -59,7 +60,7 @@ function DecisionHistory({ events }: { events: VerifierDetail["decisionHistory"]
 
   return <section aria-labelledby="verifier-decision-history" className="space-y-1 border-t border-hairline pt-3">
     <h3 id="verifier-decision-history" className="text-base font-semibold">Riwayat Keputusan Unit</h3>
-    {events.length ? entries(events.slice(0, 5), 1) : <p className="text-[13px] text-muted-foreground">Belum ada riwayat keputusan.</p>}
+    {events.length ? entries(events.slice(0, 5), 1) : <p className="text-sm text-muted-foreground">Belum ada riwayat keputusan.</p>}
     {events.length > 5 && <Collapsible.Root open={expanded} onOpenChange={setExpanded}>
       <Collapsible.Trigger render={<Button variant="outline" size="sm" className="mt-1 min-h-11 md:min-h-8" />}>
         {expanded ? "Tutup riwayat tambahan" : `Lihat ${events.length - 5} riwayat lainnya`}
@@ -139,10 +140,10 @@ function ChecklistDetail({ unitLabel, query, filters, denied, onBack, onSaved, o
     {error && (!query.pending || denied) && <VerifierLoadError error={error} retry={query.retry} />}
     {data && application && <>
       <header id="verifier-detail-status" tabIndex={-1}
-        className="control-focus grid min-w-0 gap-2 border-b border-hairline bg-surface pb-3 md:sticky md:top-14 md:z-10 md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:py-2">
+        className="control-focus grid min-w-0 gap-2 border-b border-hairline bg-background pb-3 md:sticky md:top-16 md:z-10 md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:py-2">
         <div className="min-w-0 space-y-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <h1 className="text-xl leading-7 font-semibold tracking-tight wrap-anywhere">{data.student.name}</h1>
+            <h1 className="text-2xl leading-8 font-bold tracking-tight wrap-anywhere">{data.student.name}</h1>
             {data.student.nim && <span className="font-mono text-xs text-muted-foreground">{data.student.nim}</span>}
             {data.student.studyProgramCode && <span className="font-mono text-xs text-muted-foreground">{data.student.studyProgramCode}</span>}
             <ActionStatusBadge status={application.unitStatus} />
@@ -172,7 +173,7 @@ function ChecklistDetail({ unitLabel, query, filters, denied, onBack, onSaved, o
           <h3 id="verifier-document-list" className="text-base font-semibold">Checklist persyaratan unit</h3>
           {data.checklist.length > 0 && <FileProgress uploaded={uploadedCount} total={data.checklist.length} />}
         </div>
-        <p className="text-xs text-muted-foreground tabular-nums">{data.itemReviewSummary.disetujui} sesuai <span aria-hidden className="mx-1.5 inline-block h-1 w-1 rounded-full bg-current/40 align-middle" /> {data.itemReviewSummary.ditolak} perlu revisi <span aria-hidden className="mx-1.5 inline-block h-1 w-1 rounded-full bg-current/40 align-middle" /> {data.itemReviewSummary.menunggu} belum diperiksa</p>
+        <p className="text-xs text-muted-foreground tabular-nums">{data.itemReviewSummary.disetujui} sesuai <span aria-hidden className="mx-2 inline-block h-1 w-1 rounded-full bg-current/40 align-middle" /> {data.itemReviewSummary.ditolak} perlu revisi <span aria-hidden className="mx-2 inline-block h-1 w-1 rounded-full bg-current/40 align-middle" /> {data.itemReviewSummary.menunggu} belum diperiksa</p>
         {data.hasUncommittedReviewChanges && <div role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 border-l-2 border-amber-500 bg-transparent py-1 pl-3 text-sm"><span className="font-medium text-foreground">Perubahan belum diterapkan ke keputusan unit.</span><span className="text-muted-foreground">{!data.capabilities.canApprove && !data.capabilities.canReject ? application.unitStatus === "disetujui" ? "Tandai minimal satu persyaratan Perlu revisi untuk mengubah keputusan ke Ditolak." : application.unitStatus === "ditolak" ? "Tandai semua persyaratan Sesuai untuk mengubah keputusan ke Disetujui." : "Periksa persyaratan sebelum mengambil keputusan unit." : "Pilih Tolak atau Setujui di kanan atas untuk menyimpan."}</span></div>}
         {data.capabilities.lockReason !== "completed" && (data.capabilities.approveBlockReason || data.capabilities.rejectBlockReason) && <p className="text-xs text-muted-foreground">Periksa tiap persyaratan sebelum mengambil keputusan unit.</p>}
         {mutationError && <p role="alert" className="text-sm text-destructive">{mutationError}</p>}
@@ -184,12 +185,12 @@ function ChecklistDetail({ unitLabel, query, filters, denied, onBack, onSaved, o
               return <li key={file?.id ?? index} className="space-y-2 py-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <h4 className="min-w-0 text-sm font-semibold wrap-anywhere">{item.requirementIndex + 1}. {item.name}</h4>
-                  <Badge variant="outline" className={item.review.status === "disetujui" ? "border-emerald-600/40 text-emerald-700 dark:text-emerald-400" : item.review.status === "ditolak" ? "border-rose-600/40 text-rose-700 dark:text-rose-400" : "text-muted-foreground"}>{item.review.status === "disetujui" ? "Disetujui" : item.review.status === "ditolak" ? "Perlu revisi" : "Belum diperiksa"}</Badge>
+                  <Badge variant="outline" className={item.review.status === "disetujui" ? "border-transparent bg-verified-surface text-verified-text" : item.review.status === "ditolak" ? "border-transparent bg-rejected-surface text-rejected-text" : "text-muted-foreground"}>{item.review.status === "disetujui" ? "Disetujui" : item.review.status === "ditolak" ? "Perlu revisi" : "Belum diperiksa"}</Badge>
                   {file && viewed.has(`${application.applicationId}:${file.id}`) && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Eye className="size-3.5" aria-hidden /> Dilihat</span>}
                 </div>
-                <p className="max-w-[68ch] whitespace-pre-line text-[13px]/5 text-muted-foreground wrap-anywhere">{item.instructions}</p>
-                {item.review.status === "ditolak" && item.review.reason && <p className="text-[13px] text-rejected-text wrap-anywhere">Alasan: {item.review.reason}</p>}
-                {file ? <p className="min-w-0 text-xs/5 tabular-nums wrap-anywhere">{file.fileName} <span aria-hidden className="mx-1.5 inline-block h-1 w-1 rounded-full bg-current/40 align-middle" /> {mimeLabel[file.mimeType]} <span aria-hidden className="mx-1.5 inline-block h-1 w-1 rounded-full bg-current/40 align-middle" /> {number.format(file.sizeBytes / 1024)} KB</p> : <p className="flex items-center gap-2 text-xs text-muted-foreground"><FileText className="size-4" aria-hidden /> Belum diunggah</p>}
+                <p className="max-w-[68ch] whitespace-pre-line text-sm/5 text-muted-foreground wrap-anywhere">{item.instructions}</p>
+                {item.review.status === "ditolak" && item.review.reason && <p className="text-sm text-rejected-text wrap-anywhere">Alasan: {item.review.reason}</p>}
+                {file ? <p className="min-w-0 text-xs/5 tabular-nums wrap-anywhere">{file.fileName} <span aria-hidden className="mx-2 inline-block h-1 w-1 rounded-full bg-current/40 align-middle" /> {mimeLabel[file.mimeType]} <span aria-hidden className="mx-2 inline-block h-1 w-1 rounded-full bg-current/40 align-middle" /> {number.format(file.sizeBytes / 1024)} KB</p> : <p className="flex items-center gap-2 text-xs text-muted-foreground"><FileText className="size-4" aria-hidden /> Belum diunggah</p>}
                 <div className="flex flex-wrap items-center gap-2">
                   {file && <Button variant="outline" size="sm" className="min-h-11 md:min-h-8" aria-label={`Pratinjau ${file.fileName}`} onClick={(event) => { markViewed(`${application.applicationId}:${file.id}`); setPreview({ document: file, trigger: event.currentTarget }); }}><Eye aria-hidden /> Pratinjau</Button>}
                   {file && data.capabilities.lockReason !== "completed" && <span aria-hidden className="hidden h-5 w-px bg-border sm:block" />}
@@ -262,11 +263,11 @@ export function VerifierUnitChecklist({ unit }: { unit: VerifierUnit }) {
   }
 
   const unitLabel = VERIFIER_UNIT_LABELS[unit];
-  return <WorkspaceShell path={user?.nextPath ?? "/dashboard"} title={unitLabel} role="Verifikator"
+  return <DashboardShell path={user?.nextPath ?? "/dashboard"} title={unitLabel} role="Verifikator"
     detailLabel={selected ? (denied ? undefined : query.data?.student.name) ?? "Detail pengajuan" : undefined}>
-    <main className="min-w-0 space-y-5 p-(--workspace-padding)">
+    <main className="min-w-0 space-y-6 px-4 py-6">
     <div hidden={Boolean(selected)}>
-      <h1 className="mb-5 text-[length:var(--workspace-title)] leading-7 font-semibold tracking-tight">{unitLabel}</h1>
+      <div className="mb-6"><PageHeader title={unitLabel} description="Periksa berkas mahasiswa dan tetapkan keputusan unit." /></div>
       <VerifierQueue key={unit} filters={filters} revision={revision} onOpen={(id, element) => {
         trigger.current = element;
         queueScroll.current = window.scrollY;
@@ -290,5 +291,5 @@ export function VerifierUnitChecklist({ unit }: { unit: VerifierUnit }) {
         window.scrollTo({ top: 0, behavior: "instant" });
       }} />}
     </main>
-  </WorkspaceShell>;
+  </DashboardShell>;
 }

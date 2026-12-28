@@ -3,7 +3,7 @@
 import * as Dialog from "@animate-ui/react/primitives/radix-ui/dialog";
 import { useReducedMotion } from "motion/react";
 import { useRef, useState, type FormEvent } from "react";
-import { AuthAlert } from "@/components/auth/auth-alert";
+import { DashboardAlert } from "@/components/dashboard/dashboard-alert";
 import { WorkspaceButton as Button } from "@/components/dashboard/workspace-controls";
 import { Textarea } from "@/components/ui/textarea";
 import type { AdminAccountAction, AdminUser } from "@/lib/admin-users";
@@ -73,7 +73,7 @@ export function AccountConfirmation({ user, action, isSelf, returnFocus, onClose
             else if (closedBy.current === "reload") onReload();
             else onClose();
           }}
-          className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto [scrollbar-gutter:stable] rounded-lg border bg-popover p-5 text-foreground filter-none! transform-none!">
+          className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto [scrollbar-gutter:stable] rounded-lg border bg-popover shadow-overlay p-5 text-foreground filter-none! transform-none!">
           <form onSubmit={confirm} className="grid gap-4">
             <header>
               <Dialog.Title className="text-[length:var(--workspace-section)] leading-6 font-semibold">{description.title}</Dialog.Title>
@@ -89,7 +89,7 @@ export function AccountConfirmation({ user, action, isSelf, returnFocus, onClose
               <Textarea className="bg-selection-surface dark:bg-selection-surface disabled:bg-selection-surface dark:disabled:bg-selection-surface"
                 value={reason} onChange={(event) => setReason(event.target.value)} maxLength={300} disabled={saving} required />
             </label>}
-            {error && <AuthAlert variant="error" role="alert">{error}</AuthAlert>}
+            {error && <DashboardAlert variant="error" role="alert">{error}</DashboardAlert>}
             <div className="flex flex-wrap justify-end gap-2">
               <Dialog.Close asChild><Button ref={cancel} variant="outline" disabled={saving}>Batal</Button></Dialog.Close>
               {stale ? <Button type="button" onClick={() => { closedBy.current = "reload"; setOpen(false); }}>Muat ulang daftar</Button> : (

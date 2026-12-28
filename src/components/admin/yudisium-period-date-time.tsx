@@ -63,7 +63,7 @@ export function YudisiumPeriodDateTime({ field, label, value, minDate, minExclus
 
   return (
     <fieldset className="min-w-0">
-      <legend className="mb-1.5 text-sm font-medium">{label}</legend>
+      <legend className="mb-2 text-sm font-medium">{label}</legend>
       <div className="grid grid-cols-[minmax(0,3fr)_minmax(6.75rem,2fr)] gap-2 sm:gap-3 max-[310px]:grid-cols-1">
         <WorkspaceField label="Tanggal" htmlFor={dateId}>
           <Popover open={open} onOpenChange={(visible) => {
@@ -78,7 +78,7 @@ export function YudisiumPeriodDateTime({ field, label, value, minDate, minExclus
               aria-invalid={visibleError?.target === "date" || undefined}
               disabled={disabled}
               data-empty={!selected}
-              render={<Button variant="outline" className={`${controlClass} w-full justify-start gap-1 px-2.5 text-left font-normal whitespace-nowrap data-[empty=true]:text-muted-foreground sm:gap-1.5 sm:px-3`} />}
+              render={<Button variant="outline" className={`${controlClass} w-full justify-start gap-1 px-3 text-left font-normal whitespace-nowrap data-[empty=true]:text-muted-foreground sm:gap-2 sm:px-3`} />}
             >
               <CalendarIcon aria-hidden className="size-4 text-muted-foreground" />
               <span id={`${dateId}-value`}>{selected ? shortDate.format(selected) : "Pilih tanggal"}</span>
@@ -121,7 +121,7 @@ export function YudisiumPeriodDateTime({ field, label, value, minDate, minExclus
           </TimePicker>
         </WorkspaceField>
       </div>
-      {visibleError && <p id={errorId} role="alert" className="mt-1.5 text-xs text-destructive">{visibleError.message}</p>}
+      {visibleError && <p id={errorId} role="alert" className="mt-2 text-xs text-destructive">{visibleError.message}</p>}
     </fieldset>
   );
 }
