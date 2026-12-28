@@ -1,6 +1,7 @@
 "use client";
 
-import { CircleAlert, CircleCheck, Eye, RotateCw, Trash2, Upload, X } from "lucide-react";
+import { CircleAlert, CircleCheck, Eye, RotateCw, Trash2, Undo2, Upload, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useId, useRef, useState } from "react";
 import { documentTypeLabel, DocumentThumbnail } from "@/components/dashboard/document-thumbnail";
 import { useFileDrop, type DraggedFiles } from "@/components/dashboard/file-drop";
@@ -58,7 +59,15 @@ function Progress({ task, label }: { task: UploadTask; label: string }) {
   );
 }
 
-export function RequirementUploadRow({ slot, task, draft, draftFile, dragging, missing, disabled, removing, removeError, onFiles, onRetry, onCancel, onRemove, onPreview }: {
+/** A deleted file leaves to the left and comes back from there. Both can turn around halfway. */
+const swap = {
+  initial: { opacity: 0, x: -12 },
+  animate: { opacity: 1, x: 0 },
+  exit: { opacity: 0, x: -12, pointerEvents: "none" },
+  transition: { duration: 0.18, ease: [0.22, 1, 0.36, 1] },
+} as const;
+
+export function RequirementUploadRow({ slot, task, draft, draftFile, dragging, missing, disabled, removed, removeError, onFiles, onRetry, onCancel, onRemove, onUndo, onPreview }: {
   slot: RequirementSlot;
   task: UploadTask | undefined;
   draft: StudentDraftDocument | undefined;
@@ -66,12 +75,14 @@ export function RequirementUploadRow({ slot, task, draft, draftFile, dragging, m
   dragging: boolean;
   missing: boolean;
   disabled: boolean;
-  removing: boolean;
+  /** Just deleted here. It can still be brought back for a few seconds. */
+  removed: StudentDraftDocument | undefined;
   removeError: string | undefined;
   onFiles: (key: string, files: File[]) => void;
   onRetry: (key: string) => void;
   onCancel: (key: string) => void;
   onRemove: (key: string) => void;
+  onUndo: (key: string) => void;
   onPreview: (draft: StudentDraftDocument, trigger: HTMLElement) => void;
 }) {
   const inputId = useId();
@@ -86,7 +97,7 @@ export function RequirementUploadRow({ slot, task, draft, draftFile, dragging, m
   const pick = () => inputRef.current?.click();
 
   return (
-    <li id={`syarat-${slot.key}`} {...dropProps} className={cn("scroll-mt-24 space-y-3 rounded-md border bg-surface p-3", dropSurface(dragging && !disabled, hover))}>
+    <li id={`syarat-${slot.key}`} {...dropProps} className={cn("relative scroll-mt-24 space-y-3 rounded-md border bg-surface p-3", dropSurface(dragging && !disabled, hover))}>
       <div className="min-w-0 space-y-1">
         <label htmlFor={inputId} className="block text-sm leading-5 font-medium wrap-anywhere">{slot.name}</label>
         <p className="text-sm leading-5 whitespace-pre-line text-muted-foreground wrap-anywhere">{slot.instructions}</p>
@@ -105,8 +116,8 @@ export function RequirementUploadRow({ slot, task, draft, draftFile, dragging, m
             : hover.count > 1 ? `Lepas untuk mencocokkan ${hover.count} berkas dengan persyaratannya`
               : draft || task ? "Lepas untuk mengganti berkas ini" : "Lepas untuk mengunggah ke persyaratan ini"}
         </p>
-      ) : task || draft ? (
-        <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center">
+      ) : <AnimatePresence initial={false} mode="popLayout">{task || draft ? (
+        <motion.div key="file" {...swap} className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <DocumentThumbnail file={shownFile} remoteUrl={draft && `/api/students/me/drafts/${encodeURIComponent(draft.id)}`} mimeType={mimeType} onLocked={markLocked} />
             <div className="min-w-0 flex-1 space-y-1">
@@ -135,20 +146,25 @@ export function RequirementUploadRow({ slot, task, draft, draftFile, dragging, m
             )}
             {!task && draft && <>
               <Button small variant="outline" aria-label={`Lihat berkas ${slot.name}`} onClick={(event) => onPreview(draft, event.currentTarget)}><Eye aria-hidden />Lihat</Button>
-              <Button small variant="outline" disabled={disabled || removing} aria-label={`Ganti berkas ${slot.name}`} onClick={pick}><Upload aria-hidden />Ganti</Button>
-              <Button small variant="ghost" disabled={disabled} pending={removing} aria-label={`Hapus berkas ${slot.name}`} onClick={() => onRemove(slot.key)}>{!removing && <Trash2 aria-hidden />}</Button>
+              <Button small variant="outline" disabled={disabled} aria-label={`Ganti berkas ${slot.name}`} onClick={pick}><Upload aria-hidden />Ganti</Button>
+              <Button small variant="ghost" disabled={disabled} aria-label={`Hapus berkas ${slot.name}`} onClick={() => onRemove(slot.key)}><Trash2 aria-hidden /></Button>
             </>}
           </div>
-        </div>
+        </motion.div>
       ) : (
-        <div className={cn("flex min-h-16 flex-wrap items-center gap-x-3 gap-y-2 rounded-sm border border-dashed px-3 py-2", dragging && "border-transparent", missing && "border-rejected-text")}>
+        <motion.div key="empty" {...swap} className={cn("flex min-h-16 flex-wrap items-center gap-x-3 gap-y-2 rounded-sm border border-dashed px-3 py-2", dragging && "border-transparent", missing && "border-rejected-text")}>
           <Button small variant="secondary" disabled={disabled} aria-label={`Pilih berkas ${slot.name}`} onClick={pick}><Upload aria-hidden />Pilih berkas</Button>
           <span className={cn("text-sm text-muted-foreground", !dragging && "pointer-coarse:hidden")}>
             {dragging ? "Seret ke sini untuk mengunggah" : "atau seret berkas ke sini"}
           </span>
+          {removed && <span className="flex min-w-0 items-center gap-2 sm:ml-auto">
+            <span role="status" className="min-w-0 text-sm text-muted-foreground wrap-anywhere">{removed.fileName} dihapus.</span>
+            {/* The delete button has just gone, so keyboard focus moves to its opposite. */}
+            <Button small variant="outline" autoFocus disabled={disabled} aria-label={`Urungkan penghapusan ${removed.fileName}`} onClick={() => onUndo(slot.key)}><Undo2 aria-hidden />Urungkan</Button>
+          </span>}
           {missing && <span className="flex w-full items-center gap-2 text-sm text-rejected-text"><CircleAlert className="size-4 shrink-0" aria-hidden />Berkas ini belum diunggah.</span>}
-        </div>
-      )}
+        </motion.div>
+      )}</AnimatePresence>}
 
       {lockedFile && lockedFile === shownFile && !working && !failure && (
         <p role="status" className="flex items-start gap-2 text-sm leading-5">

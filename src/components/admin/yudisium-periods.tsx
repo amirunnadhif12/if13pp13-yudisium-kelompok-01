@@ -9,17 +9,26 @@ import { LockOpen } from "@/components/animate-ui/icons/lock-open";
 import { Pencil } from "@/components/animate-ui/icons/pencil";
 import { DashboardAlert } from "@/components/dashboard/dashboard-alert";
 import { useAuth } from "@/components/auth/auth-provider";
+import { MagneticAction, useRowMotion } from "@/components/dashboard/micro-motion";
+import { SortField, SortHead } from "@/components/dashboard/table-sort";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { WorkspaceButton } from "@/components/dashboard/workspace-controls";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/components/ui/toast";
 import { periodStatusAction, YUDISIUM_PERIOD_PAGE_SIZE, YUDISIUM_TIME_ZONE, type YudisiumPeriod, type YudisiumPeriodPage } from "@/lib/yudisium-periods";
+import { type TableSort, type YudisiumPeriodSortField } from "@/lib/table-sort";
 import { AdminCard, AdminCardField, adminCardFields, AdminCardSkeletons, AdminResults } from "./admin-results";
 import { YudisiumPeriodDialog, type PeriodAction } from "./yudisium-period-dialog";
 
 const date = new Intl.DateTimeFormat("id-ID", { timeZone: YUDISIUM_TIME_ZONE, dateStyle: "medium" });
 const time = new Intl.DateTimeFormat("id-ID", { timeZone: YUDISIUM_TIME_ZONE, timeStyle: "short", hourCycle: "h23" });
+const sortOptions: { value: YudisiumPeriodSortField; label: string }[] = [
+  { value: "name", label: "Periode Yudisium" },
+  { value: "startsAt", label: "Mulai pendaftaran" },
+  { value: "endsAt", label: "Batas pendaftaran" },
+  { value: "status", label: "Status" },
+];
 const tableHead = "px-3 text-xs font-medium text-muted-foreground";
 const tableCell = "px-3 py-2 whitespace-normal";
 
@@ -66,21 +75,24 @@ function PeriodMenu({ period, onAction, mobile }: { period: YudisiumPeriod; onAc
 
 export function YudisiumPeriods() {
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<TableSort<YudisiumPeriodSortField>>({ id: "startsAt", desc: true });
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{ key: string; data?: YudisiumPeriodPage; error?: string }>();
   const [action, setAction] = useState<PeriodAction>();
   const { refreshUser } = useAuth();
   const notify = useToast();
-  const key = `${page}:${revision}`;
+  const query = `page=${page}&sort=${sort.id}&direction=${sort.desc ? "desc" : "asc"}`;
+  const key = `${query}:${revision}`;
   const pending = result?.key !== key;
   const data = result?.data;
+  const rowMotion = useRowMotion(page);
 
   useEffect(() => {
     const abort = new AbortController();
     async function load() {
       try {
         if (abort.signal.aborted) return;
-        const response = await fetch(`/api/admin/yudisium-periods?page=${page}`, { signal: abort.signal, cache: "no-store" });
+        const response = await fetch(`/api/admin/yudisium-periods?${query}`, { signal: abort.signal, cache: "no-store" });
         const body = await response.json();
         if (abort.signal.aborted) return;
         if (response.status === 401 || response.status === 403) {
@@ -102,7 +114,13 @@ export function YudisiumPeriods() {
     }
     queueMicrotask(() => void load());
     return () => abort.abort();
-  }, [key, page, refreshUser]);
+  }, [key, page, query, refreshUser]);
+
+  function changeSort(next: TableSort<YudisiumPeriodSortField> | undefined) {
+    if (!next) return;
+    setSort(next);
+    setPage(1);
+  }
 
   const refresh = () => setRevision((value) => value + 1);
   const error = pending ? undefined : result?.error;
@@ -120,8 +138,8 @@ export function YudisiumPeriods() {
   return (
     <section className="space-y-4">
       <PageHeader title="Periode Yudisium" description="Atur jadwal dan buka atau tutup penerimaan pengajuan.">
-        <WorkspaceButton className="min-h-11 shrink-0 sm:min-h-(--workspace-control)"
-          onClick={(event) => setAction({ kind: "create", trigger: event.currentTarget })}><Plus aria-hidden />Buat periode</WorkspaceButton>
+        <MagneticAction><WorkspaceButton className="min-h-11 shrink-0 sm:min-h-(--workspace-control)"
+          onClick={(event) => setAction({ kind: "create", trigger: event.currentTarget })}><Plus aria-hidden />Buat periode</WorkspaceButton></MagneticAction>
       </PageHeader>
       {error && <div className="space-y-2">
         <DashboardAlert variant="error" role="alert">{error}</DashboardAlert>
@@ -129,21 +147,20 @@ export function YudisiumPeriods() {
       </div>}
       {pending && !data && <><span className="sr-only" role="status">Memuat daftar periode…</span><AdminCardSkeletons /></>}
       {data && (periods.length === 0 ? (
-        <p className="rounded-lg border px-4 py-6 text-center text-sm text-muted-foreground">Belum ada periode yudisium.</p>
+        <p className="rounded-lg border bg-surface px-4 py-6 text-center text-sm text-muted-foreground">Belum ada periode yudisium.</p>
       ) : (
-        <AdminResults pending={pending}
+        <div ref={rowMotion}><AdminResults pending={pending}
           renderTable={() => (
-            <div className="rounded-md border">
+            <div className="data-table">
               <Table scrollLabel="Daftar periode yudisium" className="text-sm">
                 <TableHeader>
-                  <TableRow><TableHead scope="col" className={tableHead}>Periode Yudisium</TableHead>
-                    <TableHead scope="col" className={`${tableHead} whitespace-normal`}>Mulai pendaftaran</TableHead>
-                    <TableHead scope="col" className={`${tableHead} whitespace-normal`}>Batas pendaftaran</TableHead>
-                    <TableHead scope="col" className={tableHead}>Status</TableHead>
+                  <TableRow>{sortOptions.map(({ value, label }) => (
+                    <SortHead key={value} id={value} sort={sort} onSort={changeSort} className={`${tableHead} whitespace-normal`}>{label}</SortHead>
+                  ))}
                     <TableHead scope="col" className="w-px text-center text-xs"><span className="sr-only">Tindakan</span></TableHead></TableRow>
                 </TableHeader>
                 <TableBody>{periods.map((period) => (
-                  <TableRow key={period.id}>
+                  <TableRow key={period.id} data-row={period.id}>
                     <TableCell className={`${tableCell} wrap-anywhere`}>
                       <span className="block text-sm leading-5 font-semibold">{period.name}</span>
                       <span className="block text-xs leading-4 text-muted-foreground">{period.code}</span>
@@ -158,25 +175,28 @@ export function YudisiumPeriods() {
             </div>
           )}
           renderCards={() => (
-            <ul role="list" aria-label="Daftar periode yudisium" className="space-y-3">
-              {periods.map((period) => (
-                <AdminCard key={period.id}>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 wrap-anywhere">
-                      <h2 className="text-sm font-semibold">{period.name}</h2>
-                      <p className="text-xs text-muted-foreground">{period.code}</p>
+            <div className="space-y-3">
+              <SortField id="period-sort" options={sortOptions} sort={sort} onSort={changeSort} />
+              <ul role="list" aria-label="Daftar periode yudisium" className="space-y-3">
+                {periods.map((period) => (
+                  <AdminCard key={period.id} data-row={period.id}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 wrap-anywhere">
+                        <h2 className="text-sm font-semibold">{period.name}</h2>
+                        <p className="text-xs text-muted-foreground">{period.code}</p>
+                      </div>
+                      <PeriodMenu period={period} onAction={setAction} mobile />
                     </div>
-                    <PeriodMenu period={period} onAction={setAction} mobile />
-                  </div>
-                  <PeriodStatus period={period} />
-                  <dl className={adminCardFields}>
-                    <AdminCardField label="Mulai pendaftaran"><PeriodTime value={period.startsAt} /></AdminCardField>
-                    <AdminCardField label="Batas daftar"><PeriodTime value={period.endsAt} /></AdminCardField>
-                  </dl>
-                </AdminCard>
-              ))}
-            </ul>
-          )} />
+                    <PeriodStatus period={period} />
+                    <dl className={adminCardFields}>
+                      <AdminCardField label="Mulai pendaftaran"><PeriodTime value={period.startsAt} /></AdminCardField>
+                      <AdminCardField label="Batas daftar"><PeriodTime value={period.endsAt} /></AdminCardField>
+                    </dl>
+                  </AdminCard>
+                ))}
+              </ul>
+            </div>
+          )} /></div>
       ))}
       {data && (
         <div className="flex flex-wrap items-center justify-between gap-2">

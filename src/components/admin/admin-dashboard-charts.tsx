@@ -106,8 +106,7 @@ export function UnitQueueBarChart({
   }, []);
 
   const highestValue = Math.max(0, ...unitQueues.map((item) => item.menunggu));
-  const highestItem =
-    highestValue > 0 ? unitQueues.find((item) => item.menunggu === highestValue) : undefined;
+  const highestItems = highestValue > 0 ? unitQueues.filter((item) => item.menunggu === highestValue) : [];
   const { max, ticks } = computeScale(highestValue);
   const plotHeight = 264;
   const svgWidth = Math.max(plotWidth, 240);
@@ -132,10 +131,10 @@ export function UnitQueueBarChart({
             Pengajuan yang menunggu keputusan di tiap unit.
           </p>
         </div>
-        {highestItem && (
+        {highestItems.length > 0 && (
           <p className="inline-flex shrink-0 items-center gap-2 rounded-full bg-secondary px-3 py-1 text-xs font-medium text-secondary-foreground tabular-nums">
             <span aria-hidden="true" className="size-1.5 rounded-full bg-primary" />
-            Tertinggi: {VERIFIER_UNIT_LABELS[highestItem.unit]} ({numberFormat.format(highestItem.menunggu)})
+            Tertinggi: {highestItems.length === 1 ? VERIFIER_UNIT_LABELS[highestItems[0].unit] : `${highestItems.length} unit`} ({numberFormat.format(highestValue)})
           </p>
         )}
       </div>
@@ -201,7 +200,8 @@ export function UnitQueueBarChart({
                     {barHeight > 0 && (
                       <motion.path
                         d={roundedTopBarPath(x, y, barWidth, barHeight, barRadius)}
-                        fill="var(--primary-fill)"
+                        fill={item.menunggu === highestValue ? "var(--primary-fill)" : "var(--chart-soft)"}
+                        className="motion-safe:transition-[fill] motion-safe:duration-200"
                         initial={{ scaleY: 0 }}
                         animate={{ scaleY: 1, opacity: dimmed ? 0.4 : 1 }}
                         transition={{
@@ -251,7 +251,7 @@ export function UnitQueueBarChart({
                     {/* Value label seated directly above each bar */}
                     <span
                       aria-hidden="true"
-                      className={`pointer-events-none absolute -translate-y-full pb-2 text-[11px] leading-none font-semibold tabular-nums motion-safe:transition-opacity motion-safe:duration-150 ${
+                      className={`pointer-events-none absolute pb-2 text-[11px] leading-none font-semibold tabular-nums motion-safe:transition-opacity motion-safe:duration-150 ${
                         item.menunggu === 0
                           ? "text-muted-foreground"
                           : isBottleneck
@@ -461,7 +461,7 @@ export function StatusDistributionDonutChart({
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center"
           >
-            <AnimatePresence mode="wait">
+            <AnimatePresence mode="popLayout" initial={false}>
               {highlighted ? (
                 <motion.div
                   key={highlighted.status}

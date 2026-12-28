@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 export function SettingsSection({ title, description, children }: { title: string; description: string; children: ReactNode }) {
   return (
-    <section aria-labelledby="settings-section-title" className="min-w-0 flex-1">
+    <section aria-labelledby="settings-section-title" className="min-w-0 flex-1 rounded-xl border bg-surface p-4 shadow-card sm:p-6">
       <div className="border-b pb-4">
         <h2 id="settings-section-title" className="text-lg leading-7 font-medium">{title}</h2>
         <p className="text-muted-foreground">{description}</p>
@@ -48,7 +48,7 @@ export function SwitchRow({ label, description, checked, onChange, disabled }: {
           onChange={(event) => onChange?.(event.currentTarget.checked)}
           className="control-focus peer absolute inset-0 size-full cursor-[inherit] appearance-none rounded-full border border-(--control-border,var(--input)) bg-secondary checked:border-transparent checked:bg-primary-fill disabled:opacity-50 motion-safe:transition-colors"
         />
-        <span aria-hidden className="pointer-events-none absolute top-0.5 left-0.5 size-4 rounded-full border bg-background shadow-card peer-checked:translate-x-4 peer-disabled:opacity-60 motion-safe:transition-transform" />
+        <span aria-hidden className="pointer-events-none absolute top-0.5 left-0.5 size-4 rounded-full border bg-surface shadow-card peer-checked:translate-x-4 peer-disabled:opacity-60 motion-safe:transition-transform" />
       </span>
     </label>
   );

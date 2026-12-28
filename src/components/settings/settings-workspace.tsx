@@ -1,11 +1,13 @@
 "use client";
 
 import { Bell, Link2, Monitor, Palette, UserCog, Wrench, type LucideIcon } from "lucide-react";
+import { motion } from "motion/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { ComponentType } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
+import { highlightSpring } from "@/components/dashboard/micro-motion";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { ADMIN_USER_ROLE_LABELS } from "@/lib/admin-users";
 import { VERIFIER_UNIT_LABELS } from "@/lib/auth-types";
@@ -39,7 +41,7 @@ export function SettingsWorkspace() {
         <PageHeader title="Pengaturan" description="Atur kontak, keamanan akun, dan tampilan portal." />
         <div className="mt-4 flex flex-col gap-6 border-t pt-4 lg:mt-6 lg:flex-row lg:gap-12 lg:pt-6">
           <nav aria-label="Bagian pengaturan" className="shrink-0 lg:w-52">
-            <ul className="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:sticky lg:top-20 lg:grid-cols-1">
+            <motion.ul layoutRoot className="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:sticky lg:top-20 lg:grid-cols-1">
               {sections.map(({ id, label, Icon }) => (
                 <li key={id}>
                   <Link
@@ -48,15 +50,16 @@ export function SettingsWorkspace() {
                     scroll={false}
                     aria-current={id === active.id ? "page" : undefined}
                     className={cn(
-                      "control-focus flex min-h-11 items-center gap-2 rounded-md px-3 font-medium hover:bg-selection-surface lg:min-h-9 motion-safe:transition-colors",
-                      id === active.id && "bg-selection-surface",
+                      "control-focus relative flex min-h-11 items-center gap-2 rounded-md px-3 font-medium hover:bg-selection-surface lg:min-h-9 motion-safe:transition-colors",
                     )}
                   >
-                    <Icon aria-hidden className="size-4 shrink-0" />{label}
+                    {id === active.id && <motion.span aria-hidden layoutId="settings-active" layoutDependency={active.id} transition={highlightSpring}
+                      className="absolute inset-0 rounded-md bg-selection-surface" />}
+                    <Icon aria-hidden className="relative size-4 shrink-0" /><span className="relative">{label}</span>
                   </Link>
                 </li>
               ))}
-            </ul>
+            </motion.ul>
           </nav>
           <active.Content key={active.id} />
         </div>

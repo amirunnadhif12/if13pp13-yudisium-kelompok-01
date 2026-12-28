@@ -11,15 +11,13 @@ import {
   GraduationCap,
   ListChecks,
   LogOut,
-  Moon,
   PanelLeft,
   Search,
   Settings,
   Settings2,
-  Sun,
   X,
 } from "lucide-react";
-import { MotionConfig, useReducedMotion } from "motion/react";
+import { MotionConfig, motion, useReducedMotion } from "motion/react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -52,6 +50,7 @@ import {
   useDashboardPreferences,
   type DashboardPreferences,
 } from "./dashboard-preferences";
+import { CountUp, highlightSpring, ThemeIcon } from "./micro-motion";
 import { UserAvatar } from "./user-avatar";
 import { WorkspaceButton, WorkspaceTooltip } from "./workspace-controls";
 import {
@@ -101,6 +100,8 @@ function Brand({ role, compact = false }: { role: string; compact?: boolean }) {
   );
 }
 
+const formatCount = (value: number) => numberFormat.format(value);
+
 function DashboardNav({ compact, mobile = false, path, role, title }: {
   compact: boolean;
   mobile?: boolean;
@@ -118,7 +119,7 @@ function DashboardNav({ compact, mobile = false, path, role, title }: {
     : [{ items: [{ href: path, label: title, Icon: role === "Verifikator" ? ListChecks : GraduationCap }] }];
 
   return (
-    <nav aria-label="Menu portal" className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain">
+    <motion.nav layoutRoot layoutScroll aria-label="Menu portal" className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain">
       {groups.map((group, index) => (
         <div key={group.label ?? index} className="flex flex-col p-2">
           {!compact && (
@@ -127,7 +128,8 @@ function DashboardNav({ compact, mobile = false, path, role, title }: {
           <ul className="flex flex-col gap-1">
             {group.items.map(({ href, label, Icon, badgeKey }) => {
               const active = pathname === href;
-              const badge = badgeKey === "applications" && attentionCount && display.attentionBadge ? numberFormat.format(attentionCount) : null;
+              const count = badgeKey === "applications" && display.attentionBadge ? attentionCount : null;
+              const badge = count ? formatCount(count) : null;
               const link = (
                 <Link
                   href={href}
@@ -135,16 +137,18 @@ function DashboardNav({ compact, mobile = false, path, role, title }: {
                   aria-label={badge ? `${label}, ${badge} perlu perhatian` : label}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "control-focus flex items-center gap-2 rounded-md text-sm hover:bg-selection-surface motion-safe:transition-colors",
+                    "control-focus relative flex items-center gap-2 rounded-md text-sm hover:bg-selection-surface motion-safe:transition-colors",
                     mobile ? "min-h-11 px-3" : "h-8 px-2 pointer-coarse:h-11",
                     compact && "justify-center px-0",
-                    active && "bg-selection-surface font-medium",
+                    active && "font-medium",
                   )}
                 >
-                  <Icon className="size-4 shrink-0" aria-hidden />
-                  {!compact && <span className="min-w-0 flex-1 truncate">{label}</span>}
-                  {!compact && badge && (
-                    <span aria-hidden className="shrink-0 rounded-full bg-primary-fill px-2 text-xs leading-5 font-medium text-primary-foreground tabular-nums">{badge}</span>
+                  {active && <motion.span aria-hidden layoutId={mobile ? "drawer-active" : "sidebar-active"} layoutDependency={pathname} transition={highlightSpring}
+                    className="absolute inset-0 rounded-md bg-selection-surface" />}
+                  <Icon className="relative size-4 shrink-0" aria-hidden />
+                  {!compact && <span className="relative min-w-0 flex-1 truncate">{label}</span>}
+                  {!compact && count && (
+                    <span aria-hidden className="relative shrink-0 rounded-full bg-primary-fill px-2 text-xs leading-5 font-medium text-primary-foreground tabular-nums"><CountUp value={count} format={formatCount} /></span>
                   )}
                 </Link>
               );
@@ -157,7 +161,7 @@ function DashboardNav({ compact, mobile = false, path, role, title }: {
           </ul>
         </div>
       ))}
-    </nav>
+    </motion.nav>
   );
 }
 
@@ -332,7 +336,7 @@ function Panels({ children, path, role, title, navTitle, detailLabel, dark }: {
             finalFocus={trigger}
             hidden={false}
             render={<Slide direction="right" offset={288} transition={{ duration: reduced ? 0 : 0.18, ease: "easeOut" }} />}
-            className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[calc(100vw-2rem)] flex-col border-r bg-background text-foreground data-closed:pointer-events-none"
+            className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[calc(100vw-2rem)] flex-col border-r bg-chrome text-foreground data-closed:pointer-events-none"
           >
             <Dialog.Title className="sr-only">Menu</Dialog.Title>
             <div className="flex items-center gap-2 p-2">
@@ -346,7 +350,7 @@ function Panels({ children, path, role, title, navTitle, detailLabel, dark }: {
       </Dialog.Root>
 
       <div className={cn("hidden shrink-0 md:block motion-safe:transition-[width] motion-safe:duration-200", width)}>
-        <aside className={cn("fixed inset-y-0 left-0 z-20 flex flex-col overflow-hidden border-r bg-background motion-safe:transition-[width] motion-safe:duration-200", width)}>
+        <aside className={cn("fixed inset-y-0 left-0 z-20 flex flex-col overflow-hidden border-r bg-chrome motion-safe:transition-[width] motion-safe:duration-200", width)}>
           {!isMobile && <>
             <div className={open ? "p-2" : "py-2"}><Brand role={role} compact={!open} /></div>
             <DashboardNav compact={!open} path={path} role={role} title={navTitle} />
@@ -357,7 +361,7 @@ function Panels({ children, path, role, title, navTitle, detailLabel, dark }: {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className={cn(
-          "sticky top-0 z-20 flex h-16 shrink-0 items-center gap-3 bg-background/85 px-4 backdrop-blur-lg motion-safe:transition-shadow sm:gap-4",
+          "sticky top-0 z-20 flex h-16 shrink-0 items-center gap-3 border-b bg-chrome/85 px-4 backdrop-blur-lg motion-safe:transition-shadow sm:gap-4",
           scrolled && "shadow-card",
         )}>
           <WorkspaceButton
@@ -366,7 +370,7 @@ function Panels({ children, path, role, title, navTitle, detailLabel, dark }: {
             aria-label={isMobile ? "Buka menu" : open ? "Ciutkan sidebar" : "Perluas sidebar"}
             aria-expanded={isMobile ? openMobile : open}
             onClick={toggleSidebar}
-            className="size-11 shrink-0 p-0 aria-expanded:not-hover:bg-background md:size-8 md:min-h-8 [&_svg]:size-4"
+            className="size-11 shrink-0 p-0 aria-expanded:not-hover:bg-chrome md:size-8 md:min-h-8 [&_svg]:size-4"
           >
             <PanelLeft aria-hidden />
           </WorkspaceButton>
@@ -412,7 +416,7 @@ function Panels({ children, path, role, title, navTitle, detailLabel, dark }: {
               onClick={() => setTheme(dark ? "light" : "dark")}
               className={cn(headerIconClass, "max-sm:hidden")}
             >
-              {dark ? <Moon aria-hidden /> : <Sun aria-hidden />}
+              <ThemeIcon dark={dark} />
             </WorkspaceButton>
             <AppearanceMenu />
             <AccountMenu role={role} placement="header" />

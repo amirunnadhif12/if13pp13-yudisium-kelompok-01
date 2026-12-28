@@ -26,6 +26,7 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { documentTypeLabel } from "@/components/dashboard/document-thumbnail";
 import { createDraftSender } from "@/components/dashboard/draft-upload-request";
 import { usePageFileDrag } from "@/components/dashboard/file-drop";
+import { MagneticAction } from "@/components/dashboard/micro-motion";
 import {
   BulkUpload,
   placeFiles,
@@ -54,6 +55,8 @@ import {
   type StudentOpenPeriod,
   type StudentSubmittedApplication,
 } from "@/lib/student-applications";
+
+const UNDO_MS = 8000;
 
 const DocumentPreview = dynamic(
   () => import("@/components/dashboard/verifier-document-preview")
@@ -156,7 +159,7 @@ function PeriodUploadForm({
         period.drafts
       )
   );
-  const { tasks, drafts, files, throttled } = useSyncExternalStore(
+  const { tasks, drafts: storedDrafts, files, throttled } = useSyncExternalStore(
     uploader.subscribe,
     uploader.getSnapshot,
     uploader.getSnapshot
@@ -164,7 +167,12 @@ function PeriodUploadForm({
   const [unplaced, setUnplaced] = useState<UnplacedFile[]>([]);
   const nextFileId = useRef(0);
   const [showMissing, setShowMissing] = useState(false);
-  const [removing, setRemoving] = useState<Record<string, boolean>>({});
+  const [removed, setRemoved] = useState<Record<string, StudentDraftDocument>>({});
+  const removals = useRef(new Map<string, { draft: StudentDraftDocument; timer: ReturnType<typeof setTimeout> }>());
+  const drafts = useMemo(
+    () => Object.fromEntries(Object.entries(storedDrafts).filter(([key, draft]) => removed[key]?.id !== draft.id)),
+    [storedDrafts, removed]
+  );
   const [removeErrors, setRemoveErrors] = useState<Record<string, string>>({});
   const [preview, setPreview] = useState<{
     draft: StudentDraftDocument;
@@ -223,21 +231,23 @@ function PeriodUploadForm({
     if (picked.length > 1) return handleManyFiles(picked);
     setFormError("");
     setRemoveErrors((current) => ({ ...current, [key]: "" }));
+    // The upload replaces the stored file itself, so a waiting delete must not run after it.
+    keepDraft(key);
     uploader.add(key, picked[0]);
   }
 
   function uploadPlaced() {
     for (const item of unplaced) {
-      if (item.slotKey) uploader.add(item.slotKey, item.file);
+      if (!item.slotKey) continue;
+      keepDraft(item.slotKey);
+      uploader.add(item.slotKey, item.file);
     }
     setUnplaced((current) => current.filter((item) => !item.slotKey));
   }
 
-  async function handleRemove(key: string) {
-    const draft = drafts[key];
-    if (!draft) return;
-    setRemoving((current) => ({ ...current, [key]: true }));
-    setRemoveErrors((current) => ({ ...current, [key]: "" }));
+  /** Deletes on the server. Until then the file is only hidden, so undo needs no new upload. */
+  const commitRemoval = useCallback(async (key: string, draft: StudentDraftDocument) => {
+    removals.current.delete(key);
     let message = "";
     try {
       const response = await fetch(
@@ -246,6 +256,8 @@ function PeriodUploadForm({
           method: "DELETE",
           headers: { "Content-Type": "application/json" },
           body: "{}",
+          // Also completes when the page is being closed.
+          keepalive: true,
         }
       );
       if (response.ok || response.status === 404) {
@@ -257,9 +269,55 @@ function PeriodUploadForm({
     } catch {
       message = "Berkas gagal dihapus. Periksa koneksi Anda lalu coba lagi.";
     }
-    setRemoving((current) => ({ ...current, [key]: false }));
+    setRemoved((current) => {
+      if (current[key]?.id !== draft.id) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
     if (message) setRemoveErrors((current) => ({ ...current, [key]: message }));
+  }, [refreshUser, uploader]);
+
+  function handleRemove(key: string) {
+    const draft = drafts[key];
+    if (!draft) return;
+    setRemoveErrors((current) => ({ ...current, [key]: "" }));
+    setRemoved((current) => ({ ...current, [key]: draft }));
+    removals.current.set(key, {
+      draft,
+      timer: setTimeout(() => void commitRemoval(key, draft), UNDO_MS),
+    });
   }
+
+  function keepDraft(key: string) {
+    const removal = removals.current.get(key);
+    if (!removal) return;
+    clearTimeout(removal.timer);
+    removals.current.delete(key);
+    setRemoved((current) => {
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+  }
+
+  function handleUndo(key: string) {
+    keepDraft(key);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[id="syarat-${key}"] [aria-label^="Hapus berkas"]`)?.focus());
+  }
+
+  useEffect(() => {
+    const pending = removals.current;
+    const flush = () => pending.forEach(({ draft, timer }, key) => {
+      clearTimeout(timer);
+      void commitRemoval(key, draft);
+    });
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, [commitRemoval]);
 
   function handleOpenConfirm() {
     setFormError("");
@@ -480,12 +538,13 @@ function PeriodUploadForm({
                         dragging={dragging}
                         missing={showMissing}
                         disabled={submitting}
-                        removing={Boolean(removing[slot.key])}
+                        removed={removed[slot.key]}
                         removeError={removeErrors[slot.key]}
                         onFiles={handleSlotFiles}
                         onRetry={(key) => uploader.retry(key)}
                         onCancel={(key) => uploader.cancel(key)}
                         onRemove={handleRemove}
+                        onUndo={handleUndo}
                         onPreview={(target, trigger) =>
                           setPreview({ draft: target, trigger })
                         }
@@ -523,10 +582,12 @@ function PeriodUploadForm({
         <p className="text-xs text-muted-foreground">
           Pastikan seluruh berkas sudah terbaca jelas sebelum dikirim.
         </p>
-        <Button disabled={submitting} onClick={handleOpenConfirm}>
-          <Send aria-hidden />
-          Kirim Pengajuan Yudisium
-        </Button>
+        <MagneticAction>
+          <Button disabled={submitting} onClick={handleOpenConfirm}>
+            <Send aria-hidden />
+            Kirim Pengajuan Yudisium
+          </Button>
+        </MagneticAction>
       </div>
 
       <Dialog.Root

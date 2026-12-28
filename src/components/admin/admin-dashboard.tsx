@@ -8,7 +8,7 @@ import {
   Clock as ClockLucide,
   FileText,
 } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import type { z } from "zod";
@@ -18,6 +18,7 @@ import {
   WorkspaceButton,
   WorkspaceCombobox,
 } from "@/components/dashboard/workspace-controls";
+import { CountUp, followSpotlight } from "@/components/dashboard/micro-motion";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { useAdminNavBadge } from "@/components/dashboard/workspace-shell";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -113,16 +114,18 @@ async function readData<T>(url: string, signal: AbortSignal, refreshUser: () => 
   return data;
 }
 
-function MonitoringLink({ periodId, status, applicationId, children, className }: {
+function MonitoringLink({ periodId, status, applicationId, spotlight, children, className }: {
   periodId: string;
   status?: ApplicationOverallStatus;
   applicationId?: string;
+  spotlight?: boolean;
   children: React.ReactNode;
   className: string;
 }) {
   return (
     <Link
       className={className}
+      data-spotlight={spotlight ? "" : undefined}
       prefetch={applicationId ? false : undefined}
       href={{
         pathname: monitoring,
@@ -141,9 +144,11 @@ const rowClass = "group flex min-h-11 cursor-pointer items-center justify-betwee
 const footerLinkClass = "inline-flex min-h-9 items-center gap-1 rounded-sm text-xs font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:min-h-7";
 const entranceEase = [0.22, 1, 0.36, 1] as const;
 
-function Metrics({ data }: { data: Dashboard }) {
+const formatNumber = (value: number) => number.format(value);
+
+function Metrics({ data, counts }: { data: Dashboard; counts: Map<string, number> }) {
   return (
-    <div role="group" aria-label="Ringkasan pengajuan" className="grid grid-cols-2 gap-4 @3xl:grid-cols-4">
+    <div role="group" aria-label="Ringkasan pengajuan" onPointerMove={followSpotlight} className="grid grid-cols-2 gap-4 @3xl:grid-cols-4">
       {stats.map((stat, index) => {
         const label = stat === "total" ? "Total Pengajuan" : APPLICATION_OVERALL_STATUS_LABELS[stat];
         const { Icon, context } = metricMeta[stat];
@@ -157,7 +162,7 @@ function Metrics({ data }: { data: Dashboard }) {
             </div>
             <div className="space-y-1">
               <span className="block text-2xl leading-8 font-bold tracking-tight tabular-nums">
-                {number.format(data.statistics[stat])}
+                <CountUp id={stat} value={data.statistics[stat]} format={formatNumber} memory={counts} />
               </span>
               <span className="block text-xs leading-4 text-muted-foreground tabular-nums">
                 {context(data)}
@@ -183,6 +188,7 @@ function Metrics({ data }: { data: Dashboard }) {
               <MonitoringLink
                 periodId={data.period.id}
                 status={stat === "total" ? undefined : stat}
+                spotlight
                 className={`group h-full cursor-pointer ${metricClass} motion-safe:transition-[border-color,box-shadow] motion-safe:duration-150 hover:border-border hover:shadow-card focus-visible:outline-2 focus-visible:outline-ring`}
               >
                 {content}
@@ -417,6 +423,8 @@ function DashboardContent() {
     return () => setAttentionCount(null);
   }, [setAttentionCount]);
 
+  // Outlives the skeleton between two periods, so the numbers can count from one to the other.
+  const [counts] = useState(() => new Map<string, number>());
   const activePeriod = !periodId ? data?.period ?? null : null;
   const selectedPeriodMissing = Boolean(periodId && !catalog.periods.some((period) => period.id === periodId));
   const selectedPeriodName = data?.period?.name;
@@ -499,23 +507,20 @@ function DashboardContent() {
             <WorkspaceButton variant="outline" className="min-h-11 md:min-h-8" onClick={() => retry((value) => value + 1)}>Coba lagi</WorkspaceButton>
           </div>
         )}
-        <AnimatePresence mode="wait">
-          {data && (
+        {data && (
             <motion.div
               key={periodId || "active"}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
               transition={{ duration: 0.18, ease: entranceEase }}
               className="space-y-4"
             >
               {!data.period && <p role="status" className={`${cardSurface} p-4 text-sm/5`}>Tidak ada periode yang sedang menerima pengajuan. Pilih periode lain untuk melihat ringkasannya.</p>}
-              <Metrics data={data} />
+              <Metrics data={data} counts={counts} />
               <DashboardCharts data={data} />
               <DashboardLists data={data} />
             </motion.div>
-          )}
-        </AnimatePresence>
+        )}
       </div>
     </div>
   );

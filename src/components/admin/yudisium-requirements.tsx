@@ -2,13 +2,14 @@
 
 import { Dialog } from "@animate-ui/react/primitives/base-ui/dialog";
 import { Menu } from "@base-ui/react/menu";
-import { ClipboardList, EllipsisVertical, Info, Plus, X } from "lucide-react";
-import { useReducedMotion } from "motion/react";
+import { ClipboardList, EllipsisVertical, Info, Plus, Undo2, X } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Calendar } from "@/components/animate-ui/icons/calendar";
 import { Lock } from "@/components/animate-ui/icons/lock";
 import { DashboardAlert } from "@/components/dashboard/dashboard-alert";
 import { RequirementLoadState, RequirementPager, useRequirementData } from "@/components/dashboard/requirement-controls";
+import { SortField, SortHead } from "@/components/dashboard/table-sort";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { WorkspaceButton, WorkspaceCombobox, WorkspaceField } from "@/components/dashboard/workspace-controls";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -23,6 +24,7 @@ import {
   type AdminRequirements, type Requirement,
 } from "@/lib/yudisium-requirements";
 import type { YudisiumPeriodPage } from "@/lib/yudisium-periods";
+import type { TableSort } from "@/lib/table-sort";
 import { AdminCard, AdminResults } from "./admin-results";
 
 const unitOptions = VERIFIER_UNITS.map((value) => ({ value, label: VERIFIER_UNIT_LABELS[value] }));
@@ -30,6 +32,13 @@ const pageSize = 20;
 const headClass = "h-9 px-3 text-xs text-muted-foreground";
 const menuItemClass = "flex min-h-11 cursor-pointer items-center rounded-sm px-3 text-sm outline-none data-highlighted:bg-secondary md:min-h-(--workspace-control)";
 const editorFieldClass = "control-focus rounded-md border-input bg-[light-dark(#fff,var(--control-surface))] px-3 py-2 text-sm leading-5 dark:bg-[light-dark(#fff,var(--control-surface))]";
+
+type SortKey = keyof Requirement;
+type RequirementRow = { item: Requirement; index: number; key: string };
+const sortOptions: { value: SortKey; label: string }[] = [
+  { value: "name", label: "Persyaratan" },
+  { value: "instructions", label: "Petunjuk untuk Mahasiswa" },
+];
 
 type Action = { kind: "add" } | { kind: "edit" | "remove"; index: number };
 
@@ -49,35 +58,66 @@ function RequirementMenu({ name, onAction }: { name: string; onAction: (kind: "e
   </Menu.Root>;
 }
 
-function RequirementResults({ rows, offset, editable, action }: {
-  rows: Requirement[]; offset: number; editable: boolean;
+/**
+ * Sorting only changes the view, so every row keeps its index in the saved list.
+ * Names may repeat, so a repeat gets a number. The key stays with the row when others come and go.
+ */
+function requirementRows(list: Requirement[], sort: TableSort<SortKey> | undefined): RequirementRow[] {
+  const seen = new Map<string, number>();
+  const rows = list.map((item, index) => {
+    const count = seen.get(item.name) ?? 0;
+    seen.set(item.name, count + 1);
+    return { item, index, key: `${item.name}:${count}` };
+  });
+  if (!sort) return rows;
+  const direction = sort.desc ? -1 : 1;
+  return rows.sort((left, right) => direction * left.item[sort.id].localeCompare(right.item[sort.id], "id", { numeric: true }) || left.index - right.index);
+}
+
+const rowMotion = {
+  layout: "position",
+  initial: { opacity: 0, x: -12 },
+  animate: { opacity: 1, x: 0 },
+  exit: { opacity: 0, x: -12, transition: { duration: 0.15 } },
+  transition: { duration: 0.22, ease: [0.22, 1, 0.36, 1] },
+} as const;
+
+function RequirementResults({ rows, editable, action, listKey, sort, onSort }: {
+  listKey: string;
+  rows: RequirementRow[]; editable: boolean;
+  sort: TableSort<SortKey> | undefined;
+  onSort: (sort: TableSort<SortKey> | undefined) => void;
   action: (action: Action, trigger: HTMLButtonElement) => void;
 }) {
   const menu = (item: Requirement, index: number): ReactNode => editable
-    ? <RequirementMenu name={item.name} onAction={(kind, trigger) => action({ kind, index: offset + index }, trigger)} />
+    ? <RequirementMenu name={item.name} onAction={(kind, trigger) => action({ kind, index }, trigger)} />
     : null;
 
   return <AdminResults pending={false}
-    renderTable={() => <div className="rounded-md border bg-surface">
+    renderTable={() => <div className="data-table">
       <Table aria-label="Daftar persyaratan" className="table-fixed text-sm">
         <TableHeader>
           <TableRow>
-            <TableHead scope="col" className={`${headClass} w-[34%] whitespace-normal`}>Persyaratan</TableHead>
-            <TableHead scope="col" className={`${headClass} whitespace-normal`}>Petunjuk untuk Mahasiswa</TableHead>
+            {sortOptions.map(({ value, label }) => (
+              <SortHead key={value} id={value} sort={sort} onSort={onSort} resettable
+                className={`${headClass} whitespace-normal ${value === "name" ? "w-[34%]" : ""}`}>{label}</SortHead>
+            ))}
             {editable && <TableHead scope="col" className="w-14 px-1 text-xs"><span className="sr-only">Tindakan</span></TableHead>}
           </TableRow>
         </TableHeader>
         <TableBody>
-          {rows.map((item, index) => <TableRow key={offset + index}>
+          <AnimatePresence key={listKey} initial={false}>{rows.map(({ item, index, key }) => <motion.tr key={key} {...rowMotion} data-slot="table-row" className="border-b">
             <th scope="row" className="px-3 py-3 text-left align-top text-sm font-medium wrap-anywhere">{item.name}</th>
             <TableCell className="px-3 py-3 align-top wrap-anywhere whitespace-pre-line text-muted-foreground">{item.instructions}</TableCell>
             {editable && <TableCell className="p-1 text-center align-top">{menu(item, index)}</TableCell>}
-          </TableRow>)}
+          </motion.tr>)}</AnimatePresence>
         </TableBody>
       </Table>
     </div>}
-    renderCards={() => <ul aria-label="Daftar persyaratan" className="space-y-3">
-      {rows.map((item, index) => <AdminCard key={offset + index}>
+    renderCards={() => <div className="space-y-3">
+      <SortField id="requirement-sort" options={sortOptions} sort={sort} onSort={onSort} defaultLabel="Urutan tersimpan" />
+      <ul aria-label="Daftar persyaratan" className="space-y-3">
+      <AnimatePresence key={listKey} initial={false}>{rows.map(({ item, index, key }) => <AdminCard key={key} {...rowMotion}>
         <div className="flex items-start justify-between gap-2">
           <h3 className="min-w-0 text-sm font-medium wrap-anywhere">{item.name}</h3>
           {menu(item, index)}
@@ -86,8 +126,9 @@ function RequirementResults({ rows, offset, editable, action }: {
           <dt className="text-xs text-muted-foreground">Petunjuk untuk Mahasiswa</dt>
           <dd className="mt-1 text-sm wrap-anywhere whitespace-pre-line">{item.instructions}</dd>
         </dl>
-      </AdminCard>)}
-    </ul>}
+      </AdminCard>)}</AnimatePresence>
+      </ul>
+    </div>}
   />;
 }
 
@@ -96,6 +137,7 @@ export function YudisiumRequirements() {
   const [listPage, setListPage] = useState(1);
   const [periodId, setPeriodId] = useState("");
   const [unit, setUnit] = useState<VerifierUnit>("perpustakaan");
+  const [sort, setSort] = useState<TableSort<SortKey>>();
   const [editor, setEditor] = useState<Action>();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Requirement>({ name: "", instructions: "" });
@@ -104,6 +146,11 @@ export function YudisiumRequirements() {
   const [editorError, setEditorError] = useState("");
   const [validated, setValidated] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [removed, setRemoved] = useState<{ name: string; previous: Requirement[] }>();
+  const [undoing, setUndoing] = useState(false);
+  const [undoError, setUndoError] = useState("");
+  // Editing or changing the list on screen swaps it at once. Only added and removed rows move.
+  const [edits, setEdits] = useState(0);
   const request = useRef(false);
   const returnFocus = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -118,7 +165,7 @@ export function YudisiumRequirements() {
   const editable = Boolean(current.data && !current.data.locked);
   const canAdd = editable && list.length < REQUIREMENTS_PER_UNIT;
   const offset = (listPage - 1) * pageSize;
-  const visible = list.slice(offset, offset + pageSize);
+  const visible = requirementRows(list, sort).slice(offset, offset + pageSize);
   const removing = editor?.kind === "remove";
   const nameError = validated && !draft.name.trim();
   const instructionsError = validated && !draft.instructions.trim();
@@ -129,6 +176,8 @@ export function YudisiumRequirements() {
     const item = "index" in action ? list[action.index] : undefined;
     setDraft(item ?? { name: "", instructions: "" });
     setSaved(false);
+    setRemoved(undefined);
+    setUndoError("");
     setStale(false);
     setEditorError("");
     setValidated(false);
@@ -140,6 +189,42 @@ export function YudisiumRequirements() {
     setPeriodId(id);
     setListPage(1);
     setSaved(false);
+    setRemoved(undefined);
+    setUndoError("");
+  }
+
+  function putRequirements(requirements: Requirement[], expectedUpdatedAt: AdminRequirements["updatedAt"]) {
+    return fetch("/api/admin/yudisium-requirements", {
+      method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ periodId, unit, expectedUpdatedAt, requirements }),
+    });
+  }
+
+  async function undoRemove() {
+    if (request.current || !removed || !current.data || current.data.locked) return;
+    request.current = true;
+    setUndoing(true);
+    setUndoError("");
+    try {
+      const response = await putRequirements(removed.previous, current.data.updatedAt);
+      const body = await response.json();
+      if (response.ok) {
+        current.replace(body.data);
+        setRemoved(undefined);
+        heading.current?.focus();
+      } else if (response.status === 409 || response.status === 404) {
+        setRemoved(undefined);
+        setUndoError("Daftar sudah berubah, jadi penghapusan tidak bisa diurungkan. Tambahkan lagi secara manual.");
+        current.retry();
+      } else {
+        setUndoError(body.error?.message ?? "Penghapusan gagal diurungkan. Coba lagi.");
+      }
+    } catch {
+      setUndoError("Penghapusan gagal diurungkan. Coba lagi.");
+    } finally {
+      request.current = false;
+      setUndoing(false);
+    }
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -159,10 +244,7 @@ export function YudisiumRequirements() {
     setSaving(true);
     setEditorError("");
     try {
-      const response = await fetch("/api/admin/yudisium-requirements", {
-        method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ periodId, unit, expectedUpdatedAt: current.data.updatedAt, requirements }),
-      });
+      const response = await putRequirements(requirements, current.data.updatedAt);
       const body = await response.json();
       if (!response.ok) {
         if (response.status === 409 || response.status === 404) {
@@ -176,7 +258,9 @@ export function YudisiumRequirements() {
       }
       current.replace(body.data);
       setListPage((value) => Math.min(value, Math.max(1, Math.ceil(requirements.length / pageSize))));
-      setSaved(true);
+      if (removing) setRemoved({ name: draft.name, previous: list });
+      else setSaved(true);
+      if (editor.kind === "edit") setEdits((value) => value + 1);
       setOpen(false);
     } catch {
       setEditorError("Persyaratan gagal disimpan. Coba lagi.");
@@ -205,7 +289,7 @@ export function YudisiumRequirements() {
         </WorkspaceField>
         <WorkspaceField label="Unit Verifikator" htmlFor="requirement-unit">
           <WorkspaceCombobox id="requirement-unit" label="Unit Verifikator" value={unit} options={unitOptions} compact icon="unit"
-            onChange={(value) => { if (isValidVerifierUnit(value)) { setUnit(value); setListPage(1); setSaved(false); } }} />
+            onChange={(value) => { if (isValidVerifierUnit(value)) { setUnit(value); setListPage(1); setSaved(false); setRemoved(undefined); setUndoError(""); } }} />
         </WorkspaceField>
       </div>}
       <RequirementPager page={page} hasNext={periods.data.hasNext} label="Halaman pilihan periode"
@@ -225,7 +309,15 @@ export function YudisiumRequirements() {
         <AlertDescription>Persyaratan periode ini tidak dapat diubah.</AlertDescription>
       </Alert>}
       {saved && <DashboardAlert variant="success">Daftar persyaratan disimpan.</DashboardAlert>}
-      {list.length > 0 ? <RequirementResults rows={visible} offset={offset} editable={editable} action={start} /> : <Empty>
+      {removed && <DashboardAlert variant="success">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <span className="min-w-0 wrap-anywhere">“{removed.name}” dihapus.</span>
+          <WorkspaceButton small variant="outline" pending={undoing} onClick={() => void undoRemove()}>{!undoing && <Undo2 aria-hidden />}Urungkan</WorkspaceButton>
+        </div>
+      </DashboardAlert>}
+      {undoError && <DashboardAlert variant="error">{undoError}</DashboardAlert>}
+      {list.length > 0 ? <RequirementResults listKey={`${periodId}:${unit}:${listPage}:${edits}`} rows={visible} editable={editable} action={start}
+        sort={sort} onSort={(next) => { setSort(next); setListPage(1); }} /> : <Empty>
         <ClipboardList aria-hidden className="size-5 text-muted-foreground" />
         <EmptyTitle>Belum ada persyaratan</EmptyTitle>
         <EmptyDescription>{editable ? "Tambahkan persyaratan untuk unit ini." : "Unit ini belum memiliki persyaratan pada periode terpilih."}</EmptyDescription>
@@ -234,7 +326,11 @@ export function YudisiumRequirements() {
       <p className="text-xs text-muted-foreground" aria-live="polite">Showing {visible.length} of {list.length} requirements</p>
       <RequirementPager page={listPage} hasNext={offset + pageSize < list.length} label="Halaman persyaratan" onChange={setListPage} />
     </section>}
-    {!periodId && periods.data?.periods.length ? <p className="text-muted-foreground">Pilih periode untuk melihat daftar setiap unit.</p> : null}
+    {!periodId && periods.data?.periods.length ? <Empty>
+      <ClipboardList aria-hidden className="size-5 text-muted-foreground" />
+      <EmptyTitle>Pilih periode</EmptyTitle>
+      <EmptyDescription>Daftar persyaratan setiap unit akan tampil di sini.</EmptyDescription>
+    </Empty> : null}
 
     {editor && <Dialog.Root open={open} onOpenChange={(visible) => { if (!request.current) setOpen(visible); }}
       onOpenChangeComplete={(visible) => { if (!visible) setEditor(undefined); }}>

@@ -658,7 +658,7 @@ paths:
         - { name: role, in: query, schema: { type: string, enum: [mahasiswa, verifikator, admin] } }
         - { name: unit, in: query, schema: { type: string, enum: [perpustakaan, akademik, kaprodi, keuangan, laboratorium, kemahasiswaan] } }
         - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 100000, default: 1 } }
-        - { name: sort, in: query, schema: { type: string, enum: [name, email, role, unit, emailVerified, profileComplete, lastSignInAt, createdAt], default: name } }
+        - { name: sort, in: query, schema: { type: string, enum: [name, email, linkedProviders, role, unit, emailVerified, profileComplete, lastSignInAt, createdAt], default: name } }
         - { name: direction, in: query, schema: { type: string, enum: [asc, desc], default: asc } }
       responses:
         '200':
@@ -1021,6 +1021,14 @@ paths:
           required: false
           name: pageSize
           in: query
+        - schema:
+            type: string
+            enum: [student, period, files, status, waitingDays]
+            description: Tanpa sort, pengajuan yang menunggu tampil lebih dulu, dari yang paling lama diajukan.
+          required: false
+          name: sort
+          in: query
+        - { name: direction, in: query, schema: { type: string, enum: [asc, desc], default: asc } }
       responses:
         "200":
           description: Antrean, ringkasan, dan pagination.
@@ -2015,9 +2023,11 @@ paths:
       security: [{ sessionCookie: [] }]
       parameters:
         - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
+        - { name: sort, in: query, schema: { type: string, enum: [name, startsAt, endsAt, status], default: startsAt } }
+        - { name: direction, in: query, schema: { type: string, enum: [asc, desc], default: desc } }
       responses:
         '200':
-          description: Maksimal 20 periode dari yang terbaru.
+          description: Maksimal 20 periode. Tanpa sort, dimulai dari yang terbaru.
           content:
             application/json:
               schema:
@@ -2162,6 +2172,8 @@ paths:
         - { name: studyProgramCode, in: query, schema: { type: string, minLength: 1, maxLength: 64 } }
         - { name: status, in: query, schema: { type: string, enum: [menunggu, ditolak, lengkap] } }
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: sort, in: query, schema: { type: string, enum: [studentName, studyProgramCode, periodName, progress, overallStatus, submittedAt], default: submittedAt } }
+        - { name: direction, in: query, schema: { type: string, enum: [asc, desc], default: desc } }
       responses:
         '200':
           description: Daftar pengajuan lintas unit beserta status enam unit dan daftar periode.

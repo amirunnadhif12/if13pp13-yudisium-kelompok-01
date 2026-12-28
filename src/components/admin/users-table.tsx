@@ -3,12 +3,14 @@
 import { Root as Pagination } from "@animate-ui/react/primitives/pagination";
 import { Menu } from "@base-ui/react/menu";
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef, type SortingState } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, EllipsisVertical, Mail, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, EllipsisVertical, Mail, X } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { DashboardAlert } from "@/components/dashboard/dashboard-alert";
 import { useAuth } from "@/components/auth/auth-provider";
 import { GoogleMark } from "@/components/auth/google-mark";
 import { OverflowText, WorkspaceButton, WorkspaceCombobox, WorkspaceField, WorkspaceTooltip } from "@/components/dashboard/workspace-controls";
+import { MagneticAction, useRowMotion } from "@/components/dashboard/micro-motion";
+import { ariaSort, SortButton, SortField } from "@/components/dashboard/table-sort";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -29,6 +31,7 @@ const roleOptions = [{ value: "", label: "Semua peran" }, ...Object.entries(ADMI
 const unitOptions = [{ value: "", label: "Semua unit" }, ...VERIFIER_UNITS.map((value) => ({ value, label: VERIFIER_UNIT_LABELS[value] }))];
 const sortOptions = [
   { value: "name", label: "Nama pengguna" },
+  { value: "linkedProviders", label: "Metode masuk" },
   { value: "role", label: "Peran" },
   { value: "unit", label: "Unit" },
   { value: "lastSignInAt", label: "Terakhir masuk" },
@@ -119,7 +122,7 @@ const AccountCard = memo(function AccountCard({ user, onAction }: {
   onAction: (action: AccountAction) => void;
 }) {
   return (
-    <AdminCard>
+    <AdminCard data-row={user.id}>
       <div className="flex items-start justify-between gap-2">
         <AccountIdentity user={user} mobile />
         <AccountMenu user={user} onAction={onAction} mobile />
@@ -141,7 +144,7 @@ function accountColumns(onAction: (action: AccountAction) => void): ColumnDef<Ad
       cell: ({ row }) => <AccountIdentity user={row.original} />,
     },
     {
-      accessorKey: "linkedProviders", header: "Linked Accounts", size: 114, minSize: 105, enableSorting: false,
+      accessorKey: "linkedProviders", header: "Linked Accounts", size: 142, minSize: 132,
       cell: ({ row }) => <LinkedAccounts user={row.original} />,
     },
     {
@@ -294,6 +297,7 @@ function AdminUsersTable({ actorId }: { actorId: string }) {
     onSortingChange: (update) => { setPage(1); setSorting(update); },
   });
 
+  const rowMotion = useRowMotion(data?.page ?? 1);
   const activePages = data ? pageLinks(data.page, data.totalPages) : [];
   const emptyMessage = "Tidak ada akun yang cocok.";
 
@@ -318,10 +322,10 @@ function AdminUsersTable({ actorId }: { actorId: string }) {
             {pending && data && <><Spinner aria-hidden /><span className="sr-only sm:not-sr-only">Memperbarui hasil…</span></>}
           </span>
       }>
-        <CreateAccountDialog onCreated={() => {
+        <MagneticAction><CreateAccountDialog onCreated={() => {
           invalidate();
           notify({ variant: "success", title: "Akun ditambahkan." });
-        }} />
+        }} /></MagneticAction>
       </PageHeader>
       <div className="workspace-filters grid max-w-180 grid-cols-2 items-start gap-3 [--workspace-control:2.5rem] lg:grid-cols-[minmax(14rem,20rem)_minmax(8rem,11.25rem)_minmax(8rem,12.5rem)] pointer-coarse:[--workspace-control:2.75rem]">
         <div className="col-span-2 min-w-0 lg:col-span-1">
@@ -368,26 +372,22 @@ function AdminUsersTable({ actorId }: { actorId: string }) {
         </div>
       )}
       {(!error || data) && (
-        <AdminResults pending={pending} renderTable={() => (
-        <div className="min-w-0 rounded-md border">
+        <div ref={rowMotion}><AdminResults pending={pending} renderTable={() => (
+        <div className="data-table">
           <Table scrollLabel="Daftar akun" className="table-fixed text-sm" style={{ minWidth: table.getTotalSize() }}>
             <colgroup>{table.getVisibleLeafColumns().map((column) => <col key={column.id} style={{ width: column.getSize() }} />)}</colgroup>
             <TableHeader>
               {table.getHeaderGroups().map((group) => <TableRow key={group.id}>
                 {group.headers.map((header) => {
                   const sorted = header.column.getIsSorted();
-                  const SortIcon = sorted === "asc" ? ArrowUp : sorted === "desc" ? ArrowDown : ArrowUpDown;
                   const label = String(header.column.columnDef.header);
                   const min = header.column.columnDef.minSize ?? 90;
                   const max = header.column.columnDef.maxSize ?? 480;
                   return (
-                    <TableHead key={header.id} scope="col" aria-sort={sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : undefined}
-                      className={`h-9 py-0 pr-2 pl-2 text-xs text-muted-foreground ${header.id === "actions" ? "sticky right-0 z-10 bg-surface" : "relative"}`}>
+                    <TableHead key={header.id} scope="col" aria-sort={ariaSort(sorted)}
+                      className={`h-9 py-0 pr-2 pl-2 text-xs text-muted-foreground ${header.id === "actions" ? "sticky right-0 z-10 bg-inherit" : "relative"}`}>
                       {header.column.getCanSort() ? (
-                        <WorkspaceButton variant="ghost" small onClick={header.column.getToggleSortingHandler()} aria-label={`Urutkan ${label.toLowerCase()}`}
-                          className="max-w-full justify-start gap-1 px-1 text-xs text-muted-foreground">
-                          {label}<SortIcon aria-hidden />
-                        </WorkspaceButton>
+                        <SortButton label={label} sorted={sorted} onClick={header.column.getToggleSortingHandler()} />
                       ) : <span className={header.id === "actions" ? "sr-only" : "px-1"}>{label}</span>}
                       {header.column.getCanResize() && (
                         <div role="separator" tabIndex={0} aria-orientation="vertical" aria-label={`Ubah lebar kolom ${label.toLowerCase()}`}
@@ -412,8 +412,8 @@ function AdminUsersTable({ actorId }: { actorId: string }) {
               ))}
               {data?.users.length === 0 && <TableRow><TableCell colSpan={columns.length} className="p-5 text-center text-muted-foreground">{emptyMessage}</TableCell></TableRow>}
               {table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
-                  {row.getVisibleCells().map((cell) => <TableCell key={cell.id} className={cell.column.id === "actions" ? "sticky right-0 z-10 bg-surface px-2 text-right" : "px-3 py-2 whitespace-normal"}>
+                <TableRow key={row.id} data-row={row.id}>
+                  {row.getVisibleCells().map((cell) => <TableCell key={cell.id} className={cell.column.id === "actions" ? "sticky right-0 z-10 bg-inherit px-2 text-right" : "px-3 py-2 whitespace-normal"}>
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}
                   </TableCell>)}
                 </TableRow>
@@ -423,30 +423,10 @@ function AdminUsersTable({ actorId }: { actorId: string }) {
         </div>
         )} renderCards={() => (
           <div className="space-y-3">
-            <div className="workspace-filters max-w-xs [--workspace-control:2.75rem]">
-              <WorkspaceField label="Urutkan" htmlFor="admin-user-sort" action={
-                <WorkspaceTooltip label={currentSort?.desc ? "Urutan menurun" : "Urutan menaik"} trigger={
-                  <WorkspaceButton variant="outline" className="size-11 shrink-0" aria-label="Urutan menurun"
-                    aria-pressed={currentSort?.desc ?? false}
-                    onClick={() => table.setSorting([{ id: currentSort?.id ?? "name", desc: !currentSort?.desc }])}>
-                    {currentSort?.desc ? <ArrowDown aria-hidden /> : <ArrowUp aria-hidden />}
-                  </WorkspaceButton>
-                } />
-              }>
-                <WorkspaceCombobox
-                  id="admin-user-sort"
-                  mobileFilter
-                  label="Urutkan pengguna"
-                  value={currentSort?.id ?? "name"}
-                  options={sortOptions}
-                  onChange={(id) => {
-                    if (id && id !== currentSort?.id) table.setSorting([{ id, desc: false }]);
-                  }}
-                />
-              </WorkspaceField>
-            </div>
+            <SortField id="admin-user-sort" options={sortOptions} sort={currentSort}
+              onSort={(sort) => { if (sort) table.setSorting([sort]); }} />
             {!data ? <AdminCardSkeletons /> : data.users.length === 0 ? (
-              <p className="rounded-lg border p-5 text-center text-sm text-muted-foreground">{emptyMessage}</p>
+              <p className="rounded-lg border bg-surface p-5 text-center text-sm text-muted-foreground">{emptyMessage}</p>
             ) : (
               <ul aria-label="Daftar akun" className="admin-card-list space-y-3 [--admin-card-estimate:10rem]" role="list">
                 {data.users.map((user) => (
@@ -455,7 +435,7 @@ function AdminUsersTable({ actorId }: { actorId: string }) {
               </ul>
             )}
           </div>
-        )} />
+        )} /></div>
       )}
       {pending && !data && <p role="status" className="sr-only">Memuat daftar akun…</p>}
       {data && (

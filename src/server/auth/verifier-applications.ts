@@ -3,6 +3,7 @@ import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { APPLICATION_UNIT_STATUSES, APPLICATION_VERIFICATION_EVENT_TYPES } from "../../lib/admin-applications";
 import { STUDENT_DOCUMENT_ALLOWED_MIME_TYPES } from "../../lib/student-applications";
+import { SORT_DIRECTIONS, VERIFIER_QUEUE_SORT_FIELDS } from "../../lib/table-sort";
 import type { Database } from "../db";
 import { applicationRequirementReviews as itemReviews, applicationDocuments as documents, applicationUnitReviews as reviews, applicationVerificationEvents as events, users, yudisiumApplications as applications, yudisiumPeriods as periods } from "../db/schema";
 import { isYudisiumPeriodOpen } from "../yudisium/period-status";
@@ -26,6 +27,8 @@ export const verifierApplicationsQuery = z.strictObject({
   periodId: id.optional(),
   page: z.coerce.number().int().min(1).max(10000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  sort: z.enum(VERIFIER_QUEUE_SORT_FIELDS).optional().describe("Tanpa sort, pengajuan yang menunggu tampil lebih dulu, dari yang paling lama diajukan."),
+  direction: z.enum(SORT_DIRECTIONS).default("asc"),
 });
 export const verifierApplicationDetailQuery = z.strictObject({ applicationId: id });
 export const verifierDecisionInput = z.strictObject({
@@ -148,16 +151,27 @@ export function createVerifierApplicationRoutes(db: Database, config: AuthConfig
       pagination.totalItems = totalItems;
       pagination.totalPages = Math.ceil(totalItems / pageSize);
 
+      const requiredFiles = sql<number>`jsonb_array_length(coalesce(${applications.requirementsSnapshot} -> ${scope.unit}::text, '[]'::jsonb))`;
+      const sortFields = {
+        student: sql`lower(${users.name})`,
+        period: sql`lower(${periods.name})`,
+        files: sql`(select count(*) from ${documents} where ${documents.applicationId} = ${applications.id} and ${documents.unit} = ${scope.unit})::numeric / nullif(${requiredFiles}, 0)`,
+        status: sql`array_position(array['menunggu', 'disetujui', 'ditolak'], ${reviews.status})`,
+        waitingDays: verifierWaitingDays,
+      };
+      const order = query.sort
+        ? sql`${sortFields[query.sort]} ${query.direction === "desc" ? sql`desc` : sql`asc`} nulls last`
+        : sql`case when ${reviews.status} = 'menunggu' then 0 else 1 end`;
       const rows = await db.select({
         applicationId: applications.id, submittedAt: applications.submittedAt,
         student: { name: users.name, nim: users.nim, studyProgramCode: users.studyProgramCode },
         period: { id: periods.id, name: periods.name },
         status: reviews.status, waitingDays: verifierWaitingDays,
-        requiredFilesCount: sql<number>`jsonb_array_length(coalesce(${applications.requirementsSnapshot} -> ${scope.unit}::text, '[]'::jsonb))`,
+        requiredFilesCount: requiredFiles,
       }).from(applications).innerJoin(users, eq(users.id, applications.studentId))
         .innerJoin(reviews, unitReview).innerJoin(periods, eq(periods.id, applications.periodId))
         .where(and(base, filters))
-        .orderBy(sql`case when ${reviews.status} = 'menunggu' then 0 else 1 end`, applications.submittedAt, applications.id)
+        .orderBy(order, applications.submittedAt, applications.id)
         .limit(pageSize).offset((page - 1) * pageSize);
 
       const files = rows.length ? await db.select({

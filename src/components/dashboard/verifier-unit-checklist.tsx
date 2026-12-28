@@ -5,7 +5,7 @@ import { ArrowLeft, ArrowRight, CheckCircle2, Check, AlertCircle, RotateCcw, Eye
 import { useReducedMotion } from "motion/react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,7 @@ import {
 } from "./verifier-applications-data";
 import { DecisionDialog, type DecisionChoice } from "./verifier-decision-dialog";
 import { ActionStatusBadge, FileProgress, VerifierLoadError, VerifierQueue, WaitingDays } from "./verifier-queue";
+import { slideChildren } from "./micro-motion";
 import { PageHeader } from "./page-header";
 import { WorkspaceTooltip } from "./workspace-controls";
 
@@ -58,7 +59,7 @@ function DecisionHistory({ events }: { events: VerifierDetail["decisionHistory"]
     </ol>;
   }
 
-  return <section aria-labelledby="verifier-decision-history" className="space-y-1 border-t border-hairline pt-3">
+  return <section aria-labelledby="verifier-decision-history" className="space-y-1 rounded-xl border bg-surface p-4 shadow-card sm:p-6">
     <h3 id="verifier-decision-history" className="text-base font-semibold">Riwayat Keputusan Unit</h3>
     {events.length ? entries(events.slice(0, 5), 1) : <p className="text-sm text-muted-foreground">Belum ada riwayat keputusan.</p>}
     {events.length > 5 && <Collapsible.Root open={expanded} onOpenChange={setExpanded}>
@@ -168,7 +169,7 @@ function ChecklistDetail({ unitLabel, query, filters, denied, onBack, onSaved, o
         {next.pending && <span role="status" className="text-xs text-muted-foreground">Memeriksa antrean berikutnya?</span>}
         {next.error && !next.pending && <Button variant="outline" size="sm" onClick={next.retry}>Coba lagi</Button>}
       </div>}
-      <section aria-labelledby="verifier-document-list" className="space-y-2">
+      <section aria-labelledby="verifier-document-list" className="space-y-2 rounded-xl border bg-surface p-4 shadow-card sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 id="verifier-document-list" className="text-base font-semibold">Checklist persyaratan unit</h3>
           {data.checklist.length > 0 && <FileProgress uploaded={uploadedCount} total={data.checklist.length} />}
@@ -179,7 +180,7 @@ function ChecklistDetail({ unitLabel, query, filters, denied, onBack, onSaved, o
         {mutationError && <p role="alert" className="text-sm text-destructive">{mutationError}</p>}
         <Separator />
         {!data.checklist.length ? <Empty><EmptyTitle>Unit ini tidak memiliki persyaratan.</EmptyTitle></Empty> :
-          <ul className="divide-y divide-hairline">
+          <ul className="-mb-3 divide-y divide-hairline">
             {data.checklist.map((item, index) => {
               const file = item.document;
               return <li key={file?.id ?? index} className="space-y-2 py-3">
@@ -195,9 +196,9 @@ function ChecklistDetail({ unitLabel, query, filters, denied, onBack, onSaved, o
                   {file && <Button variant="outline" size="sm" className="min-h-11 md:min-h-8" aria-label={`Pratinjau ${file.fileName}`} onClick={(event) => { markViewed(`${application.applicationId}:${file.id}`); setPreview({ document: file, trigger: event.currentTarget }); }}><Eye aria-hidden /> Pratinjau</Button>}
                   {file && data.capabilities.lockReason !== "completed" && <span aria-hidden className="hidden h-5 w-px bg-border sm:block" />}
                   {data.capabilities.lockReason !== "completed" && <div className="flex min-w-0 flex-wrap gap-2">
-                    <Button variant="outline" size="sm" className={cn("min-h-11 rounded-md text-sm font-medium md:min-h-8", item.review.status === "disetujui" ? "border-emerald-700 bg-emerald-700 text-white hover:bg-emerald-800 hover:text-white dark:border-emerald-600 dark:bg-emerald-700 dark:text-white dark:hover:bg-emerald-600" : "border-border bg-background text-foreground hover:bg-muted")} aria-pressed={item.review.status === "disetujui"} disabled={mutatingIndex === item.requirementIndex} pending={mutatingIndex === item.requirementIndex} onClick={() => { if (item.review.status !== "disetujui") void updateItem(item.requirementIndex, "disetujui"); }}><Check aria-hidden strokeWidth={2.25} className={item.review.status === "disetujui" ? "text-white" : undefined} /> Sesuai</Button>
-                    <Button variant="outline" size="sm" className={cn("min-h-11 rounded-md text-sm font-medium md:min-h-8", item.review.status === "ditolak" ? "border-rose-700 bg-rose-700 text-white hover:bg-rose-800 hover:text-white dark:border-rose-600 dark:bg-rose-700 dark:text-white dark:hover:bg-rose-600" : "border-border bg-background text-foreground hover:bg-muted")} aria-pressed={item.review.status === "ditolak"} disabled={mutatingIndex === item.requirementIndex} onClick={(event) => setFallback({ index: item.requirementIndex, trigger: event.currentTarget })}><AlertCircle aria-hidden className={item.review.status === "ditolak" ? "text-white" : undefined} /> Revisi</Button>
-                    {item.review.status !== "menunggu" && <Button variant="ghost" size="icon-sm" className="min-h-11 min-w-11 md:min-h-8 md:min-w-8" title="Kembalikan ke belum diperiksa" aria-label="Kembalikan ke belum diperiksa" disabled={mutatingIndex === item.requirementIndex} onClick={() => updateItem(item.requirementIndex, "menunggu")}><RotateCcw aria-hidden /></Button>}
+                    <Button variant="outline" size="sm" className={cn("min-h-11 rounded-md text-sm font-medium md:min-h-8", item.review.status === "disetujui" ? "border-emerald-700 bg-emerald-700 text-white hover:bg-emerald-800 hover:text-white dark:border-emerald-600 dark:bg-emerald-700 dark:text-white dark:hover:bg-emerald-600" : "border-border bg-control-surface text-foreground hover:bg-muted")} aria-pressed={item.review.status === "disetujui"} disabled={mutatingIndex === item.requirementIndex} pending={mutatingIndex === item.requirementIndex} onClick={() => { if (item.review.status !== "disetujui") void updateItem(item.requirementIndex, "disetujui"); }}><Check aria-hidden strokeWidth={2.25} className={item.review.status === "disetujui" ? "text-white" : undefined} /> Sesuai</Button>
+                    <Button variant="outline" size="sm" className={cn("min-h-11 rounded-md text-sm font-medium md:min-h-8", item.review.status === "ditolak" ? "border-rose-700 bg-rose-700 text-white hover:bg-rose-800 hover:text-white dark:border-rose-600 dark:bg-rose-700 dark:text-white dark:hover:bg-rose-600" : "border-border bg-control-surface text-foreground hover:bg-muted")} aria-pressed={item.review.status === "ditolak"} disabled={mutatingIndex === item.requirementIndex} onClick={(event) => setFallback({ index: item.requirementIndex, trigger: event.currentTarget })}><AlertCircle aria-hidden className={item.review.status === "ditolak" ? "text-white" : undefined} /> Revisi</Button>
+                    {item.review.status !== "menunggu" && <Button variant="ghost" size="icon-sm" className="min-h-11 w-auto min-w-11 gap-0 md:min-h-8 md:min-w-8" aria-label="Batalkan penilaian, kembalikan ke belum diperiksa" disabled={mutatingIndex === item.requirementIndex} onClick={() => updateItem(item.requirementIndex, "menunggu")}><RotateCcw aria-hidden /><span className="grid grid-cols-[0fr] motion-safe:transition-[grid-template-columns] motion-safe:duration-200 group-focus-visible/button:grid-cols-[1fr] pointer-fine:group-hover/button:grid-cols-[1fr]"><span className="overflow-hidden whitespace-nowrap"><span className="px-2">Batalkan penilaian</span></span></span></Button>}
                   </div>}
                 </div>
               </li>;
@@ -237,6 +238,14 @@ export function VerifierUnitChecklist({ unit }: { unit: VerifierUnit }) {
   const queueScroll = useRef(0);
   const fromQueue = useRef(false);
 
+  const main = useRef<HTMLElement>(null);
+  const shown = useRef(selected);
+  useLayoutEffect(() => {
+    if (shown.current === selected) return;
+    shown.current = selected;
+    slideChildren(main.current?.querySelector(selected ? ":scope > section" : ":scope > div") ?? null, selected ? 1 : -1);
+  }, [selected]);
+
   useEffect(() => { if (user?.id) restoreVerifierReturn(user.id); }, [user?.id]);
 
   useEffect(() => {
@@ -265,7 +274,7 @@ export function VerifierUnitChecklist({ unit }: { unit: VerifierUnit }) {
   const unitLabel = VERIFIER_UNIT_LABELS[unit];
   return <DashboardShell path={user?.nextPath ?? "/dashboard"} title={unitLabel} role="Verifikator"
     detailLabel={selected ? (denied ? undefined : query.data?.student.name) ?? "Detail pengajuan" : undefined}>
-    <main className="min-w-0 space-y-6 px-4 py-6">
+    <main ref={main} className="min-w-0 space-y-6 px-4 py-6">
     <div hidden={Boolean(selected)}>
       <div className="mb-6"><PageHeader title={unitLabel} description="Periksa berkas mahasiswa dan tetapkan keputusan unit." /></div>
       <VerifierQueue key={unit} filters={filters} revision={revision} onOpen={(id, element) => {

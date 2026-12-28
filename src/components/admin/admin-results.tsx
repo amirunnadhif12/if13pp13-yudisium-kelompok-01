@@ -1,5 +1,6 @@
 "use client";
 
+import { motion, type HTMLMotionProps } from "motion/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -40,8 +41,8 @@ export function AdminResults({ pending, renderTable, renderCards }: {
   );
 }
 
-export function AdminCard({ children }: { children: ReactNode }) {
-  return <li className="min-w-0 space-y-3 rounded-xl border bg-surface p-4 shadow-card">{children}</li>;
+export function AdminCard(props: HTMLMotionProps<"li"> & { "data-row"?: string }) {
+  return <motion.li {...props} className="min-w-0 space-y-3 rounded-xl border bg-surface p-4 shadow-card" />;
 }
 
 export const adminCardFields = "grid min-w-0 grid-cols-2 items-start gap-3";

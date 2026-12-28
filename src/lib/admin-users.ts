@@ -8,7 +8,7 @@ export const ADMIN_SEARCH_MIN_LENGTH = 3;
 export function normalizeAdminSearch(value: string) {
   return value.trim().toLowerCase();
 }
-export const ADMIN_USER_SORT_FIELDS = ["name", "email", "role", "unit", "emailVerified", "profileComplete", "lastSignInAt", "createdAt"] as const;
+export const ADMIN_USER_SORT_FIELDS = ["name", "email", "linkedProviders", "role", "unit", "emailVerified", "profileComplete", "lastSignInAt", "createdAt"] as const;
 export const ADMIN_LINKED_PROVIDERS = ["credential", "google"] as const;
 export type AdminLinkedProvider = (typeof ADMIN_LINKED_PROVIDERS)[number];
 

@@ -9,7 +9,7 @@ import { Root as Pagination } from "@animate-ui/react/primitives/pagination";
 import { SlidingNumber } from "@animate-ui/react/primitives/texts/sliding-number";
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { CheckCircle2, ChevronDown, CircleX, Clock, Search, SlidersHorizontal, X } from "lucide-react";
-import { useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Alert } from "@/components/ui/alert";
@@ -20,11 +20,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import type { TableSort, VerifierQueueSortField } from "@/lib/table-sort";
 import { cn } from "@/lib/utils";
 import {
   listUrl, queueStatuses, rememberVerifierReturn, shimmer, updateQueueUrl, useVerifierData,
   type QueueFilters, type QueueStatus, type UnitStatus, type VerifierList, type VerifierRequestError,
 } from "./verifier-applications-data";
+import { highlightSpring, useRowMotion } from "./micro-motion";
+import { SortField, SortHead } from "./table-sort";
 import { WorkspaceTooltip } from "./workspace-controls";
 
 const labels = { all: "Total", menunggu: "Menunggu", disetujui: "Disetujui", ditolak: "Ditolak" };
@@ -33,7 +36,14 @@ const statusStyle = {
   disetujui: { icon: CheckCircle2, className: "bg-verified-surface text-verified-text" },
   ditolak: { icon: CircleX, className: "bg-rejected-surface text-rejected-text" },
 };
-const defaultFilters: QueueFilters = { q: "", status: "all", periodId: "", page: 1, pageSize: "20" };
+const defaultFilters: QueueFilters = { q: "", status: "all", periodId: "", page: 1, pageSize: "20", sort: "", direction: "asc" };
+const sortColumns: { value: VerifierQueueSortField; label: string; className: string }[] = [
+  { value: "student", label: "Mahasiswa / NIM", className: "w-[19%]" },
+  { value: "period", label: "Periode", className: "w-[13%]" },
+  { value: "files", label: "Progres berkas", className: "w-[13%] text-center" },
+  { value: "status", label: "Status", className: "w-[23%]" },
+  { value: "waitingDays", label: "Lama menunggu", className: "w-[14%] text-center" },
+];
 const statusOptions = queueStatuses.map((value) => ({ value, label: value === "all" ? "Semua" : labels[value] }));
 
 export function ActionStatusBadge({ status }: { status: UnitStatus }) {
@@ -192,6 +202,10 @@ export function VerifierQueue({ filters, revision, onOpen }: {
   const resettable = Boolean(filters.q || filters.periodId || filters.status !== "all");
   const rows = data?.items ?? [];
   const pagination = data?.pagination;
+  const sort = filters.sort ? { id: filters.sort, desc: filters.direction === "desc" } : undefined;
+  const changeSort = (next: TableSort<VerifierQueueSortField> | undefined) =>
+    updateQueueUrl({ sort: next?.id ?? "", direction: next?.desc ? "desc" : "asc", page: 1 });
+  const rowMotion = useRowMotion(pagination?.page ?? 1);
 
   useEffect(() => {
     const cancelSearch = () => clearTimeout(timer.current);
@@ -240,9 +254,11 @@ export function VerifierQueue({ filters, revision, onOpen }: {
         className="relative hidden grid-cols-4 gap-1 rounded-lg bg-muted p-1 md:grid">
         {queueStatuses.map((status) => {
           const count = data?.summary[status === "all" ? "total" : status];
-          return <Tabs.Tab value={status} key={status} className="control-focus relative flex min-w-0 cursor-pointer items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground data-active:bg-[light-dark(#fff,oklch(0.38_0.04_260))] data-active:text-foreground data-active:shadow-card">
-            <span>{labels[status]}</span>
-            <span className="font-semibold tabular-nums">
+          return <Tabs.Tab value={status} key={status} className="control-focus relative flex min-w-0 cursor-pointer items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground data-active:text-foreground">
+            {filters.status === status && <motion.span aria-hidden layoutId="queue-status" layoutDependency={status} transition={highlightSpring}
+              className="absolute inset-0 rounded-md bg-[light-dark(#fff,oklch(0.38_0.04_260))] shadow-card" />}
+            <span className="relative">{labels[status]}</span>
+            <span className="relative font-semibold tabular-nums">
               {count === undefined ? <Skeleton className={cn(shimmer, "h-4 w-5 motion-safe:animate-none")} />
                 : reduced ? count : <SlidingNumber number={count} initiallyStable transition={{ duration: 0.2, bounce: 0 }} />}
             </span>
@@ -256,7 +272,7 @@ export function VerifierQueue({ filters, revision, onOpen }: {
           <div className="relative md:mt-1">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
             <Input ref={searchInput} id="verifier-queue-search" type="search" placeholder="Cari nama atau NIM" value={search} maxLength={100}
-              className="min-h-11 pr-11 pl-8 md:min-h-8 md:pr-9 md:text-sm [&::-webkit-search-cancel-button]:appearance-none"
+              className="min-h-11 bg-control-surface pr-11 pl-8 md:min-h-8 md:pr-9 md:text-sm [&::-webkit-search-cancel-button]:appearance-none"
               onChange={(event) => {
                 const value = event.target.value;
                 clearTimeout(timer.current);
@@ -285,7 +301,7 @@ export function VerifierQueue({ filters, revision, onOpen }: {
       </div>
       {filters.periodId && <div className="md:hidden"><PeriodBadge selected /></div>}
 
-      <Tabs.Panel value={filters.status} render={<div />} className="min-w-0 space-y-3" aria-busy={queue.pending}>
+      <Tabs.Panel value={filters.status} render={<div ref={rowMotion} />} className="min-w-0 space-y-3" aria-busy={queue.pending}>
         {queue.pending && <span className="sr-only" role="status">Memuat antrean…</span>}
         {queue.pending && !data && <div className="grid gap-2" aria-hidden>{[0, 1, 2].map((index) => <Skeleton key={index} className={cn(shimmer, "h-24 motion-safe:animate-none md:h-12")} />)}</div>}
         {queue.error && !queue.pending && <VerifierLoadError error={queue.error} queue retry={queue.retry} />}
@@ -294,19 +310,17 @@ export function VerifierQueue({ filters, revision, onOpen }: {
           {data.summary.total > 0 && resettable && <Button variant="outline" onClick={() => { clearTimeout(timer.current); setDraft({ source: "", value: "" }); updateQueueUrl(defaultFilters); }}>Reset filter</Button>}
         </Empty>}
         {rows.length > 0 && <>
-          <div className="hidden rounded-md border border-hairline md:block">
+          <div className="data-table hidden md:block">
             <Table className="table-fixed text-sm">
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-[19%] whitespace-normal">Mahasiswa / NIM</TableHead>
-                  <TableHead className="w-[13%]">Periode</TableHead>
-                  <TableHead className="w-[13%] text-center whitespace-normal">Progres berkas</TableHead>
-                  <TableHead className="w-[23%]">Status</TableHead>
-                  <TableHead className="w-[12%] text-center whitespace-normal">Lama menunggu</TableHead>
-                  <TableHead className="w-[20%] text-center">Aksi</TableHead>
+                  {sortColumns.map(({ value, label, className }) => (
+                    <SortHead key={value} id={value} sort={sort} onSort={changeSort} resettable className={cn("whitespace-normal", className)}>{label}</SortHead>
+                  ))}
+                  <TableHead className="w-[18%] text-center text-xs text-muted-foreground">Aksi</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>{rows.map((row) => <TableRow key={row.applicationId} className="border-hairline">
+              <TableBody>{rows.map((row) => <TableRow key={row.applicationId} data-row={row.applicationId} className="border-hairline">
                 <TableCell className="whitespace-normal"><StudentIdentity student={row.student} /></TableCell>
                 <TableCell className="whitespace-normal wrap-anywhere">{row.period.name}</TableCell>
                 <TableCell className="text-center whitespace-normal"><FileProgress uploaded={row.uploadedFilesCount} total={row.requiredFilesCount} /></TableCell>
@@ -316,8 +330,11 @@ export function VerifierQueue({ filters, revision, onOpen }: {
               </TableRow>)}</TableBody>
             </Table>
           </div>
+          <div className="md:hidden">
+            <SortField id="verifier-queue-sort" options={sortColumns} sort={sort} onSort={changeSort} defaultLabel="Urutan antrean" />
+          </div>
           <ul className="grid min-w-0 gap-3 md:hidden" aria-label="Daftar pengajuan">
-            {rows.map((row) => <li key={row.applicationId} className="min-w-0 space-y-2 rounded-xl border border-hairline bg-surface p-4 text-sm shadow-card">
+            {rows.map((row) => <li key={row.applicationId} data-row={row.applicationId} className="min-w-0 space-y-2 rounded-xl border border-hairline bg-surface p-4 text-sm shadow-card">
               <div className="grid grid-cols-2 items-start gap-2">
                 <StudentIdentity student={row.student} />
                 <div className="min-w-0 justify-self-end"><ActionStatusBadge status={row.status} /></div>

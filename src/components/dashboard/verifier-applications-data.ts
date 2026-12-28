@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { z } from "zod";
+import { VERIFIER_QUEUE_SORT_FIELDS, type VerifierQueueSortField } from "@/lib/table-sort";
 import type { verifierApplicationDetailResponse, verifierApplicationsResponse, verifierDecisionResponse, verifierRequirementReviewResponse } from "@/server/auth/verifier-applications";
 
 export type VerifierList = z.infer<typeof verifierApplicationsResponse>;
@@ -11,7 +12,7 @@ export type VerifierRequirementReview = z.infer<typeof verifierRequirementReview
 export type UnitStatus = VerifierDetail["application"]["unitStatus"];
 export type QueueStatus = UnitStatus | "all";
 export type PageSize = "10" | "20" | "50";
-export type QueueFilters = { q: string; status: QueueStatus; periodId: string; page: number; pageSize: PageSize };
+export type QueueFilters = { q: string; status: QueueStatus; periodId: string; page: number; pageSize: PageSize; sort: VerifierQueueSortField | ""; direction: "asc" | "desc" };
 
 export const verifierApplicationsEndpoint = "/api/verifiers/applications";
 export const pageSizes = ["10", "20", "50"] as const;
@@ -52,6 +53,8 @@ export function readQueueFilters(params: Pick<URLSearchParams, "get">): QueueFil
     periodId: params.get("periodId")?.trim() ?? "",
     page: Number.isInteger(page) && page >= 1 && page <= 10000 ? page : 1,
     pageSize: pageSizes.find((value) => value === pageSize) ?? "20",
+    sort: VERIFIER_QUEUE_SORT_FIELDS.find((value) => value === params.get("sort")) ?? "",
+    direction: params.get("direction") === "desc" ? "desc" : "asc",
   };
 }
 
@@ -59,13 +62,17 @@ export function listUrl(filters: QueueFilters) {
   const params = new URLSearchParams({ status: filters.status, page: String(filters.page), pageSize: filters.pageSize });
   if (filters.q) params.set("q", filters.q);
   if (filters.periodId) params.set("periodId", filters.periodId);
+  if (filters.sort) {
+    params.set("sort", filters.sort);
+    params.set("direction", filters.direction);
+  }
   return `${verifierApplicationsEndpoint}?${params}`;
 }
 
 export function updateQueueUrl(change: Partial<QueueFilters>, replace = false) {
   const url = new URL(location.href);
   for (const [key, value] of Object.entries(change)) {
-    if (!value || (key === "status" && value === "all") || (key === "page" && value === 1) || (key === "pageSize" && value === "20")) {
+    if (!value || (key === "status" && value === "all") || (key === "page" && value === 1) || (key === "pageSize" && value === "20") || (key === "direction" && value === "asc")) {
       url.searchParams.delete(key);
     } else {
       url.searchParams.set(key, String(value));
