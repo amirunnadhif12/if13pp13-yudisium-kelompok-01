@@ -14,7 +14,14 @@ import { requireSession } from "./require-session";
 import type { SessionService } from "./session";
 import { signUpInput } from "./validation";
 
+const linkedProviders = sql<AdminLinkedProvider[]>`array(
+  select ${authAccounts.providerId} from ${authAccounts}
+  where ${authAccounts.userId} = ${sql.identifier(getTableName(users))}.${sql.identifier(users.id.name)}
+    and ${inArray(authAccounts.providerId, ADMIN_LINKED_PROVIDERS)}
+  order by ${authAccounts.providerId}
+)`;
 const sortFields = {
+  linkedProviders: sql`nullif(${linkedProviders}, '{}')`,
   name: sql`lower(${users.name})`,
   email: sql`lower(${users.email})`,
   role: users.role,
@@ -141,12 +148,7 @@ export function createAdminUserRoutes(db: Database, config: AuthConfig, auth: Se
         db.with(totals).select({
           ...selection, createdAt: users.createdAt, lastSignInAt: users.lastSignInAt,
           total: sql`(select total from ${totals})`.mapWith(Number),
-          linkedProviders: sql<AdminLinkedProvider[]>`array(
-            select ${authAccounts.providerId} from ${authAccounts}
-            where ${authAccounts.userId} = ${sql.identifier(getTableName(users))}.${sql.identifier(users.id.name)}
-              and ${inArray(authAccounts.providerId, ADMIN_LINKED_PROVIDERS)}
-            order by ${authAccounts.providerId}
-          )`,
+          linkedProviders,
         }).from(users).where(where)
           .orderBy(order, asc(users.id)).limit(size).offset((pageNum - 1) * size);
 

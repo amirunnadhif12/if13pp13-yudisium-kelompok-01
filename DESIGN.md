@@ -147,6 +147,45 @@ Portal SIYudisium memakai kepadatan **Extra Compact** dengan tema terang dan gel
 
 Prinsip ketelitian spasi, garis pemisah, dan penggunaan aksen diadaptasi dari [referensi Linear](public/assets/linear-reference/design-linear.md). Gunakan [aset identitas SIYudisium](public/assets/logo-siyudisium.svg) sebagai rujukan logo. Akses dan cakupan data mengikuti [matriks RBAC](docs/backend/rbac-matrix.md).
 
+## Dashboard portal
+
+Bagian ini berlaku untuk `/dashboard/admin`, `/dashboard/settings`, `/dashboard/mahasiswa`, dan `/dashboard/verifikator/[unit]`, dan mengalahkan aturan workspace lain di dokumen ini bila berbeda. Halaman autentikasi, onboarding, dan `/auth/link` tetap memakai palet merah dan skala sebelumnya.
+
+Acuan visualnya adalah template [shadcn-admin](https://github.com/satnaing/shadcn-admin). Nilai warna dan radius diambil dari `src/styles/theme.css` template, lalu ditulis di `src/app/globals.css` pada blok `html:has([data-dashboard-ui])`. Atribut itu dipasang `DashboardShell`, sehingga token kembali ke nilai semula saat pengguna keluar dari dashboard.
+
+| Token | Terang | Gelap |
+| --- | --- | --- |
+| Latar | `oklch(0.968 0.007 247.896)` | `oklch(0.129 0.042 264.695)` |
+| Teks | `oklch(0.208 0.042 265.755)` | `oklch(0.984 0.003 247.858)` |
+| Primary | `oklch(0.208 0.042 265.755)` | `oklch(0.929 0.013 255.508)` |
+| Card | `oklch(1 0 0)` | `oklch(0.17 0.04 264.695)` |
+| Menu dan dialog | `oklch(1 0 0)` | `oklch(0.24 0.04 264.695)` |
+| Secondary, menu aktif, hover | `oklch(0.945 0.011 250)` | `oklch(0.29 0.041 260.031)` |
+| Garis | `oklch(0.915 0.014 255.508)` | putih 10% |
+
+Teks redup, batas input, dan cincin fokus pada tema terang dibuat sedikit lebih gelap daripada template agar lebih mudah dibaca. Badge status dan warna unit tetap memakai token semantik proyek.
+
+- **Kerangka.** Sidebar `256px`, menciut ke `48px`, dengan logo di atas dan profil di bawah. Header lengket `64px`. Isi maksimal `1280px`. Di bawah `768px` sidebar menjadi laci `288px`.
+- **Tipografi.** Judul halaman `24/32px` tebal dengan satu kalimat penjelasan melalui `PageHeader`. Teks utama `14/20px`, metadata `12/16px`.
+- **Card.** Radius `rounded-xl`, garis tipis, `shadow-card`, padding `16px` di ponsel dan `24px` mulai `640px`.
+- **Tabel.** Memakai kelas `data-table`. Setiap kolom data bisa diurutkan naik dan turun lewat `SortHead`, dan lewat `SortField` pada kartu di layar sempit. Antrean verifikator dan persyaratan kembali ke urutan aslinya pada klik ketiga. Daftar field ada di `src/lib/table-sort.ts`.
+- **Dashboard Admin.** Empat card angka, grafik `4/7` dan `3/7`, lalu dua daftar. Batang tertinggi memakai warna primary, batang lain memakai turunannya, `--chart-soft`.
+- **Kontrol.** Tinggi `36px` di desktop dan `44px` pada perangkat sentuh.
+- **Font.** Geist adalah bawaan. Pengguna dapat memilih Inter, Manrope, atau font perangkat dari menu **Atur tema dan font**. Pilihan disimpan di `localStorage` dan hanya berlaku di dashboard. Tambah font baru di `src/components/dashboard/dashboard-fonts.ts`.
+- **Alert.** Pakai `DashboardAlert`: latar mengikuti permukaan, teks memakai `foreground`, dan hanya ikon yang membawa warna status. Judul menyebut apa yang terjadi, kalimat berikutnya menyebut langkah selanjutnya. `AuthAlert` hanya untuk halaman autentikasi.
+- **Unggah berkas.** Saat berkas diseret, semua tujuan yang bisa dipakai bergaris putus-putus. Tujuan di bawah kursor mendapat border, ring, dan teks yang menyebut akibat melepasnya. Progres memakai persen dan sisa waktu, dan 100% tidak ditampilkan sebelum server menyimpan berkas. Pesan gagal dan tombol **Coba lagi** berada di baris berkasnya. Berkas tersimpan menampilkan thumbnail, tipe, ukuran, dan waktu simpan.
+- **Pengaturan.** `/dashboard/settings` dibuka dari menu profil untuk semua peran. Bagiannya dipilih lewat `?bagian=`: `profil`, `akun`, `tautan`, `tampilan`, `notifikasi`, `layar`. Preferensi tampilan berlaku langsung dan disimpan di `localStorage`. Fitur yang belum memiliki backend diberi badge **Segera hadir** dan kontrolnya nonaktif.
+
+### Lima aturan visual
+
+Berlaku untuk semua tampilan baru dan perubahan di dashboard. Nilainya ada di blok `html:has([data-dashboard-ui])` pada `src/app/globals.css`.
+
+1. **Radius konsentris.** Radius dalam = radius luar dikurangi padding. Token bertingkat 4px (`sm` 4, `md` 8, `lg` 12, `xl` 16), jadi anak di dalam `p-1` memakai satu tingkat di bawahnya. Bila padding sama dengan atau lebih besar dari radius luar, pakai `sm` atau `md`.
+2. **Spasi kelipatan 4.** Jangan pakai `0.5`, `1.5`, `2.5`, atau `3.5` untuk padding, margin, dan gap. Untuk menyejajarkan ikon 16px dengan teks 20px, pakai `h-5 w-4`.
+3. **Kedalaman tiga lapis.** `shadow-card` untuk card dan `shadow-overlay` untuk menu, dialog, dan popover. Keduanya berisi bayangan ambient, bayangan kontak, dan garis terang di tepi atas. Jangan pakai `shadow-sm`, `shadow-md`, atau `shadow-lg`.
+4. **Elevasi permukaan.** Data tidak boleh langsung di atas `background`. Tabel memakai kelas `data-table`, blok lain memakai card `bg-surface`. Sel sticky memakai `bg-inherit` agar selalu sama dengan barisnya. Pada tema terang, kanvas abu-abu lembut, sedangkan sidebar dan header (`bg-chrome`) putih. Pada tema gelap, makin dekat ke pengguna makin terang: `background`, `surface`, `control-surface`, lalu `popover`.
+5. **60/30/10.** Sekitar 60% latar netral, 30% permukaan card dan `secondary`, 10% `primary` untuk aksi utama dan data penting. Proporsi dinilai dari fungsi warna, bukan hitungan piksel.
+
 ## Colors
 
 - **Primary.** Gunakan merah untuk navigasi aktif dan aksi utama per konteks, seperti **Simpan penugasan**. Pada tema gelap, merah memakai tint yang lebih terang agar terbaca di atas permukaan gelap.
@@ -278,6 +317,18 @@ Saat overlay tampil, konten yang dicakup menjadi inert dan ditandai sibuk. Fulls
 Jika baris terpilih hilang dari daftar setelah filter atau status verifikasi berubah, kosongkan isi dan tindakan di panel detail. Tampilkan placeholder netral **Pilih pengajuan untuk melihat detail**. Pada layar sempit, jika pengguna masih berada di tampilan detail, tampilkan placeholder yang sama dengan tautan **Kembali ke antrean**.
 
 Gunakan sekitar `100ms` untuk respons hover atau tekan dan `150–200ms` untuk transisi biasa. Gunakan hingga `400ms` jika transisi membantu pengguna mengikuti perubahan konteks. Tampilkan fokus dan pesan validasi segera. Hormati `prefers-reduced-motion`.
+
+### Gerak mikro
+
+Kodenya ada di `src/components/dashboard/micro-motion.tsx` dan blok dashboard di `globals.css`. Semua gerak berhenti pada `prefers-reduced-motion` dan boleh dibalik di tengah jalan. Jangan pakai `AnimatePresence mode="wait"` untuk interaksi, karena pengguna harus menunggu.
+
+- **Tombol:** mengecil saat ditekan dan memantul saat dilepas. Berlaku otomatis untuk semua `Button`.
+- **Sorot menu dan tab:** satu elemen dengan `layoutId` yang bergeser ke pilihan baru.
+- **Angka:** `CountUp` menghitung dari nilai sebelumnya. Pemuatan pertama langsung menampilkan hasil.
+- **Baris data:** `useRowMotion` dan `data-row`. Urutan baru menggeser baris, halaman berikutnya masuk dari kanan, dan halaman sebelumnya dari kiri.
+- **Tombol magnetis:** `MagneticAction` hanya untuk satu aksi utama per halaman.
+- **Sorot kursor:** `data-spotlight` hanya untuk kartu yang bisa diklik.
+- **Urungkan:** hanya bila data benar-benar bisa dikembalikan. Hapus akun dan keputusan unit tetap memakai konfirmasi.
 
 ## Do's and Don'ts
 

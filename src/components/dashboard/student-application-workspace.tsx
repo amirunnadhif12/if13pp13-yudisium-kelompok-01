@@ -3,26 +3,36 @@
 import { Dialog } from "@animate-ui/react/primitives/base-ui/dialog";
 import {
   CalendarClock,
-  CheckCircle2,
   ExternalLink,
   FileText,
+  RotateCw,
   Send,
-  Trash2,
-  Upload,
   X,
 } from "lucide-react";
 import { useReducedMotion } from "motion/react";
+import dynamic from "next/dynamic";
 import {
+  Suspense,
   useCallback,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { ApplicationStatusBadge } from "@/components/admin/application-status";
-import { AuthAlert } from "@/components/auth/auth-alert";
+import { DashboardAlert } from "@/components/dashboard/dashboard-alert";
 import { useAuth } from "@/components/auth/auth-provider";
+import { documentTypeLabel } from "@/components/dashboard/document-thumbnail";
+import { createDraftSender } from "@/components/dashboard/draft-upload-request";
+import { usePageFileDrag } from "@/components/dashboard/file-drop";
+import { MagneticAction } from "@/components/dashboard/micro-motion";
+import {
+  BulkUpload,
+  placeFiles,
+  RequirementUploadRow,
+  type UnplacedFile,
+} from "@/components/dashboard/requirement-uploads";
 import {
   WorkspaceButton as Button,
   WorkspaceCombobox,
@@ -34,18 +44,23 @@ import {
   VERIFIER_UNIT_LABELS,
   type VerifierUnit,
 } from "@/lib/auth-types";
+import { DraftUploader, isActive } from "@/lib/draft-uploader";
 import {
   flattenPeriodRequirements,
   formatDocumentSize,
-  STUDENT_DOCUMENT_ACCEPT,
   STUDENT_DOCUMENT_FORMAT_LABEL,
-  validateDocumentFileMeta,
-  type RequirementSlot,
   type StudentApplicationDocument,
   type StudentApplicationOverview,
+  type StudentDraftDocument,
   type StudentOpenPeriod,
   type StudentSubmittedApplication,
 } from "@/lib/student-applications";
+
+const UNDO_MS = 8000;
+
+const DocumentPreview = dynamic(
+  () => import("@/components/dashboard/verifier-document-preview")
+);
 
 const wibDateTime = new Intl.DateTimeFormat("id-ID", {
   dateStyle: "medium",
@@ -58,96 +73,6 @@ function formatWib(value: string | null) {
   return `${wibDateTime.format(new Date(value))} WIB`;
 }
 
-function RequirementUploadRow({
-  slot,
-  file,
-  error,
-  disabled,
-  onSelectFile,
-  onClearFile,
-}: {
-  slot: RequirementSlot;
-  file: File | undefined;
-  error: string | undefined;
-  disabled: boolean;
-  onSelectFile: (key: string, nextFile: File | null) => void;
-  onClearFile: (key: string) => void;
-}) {
-  const inputId = useId();
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  return (
-    <li className="space-y-2 rounded-md border bg-surface p-3">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0 space-y-1">
-          <label
-            htmlFor={inputId}
-            className="block text-sm leading-5 font-medium wrap-anywhere"
-          >
-            {slot.name}
-          </label>
-          <p className="text-[13px] leading-5 whitespace-pre-line text-muted-foreground wrap-anywhere">
-            {slot.instructions}
-          </p>
-        </div>
-
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <input
-            ref={inputRef}
-            id={inputId}
-            type="file"
-            accept={STUDENT_DOCUMENT_ACCEPT}
-            disabled={disabled}
-            className="sr-only"
-            aria-invalid={Boolean(error)}
-            onChange={(event) => {
-              const picked = event.target.files?.[0] ?? null;
-              onSelectFile(slot.key, picked);
-            }}
-          />
-          <Button
-            variant={file ? "outline" : "secondary"}
-            small
-            disabled={disabled}
-            onClick={() => inputRef.current?.click()}
-          >
-            <Upload aria-hidden />
-            {file ? "Ganti berkas" : "Pilih berkas"}
-          </Button>
-          {file && (
-            <Button
-              variant="ghost"
-              small
-              disabled={disabled}
-              aria-label={`Hapus berkas ${slot.name}`}
-              onClick={() => {
-                if (inputRef.current) inputRef.current.value = "";
-                onClearFile(slot.key);
-              }}
-            >
-              <Trash2 aria-hidden />
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {file && !error && (
-        <div className="flex flex-wrap items-center gap-2 rounded-sm bg-verified-surface px-2.5 py-1.5 text-xs text-verified-text">
-          <CheckCircle2 className="size-3.5 shrink-0" aria-hidden />
-          <span className="min-w-0 font-medium wrap-anywhere">{file.name}</span>
-          <span className="tabular-nums">({formatDocumentSize(file.size)})</span>
-        </div>
-      )}
-
-      {error && (
-        <p role="alert" className="rounded-sm bg-rejected-surface px-2.5 py-1.5 text-xs text-rejected-text wrap-anywhere">
-          {error}
-        </p>
-      )}
-    </li>
-  );
-}
-
 function SubmissionFormCard({
   openPeriods,
   onSubmitted,
@@ -157,187 +82,18 @@ function SubmissionFormCard({
   onSubmitted: (application: StudentSubmittedApplication) => void;
   onReload: () => void;
 }) {
-  const reduced = useReducedMotion();
-  const { refreshUser } = useAuth();
   const eligiblePeriods = useMemo(
     () => openPeriods.filter((period) => !period.alreadySubmitted),
     [openPeriods]
   );
-
-  const [selectedPeriodId, setSelectedPeriodId] = useState<string>(
-    eligiblePeriods[0]?.id ?? ""
-  );
-  const [filesByKey, setFilesByKey] = useState<Record<string, File>>({});
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [formError, setFormError] = useState("");
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-
+  const [selectedPeriodId, setSelectedPeriodId] = useState("");
   const activePeriod =
     eligiblePeriods.find((item) => item.id === selectedPeriodId) ??
-    eligiblePeriods[0] ??
-    null;
-
-  const slots = useMemo(
-    () =>
-      activePeriod ? flattenPeriodRequirements(activePeriod.requirements) : [],
-    [activePeriod]
-  );
-
-  const slotsByUnit = useMemo(() => {
-    const grouped = new Map<VerifierUnit, RequirementSlot[]>();
-    for (const slot of slots) {
-      const list = grouped.get(slot.unit) ?? [];
-      list.push(slot);
-      grouped.set(slot.unit, list);
-    }
-    return grouped;
-  }, [slots]);
-
-  const validFileCount = useMemo(
-    () =>
-      slots.filter(
-        (slot) => Boolean(filesByKey[slot.key]) && !fieldErrors[slot.key]
-      ).length,
-    [fieldErrors, filesByKey, slots]
-  );
-
-  const periodOptions = useMemo(
-    () =>
-      eligiblePeriods.map((period) => ({
-        value: period.id,
-        label: `${period.name} (${period.code})`,
-      })),
-    [eligiblePeriods]
-  );
-
-  function handleSelectFile(key: string, nextFile: File | null) {
-    setFormError("");
-    if (!nextFile) return;
-
-    const validationError = validateDocumentFileMeta({
-      name: nextFile.name,
-      type: nextFile.type,
-      size: nextFile.size,
-    });
-
-    setFilesByKey((prev) => ({ ...prev, [key]: nextFile }));
-    setFieldErrors((prev) => {
-      const copy = { ...prev };
-      if (validationError) copy[key] = validationError;
-      else delete copy[key];
-      return copy;
-    });
-  }
-
-  function handleClearFile(key: string) {
-    setFormError("");
-    setFilesByKey((prev) => {
-      const copy = { ...prev };
-      delete copy[key];
-      return copy;
-    });
-    setFieldErrors((prev) => {
-      const copy = { ...prev };
-      delete copy[key];
-      return copy;
-    });
-  }
-
-  function handleOpenConfirm() {
-    if (!activePeriod) return;
-    setFormError("");
-
-    const nextErrors: Record<string, string> = {};
-    for (const slot of slots) {
-      const picked = filesByKey[slot.key];
-      if (!picked) {
-        nextErrors[slot.key] = `Berkas "${slot.name}" wajib diunggah.`;
-        continue;
-      }
-      const metaError = validateDocumentFileMeta({
-        name: picked.name,
-        type: picked.type,
-        size: picked.size,
-      });
-      if (metaError) nextErrors[slot.key] = metaError;
-    }
-
-    if (Object.keys(nextErrors).length > 0) {
-      setFieldErrors(nextErrors);
-      setFormError(
-        "Lengkapi dan perbaiki seluruh berkas persyaratan yang masih kurang atau tidak valid."
-      );
-      return;
-    }
-
-    setConfirmOpen(true);
-  }
-
-  async function handleConfirmSubmit() {
-    if (!activePeriod || submitting) return;
-    setSubmitting(true);
-    setFormError("");
-
-    try {
-      const body = new FormData();
-      body.set("periodId", activePeriod.id);
-      for (const slot of slots) {
-        const picked = filesByKey[slot.key];
-        if (picked) {
-          body.set(`file:${slot.key}`, picked, picked.name);
-        }
-      }
-
-      const response = await fetch("/api/students/me/application", {
-        method: "POST",
-        body,
-      });
-      const json = await response.json().catch(() => null);
-
-      if (response.status === 401 || response.status === 403) {
-        setConfirmOpen(false);
-        setFormError(
-          json?.error?.message ?? "Sesi atau izin pengajuan berakhir."
-        );
-        void refreshUser();
-        return;
-      }
-
-      if (!response.ok || !json?.data) {
-        setConfirmOpen(false);
-        const serverFields = json?.error?.fields as
-          | Array<{ field: string; message: string }>
-          | undefined;
-        if (Array.isArray(serverFields) && serverFields.length > 0) {
-          const mapped: Record<string, string> = {};
-          for (const item of serverFields) {
-            if (item.field) mapped[item.field] = item.message;
-          }
-          setFieldErrors((prev) => ({ ...prev, ...mapped }));
-        }
-        setFormError(
-          json?.error?.message ?? "Pengajuan yudisium gagal dikirim."
-        );
-        if (response.status === 409) {
-          onReload();
-        }
-        return;
-      }
-
-      setConfirmOpen(false);
-      onSubmitted(json.data as StudentSubmittedApplication);
-    } catch {
-      setConfirmOpen(false);
-      setFormError("Pengajuan gagal dikirim. Periksa koneksi Anda lalu coba lagi.");
-    } finally {
-      setSubmitting(false);
-    }
-  }
+    eligiblePeriods[0];
 
   if (openPeriods.length === 0) {
     return (
-      <section className="space-y-3 rounded-lg border bg-surface p-4">
+      <section className="space-y-3 rounded-xl border bg-surface p-4 shadow-card sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-[length:var(--workspace-section)] leading-6 font-semibold">
             Formulir Pengajuan Yudisium
@@ -346,7 +102,7 @@ function SubmissionFormCard({
             Penerimaan Ditutup
           </Badge>
         </div>
-        <p className="text-[13px] leading-5 text-muted-foreground">
+        <p className="text-sm leading-5 text-muted-foreground">
           Saat ini belum ada periode yudisium yang terbuka. Tombol pengiriman akan aktif secara otomatis saat Admin membuka penerimaan periode baru.
         </p>
         <div>
@@ -359,31 +115,312 @@ function SubmissionFormCard({
     );
   }
 
-  if (eligiblePeriods.length === 0 || !activePeriod) {
-    return null;
+  if (!activePeriod) return null;
+
+  return (
+    <PeriodUploadForm
+      key={activePeriod.id}
+      periods={eligiblePeriods}
+      period={activePeriod}
+      onSelectPeriod={(periodId) => {
+        setSelectedPeriodId(periodId);
+        // Files uploaded during this visit are not in the overview that was loaded earlier.
+        onReload();
+      }}
+      onSubmitted={onSubmitted}
+      onReload={onReload}
+    />
+  );
+}
+
+function PeriodUploadForm({
+  periods,
+  period,
+  onSelectPeriod,
+  onSubmitted,
+  onReload,
+}: {
+  periods: StudentOpenPeriod[];
+  period: StudentOpenPeriod;
+  onSelectPeriod: (periodId: string) => void;
+  onSubmitted: (application: StudentSubmittedApplication) => void;
+  onReload: () => void;
+}) {
+  const reduced = useReducedMotion();
+  const { refreshUser } = useAuth();
+  const dragging = usePageFileDrag();
+  const [uploader] = useState(
+    () =>
+      new DraftUploader(
+        createDraftSender(period.id, (status) => {
+          if (status === 401 || status === 403) void refreshUser();
+          if (status === 409) onReload();
+        }),
+        period.drafts
+      )
+  );
+  const { tasks, drafts: storedDrafts, files, throttled } = useSyncExternalStore(
+    uploader.subscribe,
+    uploader.getSnapshot,
+    uploader.getSnapshot
+  );
+  const [unplaced, setUnplaced] = useState<UnplacedFile[]>([]);
+  const nextFileId = useRef(0);
+  const [showMissing, setShowMissing] = useState(false);
+  const [removed, setRemoved] = useState<Record<string, StudentDraftDocument>>({});
+  const removals = useRef(new Map<string, { draft: StudentDraftDocument; timer: ReturnType<typeof setTimeout> }>());
+  const drafts = useMemo(
+    () => Object.fromEntries(Object.entries(storedDrafts).filter(([key, draft]) => removed[key]?.id !== draft.id)),
+    [storedDrafts, removed]
+  );
+  const [removeErrors, setRemoveErrors] = useState<Record<string, string>>({});
+  const [preview, setPreview] = useState<{
+    draft: StudentDraftDocument;
+    trigger: HTMLElement;
+  }>();
+  const [formError, setFormError] = useState("");
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const slots = useMemo(
+    () => flattenPeriodRequirements(period.requirements),
+    [period.requirements]
+  );
+  const taskList = Object.values(tasks);
+  const activeCount = taskList.filter(isActive).length;
+  const failedCount = taskList.length - activeCount;
+  const retryableCount = taskList.filter(
+    (task) => task.failure && task.failure.reason !== "rejected"
+  ).length;
+  const storedCount = slots.filter((slot) => drafts[slot.key]).length;
+
+  useEffect(() => uploader.setDrafts(period.drafts), [period.drafts, uploader]);
+  useEffect(() => {
+    const resume = () => uploader.retryFailed("network");
+    window.addEventListener("online", resume);
+    return () => {
+      window.removeEventListener("online", resume);
+      uploader.stop();
+    };
+  }, [uploader]);
+
+  const unsaved = taskList.length > 0 || unplaced.length > 0;
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved]);
+
+  function handleManyFiles(picked: File[]) {
+    setFormError("");
+    setUnplaced((current) => [
+      ...current,
+      ...placeFiles(
+        picked,
+        slots,
+        (key) =>
+          Boolean(drafts[key] || tasks[key]) ||
+          current.some((item) => item.slotKey === key),
+        () => ++nextFileId.current
+      ),
+    ]);
+  }
+
+  function handleSlotFiles(key: string, picked: File[]) {
+    if (picked.length > 1) return handleManyFiles(picked);
+    setFormError("");
+    setRemoveErrors((current) => ({ ...current, [key]: "" }));
+    // The upload replaces the stored file itself, so a waiting delete must not run after it.
+    keepDraft(key);
+    uploader.add(key, picked[0]);
+  }
+
+  function uploadPlaced() {
+    for (const item of unplaced) {
+      if (!item.slotKey) continue;
+      keepDraft(item.slotKey);
+      uploader.add(item.slotKey, item.file);
+    }
+    setUnplaced((current) => current.filter((item) => !item.slotKey));
+  }
+
+  /** Deletes on the server. Until then the file is only hidden, so undo needs no new upload. */
+  const commitRemoval = useCallback(async (key: string, draft: StudentDraftDocument) => {
+    removals.current.delete(key);
+    let message = "";
+    try {
+      const response = await fetch(
+        `/api/students/me/drafts/${encodeURIComponent(draft.id)}`,
+        {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+          // Also completes when the page is being closed.
+          keepalive: true,
+        }
+      );
+      if (response.ok || response.status === 404) {
+        uploader.forgetDraft(key, draft.id);
+      } else {
+        if (response.status === 401 || response.status === 403) void refreshUser();
+        message = "Berkas gagal dihapus. Coba lagi.";
+      }
+    } catch {
+      message = "Berkas gagal dihapus. Periksa koneksi Anda lalu coba lagi.";
+    }
+    setRemoved((current) => {
+      if (current[key]?.id !== draft.id) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+    if (message) setRemoveErrors((current) => ({ ...current, [key]: message }));
+  }, [refreshUser, uploader]);
+
+  function handleRemove(key: string) {
+    const draft = drafts[key];
+    if (!draft) return;
+    setRemoveErrors((current) => ({ ...current, [key]: "" }));
+    setRemoved((current) => ({ ...current, [key]: draft }));
+    removals.current.set(key, {
+      draft,
+      timer: setTimeout(() => void commitRemoval(key, draft), UNDO_MS),
+    });
+  }
+
+  function keepDraft(key: string) {
+    const removal = removals.current.get(key);
+    if (!removal) return;
+    clearTimeout(removal.timer);
+    removals.current.delete(key);
+    setRemoved((current) => {
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+  }
+
+  function handleUndo(key: string) {
+    keepDraft(key);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[id="syarat-${key}"] [aria-label^="Hapus berkas"]`)?.focus());
+  }
+
+  useEffect(() => {
+    const pending = removals.current;
+    const flush = () => pending.forEach(({ draft, timer }, key) => {
+      clearTimeout(timer);
+      void commitRemoval(key, draft);
+    });
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, [commitRemoval]);
+
+  function handleOpenConfirm() {
+    setFormError("");
+    if (activeCount > 0) {
+      setFormError(
+        `${activeCount} berkas masih diunggah. Tunggu sampai semuanya tersimpan, lalu kirim lagi.`
+      );
+      return;
+    }
+    const problem = slots.find((slot) => tasks[slot.key] || !drafts[slot.key]);
+    if (problem) {
+      setShowMissing(true);
+      const missing = slots.length - storedCount;
+      setFormError(
+        [
+          missing > 0 && `${missing} persyaratan belum memiliki berkas.`,
+          failedCount > 0 &&
+            `${failedCount} unggahan gagal. Coba lagi atau batalkan unggahan tersebut.`,
+        ]
+          .filter(Boolean)
+          .join(" ")
+      );
+      document
+        .getElementById(`syarat-${problem.key}`)
+        ?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
+      return;
+    }
+    if (unplaced.length > 0) {
+      setFormError(
+        `${unplaced.length} berkas belum dicocokkan dengan persyaratannya. Unggah atau singkirkan dulu.`
+      );
+      return;
+    }
+    setConfirmOpen(true);
+  }
+
+  async function handleConfirmSubmit() {
+    if (submitting) return;
+    setSubmitting(true);
+    setFormError("");
+
+    try {
+      // The files are already stored, so this request is small.
+      const body = new FormData();
+      body.set("periodId", period.id);
+      const response = await fetch("/api/students/me/application", {
+        method: "POST",
+        body,
+      });
+      const json = await response.json().catch(() => null);
+
+      if (!response.ok || !json?.data) {
+        setConfirmOpen(false);
+        if (response.status === 401 || response.status === 403) {
+          setFormError(json?.error?.message ?? "Sesi atau izin pengajuan berakhir.");
+          void refreshUser();
+          return;
+        }
+        if (response.status === 422) {
+          setShowMissing(true);
+          setFormError(
+            "Daftar berkas berubah sejak halaman ini dibuka. Periksa persyaratan yang belum lengkap, lalu kirim lagi."
+          );
+        } else {
+          setFormError(json?.error?.message ?? "Pengajuan yudisium gagal dikirim.");
+        }
+        if (response.status === 409 || response.status === 422) onReload();
+        return;
+      }
+
+      setConfirmOpen(false);
+      onSubmitted(json.data as StudentSubmittedApplication);
+    } catch {
+      setConfirmOpen(false);
+      setFormError(
+        "Pengajuan gagal dikirim karena koneksi terputus. Berkas Anda tetap tersimpan, jadi cukup kirim lagi."
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
-    <section className="space-y-4 rounded-lg border bg-surface p-4">
-      <header className="flex flex-col gap-3 border-b pb-3 sm:flex-row sm:items-start sm:justify-between">
+    <section className="space-y-4 rounded-xl border bg-surface p-4 shadow-card sm:p-6">
+      <header className="flex flex-col gap-3 border-b pb-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-1">
           <h2 className="text-[length:var(--workspace-section)] leading-6 font-semibold">
             Formulir Pengajuan Yudisium
           </h2>
-          <p className="text-[13px] leading-5 text-muted-foreground">
+          <p className="text-sm leading-5 text-muted-foreground">
             Unggah seluruh berkas persyaratan dalam format{" "}
             <strong className="font-medium text-foreground">
               {STUDENT_DOCUMENT_FORMAT_LABEL}
             </strong>
-            .
+            . Setiap berkas langsung tersimpan sebagai draf, jadi Anda bisa menutup halaman dan melanjutkannya nanti.
           </p>
         </div>
 
         <Badge
           variant="outline"
-          className="w-fit shrink-0 rounded-sm bg-secondary px-2.5 py-1 text-xs tabular-nums"
+          className="w-fit shrink-0 rounded-sm bg-secondary px-3 py-1 text-xs tabular-nums"
         >
-          Kelengkapan: {validFileCount} / {slots.length} berkas
+          Tersimpan: {storedCount} / {slots.length} berkas
         </Badge>
       </header>
 
@@ -392,55 +429,91 @@ function SubmissionFormCard({
           <p className="text-xs font-medium text-muted-foreground">
             Periode Yudisium Terbuka
           </p>
-          {eligiblePeriods.length > 1 ? (
+          {periods.length > 1 ? (
             <WorkspaceCombobox
               id="student-period-select"
               label="Pilih periode yudisium"
-              options={periodOptions}
-              value={activePeriod.id}
-              disabled={submitting}
+              options={periods.map((item) => ({
+                value: item.id,
+                label: `${item.name} (${item.code})`,
+              }))}
+              value={period.id}
+              disabled={submitting || unsaved}
               onChange={(nextId) => {
-                if (!nextId) return;
-                setSelectedPeriodId(nextId);
-                setFilesByKey({});
-                setFieldErrors({});
-                setFormError("");
+                if (nextId) onSelectPeriod(nextId);
               }}
             />
           ) : (
             <p className="text-sm font-semibold wrap-anywhere">
-              {activePeriod.name} ({activePeriod.code})
+              {period.name} ({period.code})
             </p>
           )}
         </div>
 
-        <div className="flex items-start gap-2 text-[13px] leading-5 text-muted-foreground">
-          <CalendarClock className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <div className="flex items-start gap-2 text-sm leading-5 text-muted-foreground">
+          <CalendarClock className="h-5 w-4 shrink-0" aria-hidden />
           <div>
             <p className="text-xs font-medium text-foreground">Batas Pengajuan</p>
-            <p className="tabular-nums">{formatWib(activePeriod.endsAt)}</p>
+            <p className="tabular-nums">{formatWib(period.endsAt)}</p>
           </div>
         </div>
       </div>
 
-      {formError && (
-        <AuthAlert variant="error" role="alert">
-          {formError}
-        </AuthAlert>
-      )}
-
       {slots.length === 0 ? (
-        <AuthAlert variant="info">
+        <DashboardAlert variant="info">
           Periode ini belum memiliki item berkas persyaratan tambahan. Anda tetap dapat mengirim pengajuan untuk memulai proses verifikasi enam unit.
-        </AuthAlert>
+        </DashboardAlert>
       ) : (
         <div className="space-y-4">
-          {VERIFIER_UNITS.filter((unit) => slotsByUnit.has(unit)).map((unit) => {
-            const unitSlots = slotsByUnit.get(unit) ?? [];
-            const uploadedForUnit = unitSlots.filter(
-              (slot) => Boolean(filesByKey[slot.key]) && !fieldErrors[slot.key]
-            ).length;
+          {slots.length > 1 && (
+            <BulkUpload
+              slots={slots}
+              unplaced={unplaced}
+              dragging={dragging}
+              disabled={submitting}
+              filledKeys={new Set([...Object.keys(drafts), ...Object.keys(tasks)])}
+              onFiles={handleManyFiles}
+              onAssign={(id, slotKey) =>
+                setUnplaced((current) =>
+                  current.map((item) => (item.id === id ? { ...item, slotKey } : item))
+                )
+              }
+              onDiscard={(id) =>
+                setUnplaced((current) =>
+                  id === null ? [] : current.filter((item) => item.id !== id)
+                )
+              }
+              onUpload={uploadPlaced}
+            />
+          )}
 
+          <p className="sr-only" role="status">
+            {storedCount} dari {slots.length} berkas tersimpan.
+            {failedCount > 0 && ` ${failedCount} unggahan gagal.`}
+          </p>
+          {throttled ? (
+            <DashboardAlert variant="info" title="Unggahan dijeda sebentar">
+              Server sedang menerima banyak unggahan. Sisa berkas dilanjutkan otomatis, biarkan halaman ini terbuka.
+            </DashboardAlert>
+          ) : retryableCount > 1 ? (
+            <DashboardAlert variant="error" title={`${retryableCount} berkas belum terunggah`}>
+              <p>Berkas lain tidak terpengaruh, dan yang gagal tidak perlu dipilih ulang.</p>
+              <Button
+                small
+                variant="outline"
+                className="mt-2 text-foreground"
+                disabled={submitting}
+                onClick={() => uploader.retryFailed()}
+              >
+                <RotateCw aria-hidden />
+                Coba lagi semuanya
+              </Button>
+            </DashboardAlert>
+          ) : null}
+
+          {VERIFIER_UNITS.map((unit) => {
+            const unitSlots = slots.filter((slot) => slot.unit === unit);
+            if (unitSlots.length === 0) return null;
             return (
               <div key={unit} className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -448,21 +521,36 @@ function SubmissionFormCard({
                     {VERIFIER_UNIT_LABELS[unit]}
                   </h3>
                   <span className="text-xs text-muted-foreground tabular-nums">
-                    {uploadedForUnit} / {unitSlots.length} berkas siap
+                    {unitSlots.filter((slot) => drafts[slot.key]).length} /{" "}
+                    {unitSlots.length} berkas tersimpan
                   </span>
                 </div>
                 <ul className="space-y-2" role="list">
-                  {unitSlots.map((slot) => (
-                    <RequirementUploadRow
-                      key={slot.key}
-                      slot={slot}
-                      file={filesByKey[slot.key]}
-                      error={fieldErrors[slot.key]}
-                      disabled={submitting}
-                      onSelectFile={handleSelectFile}
-                      onClearFile={handleClearFile}
-                    />
-                  ))}
+                  {unitSlots.map((slot) => {
+                    const draft = drafts[slot.key];
+                    return (
+                      <RequirementUploadRow
+                        key={slot.key}
+                        slot={slot}
+                        task={tasks[slot.key]}
+                        draft={draft}
+                        draftFile={draft && files[draft.id]}
+                        dragging={dragging}
+                        missing={showMissing}
+                        disabled={submitting}
+                        removed={removed[slot.key]}
+                        removeError={removeErrors[slot.key]}
+                        onFiles={handleSlotFiles}
+                        onRetry={(key) => uploader.retry(key)}
+                        onCancel={(key) => uploader.cancel(key)}
+                        onRemove={handleRemove}
+                        onUndo={handleUndo}
+                        onPreview={(target, trigger) =>
+                          setPreview({ draft: target, trigger })
+                        }
+                      />
+                    );
+                  })}
                 </ul>
               </div>
             );
@@ -470,14 +558,36 @@ function SubmissionFormCard({
         </div>
       )}
 
+      {preview && (
+        <Suspense fallback={null}>
+          <DocumentPreview
+            document={{
+              ...preview.draft,
+              previewUrl: `/api/students/me/drafts/${encodeURIComponent(preview.draft.id)}`,
+              downloadUrl: `/api/students/me/drafts/${encodeURIComponent(preview.draft.id)}?download=1`,
+            }}
+            trigger={preview.trigger}
+            onClose={() => setPreview(undefined)}
+          />
+        </Suspense>
+      )}
+
+      {formError && (
+        <DashboardAlert variant="error" role="alert">
+          {formError}
+        </DashboardAlert>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
         <p className="text-xs text-muted-foreground">
           Pastikan seluruh berkas sudah terbaca jelas sebelum dikirim.
         </p>
-        <Button disabled={submitting} onClick={handleOpenConfirm}>
-          <Send aria-hidden />
-          Kirim Pengajuan Yudisium
-        </Button>
+        <MagneticAction>
+          <Button disabled={submitting} onClick={handleOpenConfirm}>
+            <Send aria-hidden />
+            Kirim Pengajuan Yudisium
+          </Button>
+        </MagneticAction>
       </div>
 
       <Dialog.Root
@@ -493,7 +603,7 @@ function SubmissionFormCard({
           />
           <Dialog.Popup
             transition={{ duration: reduced ? 0 : 0.17, ease: "easeOut" }}
-            className="fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 space-y-4 rounded-lg border bg-popover p-5 text-foreground filter-none! transform-none!"
+            className="outline-none fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 space-y-4 rounded-lg border bg-popover shadow-overlay p-5 text-foreground filter-none! transform-none!"
           >
             <header className="flex items-start justify-between gap-2">
               <div className="min-w-0">
@@ -501,7 +611,7 @@ function SubmissionFormCard({
                   Konfirmasi Kirim Pengajuan
                 </Dialog.Title>
                 <Dialog.Description className="mt-1 text-sm text-muted-foreground">
-                  {activePeriod.name} ({activePeriod.code})
+                  {period.name} ({period.code})
                 </Dialog.Description>
               </div>
               <Dialog.Close
@@ -518,12 +628,12 @@ function SubmissionFormCard({
               />
             </header>
 
-            <div className="space-y-2 rounded-md border bg-surface p-3 text-[13px] leading-5">
+            <div className="space-y-2 rounded-md border bg-surface p-3 text-sm leading-5">
               <p>
-                Anda akan mengirim <strong>{slots.length} berkas persyaratan</strong> untuk diperiksa oleh keenam unit Verifikator.
+                <strong>{slots.length} berkas</strong> sudah tersimpan dan siap diperiksa enam unit Verifikator.
               </p>
               <p className="text-muted-foreground">
-                Pengajuan hanya dapat dikirim satu kali untuk periode yang sama.
+                Setelah dikirim, berkas tidak bisa diganti dari halaman ini. Pengajuan hanya bisa dikirim satu kali untuk tiap periode.
               </p>
             </div>
 
@@ -562,7 +672,7 @@ function SubmittedApplicationCard({
   }, [application.documents]);
 
   return (
-    <article className="space-y-4 rounded-lg border bg-surface p-4">
+    <article className="space-y-4 rounded-xl border bg-surface p-4 shadow-card sm:p-6">
       <header className="flex flex-wrap items-start justify-between gap-3 border-b pb-3">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -585,10 +695,10 @@ function SubmittedApplicationCard({
       </header>
 
       {application.completedAt && (
-        <AuthAlert variant="info">
+        <DashboardAlert variant="info">
           Seluruh unit telah menyetujui pengajuan Anda pada{" "}
           <strong>{formatWib(application.completedAt)}</strong>.
-        </AuthAlert>
+        </DashboardAlert>
       )}
 
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" role="list">
@@ -612,7 +722,7 @@ function SubmittedApplicationCard({
 
                 {review.note && (
                   <div
-                    className={`space-y-0.5 rounded-sm px-2 py-1.5 text-[13px] leading-5 wrap-anywhere ${
+                    className={`space-y-1 rounded-sm px-2 py-2 text-sm leading-5 wrap-anywhere ${
                       review.status === "ditolak"
                         ? "bg-rejected-surface text-rejected-text"
                         : "bg-secondary text-muted-foreground"
@@ -630,23 +740,23 @@ function SubmittedApplicationCard({
                 )}
 
                 {unitDocs.length > 0 && (
-                  <ul className="space-y-1.5" role="list">
+                  <ul className="space-y-2" role="list">
                     {unitDocs.map((doc) => (
                       <li key={doc.id}>
                         <a
                           href={`/api/documents/${encodeURIComponent(doc.id)}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="control-focus flex items-center justify-between gap-2 rounded-sm border bg-surface px-2.5 py-1.5 text-xs hover:bg-selection-surface"
+                          className="control-focus flex items-center justify-between gap-2 rounded-sm border bg-surface px-3 py-2 text-xs hover:bg-selection-surface"
                         >
-                          <span className="flex min-w-0 items-center gap-1.5">
+                          <span className="flex min-w-0 items-center gap-2">
                             <FileText className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
                             <span className="min-w-0 truncate font-medium">
                               {doc.requirementName}
                             </span>
                           </span>
                           <span className="flex shrink-0 items-center gap-1 text-muted-foreground tabular-nums">
-                            {formatDocumentSize(doc.sizeBytes)}
+                            {documentTypeLabel(doc.mimeType)} · {formatDocumentSize(doc.sizeBytes)}
                             <ExternalLink className="size-3" aria-hidden />
                           </span>
                         </a>
@@ -763,9 +873,9 @@ export function StudentApplicationWorkspace() {
   if ("error" in result) {
     return (
       <div className="space-y-2">
-        <AuthAlert variant="error" role="alert">
+        <DashboardAlert variant="error" role="alert">
           {result.error}
-        </AuthAlert>
+        </DashboardAlert>
         <Button
           variant="outline"
           onClick={() => {
@@ -784,9 +894,9 @@ export function StudentApplicationWorkspace() {
   return (
     <div className="space-y-5">
       {successNotice && (
-        <AuthAlert variant="info" role="status">
+        <DashboardAlert variant="info" role="status">
           {successNotice}
-        </AuthAlert>
+        </DashboardAlert>
       )}
 
       <SubmissionFormCard

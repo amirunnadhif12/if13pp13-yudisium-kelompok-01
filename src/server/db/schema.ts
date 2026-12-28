@@ -5,6 +5,7 @@ import {
   APPLICATION_VERIFICATION_ACTOR_ROLES,
   APPLICATION_VERIFICATION_EVENT_TYPES,
 } from "../../lib/admin-applications";
+import { AVATAR_MIME_TYPES } from "../../lib/account-settings";
 import {
   STUDENT_DOCUMENT_ALLOWED_MIME_TYPES,
   STUDENT_DOCUMENT_MAX_BYTES,
@@ -45,6 +46,19 @@ export const users = pgTable("users", {
   check("users_profile_check", sql`(${t.nim} IS NULL) = (${t.studyProgramCode} IS NULL)`),
   check("users_verifier_program_check", sql`${t.verifierStudyProgramCode} IS NULL OR (${t.role} = 'verifikator' AND ${t.verifierUnit} IS NOT DISTINCT FROM 'kaprodi')`),
 ]);
+
+/** Self-service data. Kept apart from `users` so session queries never load image bytes. */
+export const userProfiles = pgTable("user_profiles", {
+  userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  phone: text(),
+  avatar: bytea(),
+  avatarMimeType: text("avatar_mime_type", { enum: AVATAR_MIME_TYPES }),
+  avatarUpdatedAt: timestamp("avatar_updated_at", { withTimezone: true }),
+  ...auditColumns(),
+}, (t) => [
+  check("user_profiles_phone_check", sql`${t.phone} ~ '^[+][1-9][0-9]{7,14}$'`),
+  check("user_profiles_avatar_check", sql`(${t.avatar} IS NULL AND ${t.avatarMimeType} IS NULL AND ${t.avatarUpdatedAt} IS NULL) OR (${t.avatar} IS NOT NULL AND ${t.avatarMimeType} IS NOT NULL AND ${t.avatarMimeType} IN ('image/jpeg','image/png') AND ${t.avatarUpdatedAt} IS NOT NULL AND octet_length(${t.avatar}) BETWEEN 1 AND 524288)`),
+]).enableRLS();
 
 export const userAccessChanges = pgTable("user_access_changes", {
   id: text().primaryKey(),
@@ -219,6 +233,28 @@ export const applicationDocumentContents = pgTable("application_document_content
   content: bytea().notNull(),
 }).enableRLS();
 
+/** Files a student has uploaded but not submitted yet. Submitting copies them into application_documents. */
+export const applicationDraftDocuments = pgTable("application_draft_documents", {
+  id: text().primaryKey(),
+  studentId: text("student_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  periodId: text("period_id").notNull().references(() => yudisiumPeriods.id, { onDelete: "cascade" }),
+  unit: text({ enum: verifierUnits }).notNull(),
+  requirementIndex: integer("requirement_index").notNull(),
+  requirementName: text("requirement_name").notNull(),
+  fileName: text("file_name").notNull(),
+  mimeType: text("mime_type", { enum: STUDENT_DOCUMENT_ALLOWED_MIME_TYPES }).notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  content: bytea().notNull(),
+  uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  unique("application_draft_documents_slot_unique").on(t.studentId, t.periodId, t.unit, t.requirementIndex),
+  index("application_draft_documents_period_idx").on(t.periodId),
+  check("application_draft_documents_unit_check", sql`${t.unit} IN ('perpustakaan','akademik','kaprodi','keuangan','laboratorium','kemahasiswaan')`),
+  check("application_draft_documents_mime_check", sql`${t.mimeType} IN ('application/pdf','image/jpeg','image/png')`),
+  check("application_draft_documents_size_check", sql`${t.sizeBytes} BETWEEN 1 AND ${sql.raw(String(STUDENT_DOCUMENT_MAX_BYTES))} AND octet_length(${t.content}) = ${t.sizeBytes}`),
+  check("application_draft_documents_req_index_check", sql`${t.requirementIndex} >= 0`),
+]).enableRLS();
+
 export const authSchema = { user: users, account: authAccounts, session: sessions, verification: authVerifications };
 export const relationalSchema = {
   ...authSchema,
@@ -229,6 +265,7 @@ export const relationalSchema = {
   applicationVerificationEvents,
   applicationDocuments,
   applicationDocumentContents,
+  applicationDraftDocuments,
   userRelations: relations(users, ({ many }) => ({
     accessChanges: many(userAccessChanges),
     applications: many(yudisiumApplications),

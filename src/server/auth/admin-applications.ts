@@ -13,7 +13,8 @@ import {
   type ApplicationProgressSummary,
   type UnitReviewState,
 } from "../../lib/admin-applications";
-import { isStudyProgramCode } from "../../lib/study-programs";
+import { isStudyProgramCode, STUDY_PROGRAM_NAMES } from "../../lib/study-programs";
+import { ADMIN_APPLICATION_SORT_FIELDS, SORT_DIRECTIONS } from "../../lib/table-sort";
 import type { Database } from "../db";
 import {
   applicationUnitReviews,
@@ -54,6 +55,8 @@ export const adminApplicationQuery = z.object({
     .describe("Filter berdasarkan status pengajuan keseluruhan (menunggu, ditolak, lengkap).")
     .optional(),
   page: z.coerce.number().int().min(1).max(100000).default(1),
+  sort: z.enum(ADMIN_APPLICATION_SORT_FIELDS).default("submittedAt"),
+  direction: z.enum(SORT_DIRECTIONS).default("desc"),
 });
 
 export const adminApplicationDetailQuery = z.object({
@@ -112,6 +115,21 @@ function toUnitReviewState(
   };
 }
 
+// Sorted by the name on screen. A code without a name is shown as is.
+const studyProgramName = sql`lower(case ${users.studyProgramCode} ${sql.join(
+  Object.entries(STUDY_PROGRAM_NAMES).map(([code, name]) => sql`when ${code} then ${name}`), sql` `,
+)} else ${users.studyProgramCode} end)`;
+// Read from the "scoped" and "progress" steps of the list query.
+const sortKeys = {
+  studentName: sql`scoped.student_name`,
+  studyProgramCode: sql`scoped.study_program`,
+  periodName: sql`scoped.period_name`,
+  submittedAt: sql`scoped.submitted_at`,
+  // More approvals first, then fewer rejections.
+  progress: sql`coalesce(progress.approved * 10 - progress.rejected, 0)`,
+  overallStatus: sql`array_position(array['menunggu', 'ditolak', 'lengkap'], coalesce(progress.status, 'menunggu'))`,
+};
+
 type ApplicationPageRow = Omit<AdminApplicationListItem, keyof ApplicationProgressSummary | "nim" | "studyProgramCode"> & {
   nim: string | null;
   studyProgramCode: string | null;
@@ -148,9 +166,16 @@ export function createAdminApplicationRoutes(
       }
 
       const size = ADMIN_APPLICATIONS_PAGE_SIZE;
-      const statusFilter = query.status ? sql`
+      const direction = query.direction === "desc" ? sql`desc` : sql`asc`;
+      const order = (step: string) => {
+        const from = sql.identifier(step);
+        return sql`${from}.sort_key ${direction} nulls last, ${from}.submitted_at desc, ${from}.updated_at desc, ${from}.id desc`;
+      };
+      const progress = query.status || query.sort === "progress" || query.sort === "overallStatus" ? sql`
         left join (
           select application_id,
+            count(*) filter (where status = 'disetujui') as approved,
+            count(*) filter (where status = 'ditolak') as rejected,
             case
               when count(*) filter (where status = 'disetujui') = ${verifierUnits.length} then 'lengkap'
               when bool_or(status = 'ditolak') then 'ditolak'
@@ -159,8 +184,8 @@ export function createAdminApplicationRoutes(
           from ${applicationUnitReviews} join scoped on scoped.id = application_id
           group by application_id
         ) progress on progress.application_id = scoped.id
-        where coalesce(progress.status, 'menunggu') = ${query.status}
       ` : sql``;
+      const statusFilter = query.status ? sql`where coalesce(progress.status, 'menunggu') = ${query.status}` : sql``;
 
       const [periods, { rows: [summary] }] = await Promise.all([
         db
@@ -178,19 +203,21 @@ export function createAdminApplicationRoutes(
           ),
         db.execute<{ total: number; page: number; totalPages: number; applications: ApplicationPageRow[] }>(sql`
           with scoped as (
-            select ${yudisiumApplications.id}, ${yudisiumApplications.submittedAt}, ${yudisiumApplications.updatedAt}
+            select ${yudisiumApplications.id}, ${yudisiumApplications.submittedAt}, ${yudisiumApplications.updatedAt},
+              lower(${users.name}) as student_name, ${studyProgramName} as study_program, lower(${yudisiumPeriods.name}) as period_name
             from ${yudisiumApplications} join ${users} on ${users.id} = ${yudisiumApplications.studentId}
+              join ${yudisiumPeriods} on ${yudisiumPeriods.id} = ${yudisiumApplications.periodId}
             where ${and(...conditions)}
           ), matched as (
-            select scoped.* from scoped ${statusFilter}
+            select scoped.*, ${sortKeys[query.sort]} as sort_key from scoped ${progress} ${statusFilter}
           ), totals as (
             select count(*)::integer as total, greatest(1, ceil(count(*)::numeric / ${size}))::integer as total_pages
             from matched
           ), paging as (
             select total, total_pages, least(${query.page}::integer, total_pages) as page from totals
           ), selected as (
-            select id from matched
-            order by submitted_at desc, updated_at desc, id desc
+            select id, sort_key, submitted_at, updated_at from matched
+            order by ${order("matched")}
             limit ${size} offset (select (page - 1) * ${size} from paging)
           ), page_reviews as (
             select application_id, jsonb_agg(jsonb_build_object('unit', unit, 'status', status)) as reviews
@@ -205,7 +232,7 @@ export function createAdminApplicationRoutes(
                 'periodId', ${yudisiumPeriods.id}, 'periodCode', ${yudisiumPeriods.code}, 'periodName', ${yudisiumPeriods.name},
                 'submittedAt', ${yudisiumApplications.submittedAt}, 'completedAt', ${yudisiumApplications.completedAt},
                 'updatedAt', ${yudisiumApplications.updatedAt}, 'reviews', coalesce(page_reviews.reviews, '[]'::jsonb)
-              ) order by ${yudisiumApplications.submittedAt} desc, ${yudisiumApplications.updatedAt} desc, ${yudisiumApplications.id} desc)
+              ) order by ${order("selected")})
               from selected
               join ${yudisiumApplications} on ${yudisiumApplications.id} = selected.id
               join ${users} on ${users.id} = ${yudisiumApplications.studentId}

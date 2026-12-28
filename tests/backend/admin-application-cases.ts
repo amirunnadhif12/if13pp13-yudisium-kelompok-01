@@ -212,6 +212,18 @@ export async function adminApplicationCases(
   assert.equal(byStatusComplete.data.applications.length, 1);
   assert.equal(byStatusComplete.data.applications[0].id, appBId);
 
+  // Every column sorts both ways. Aulia: Informatika, Gasal, 1 approval. Bima: Sistem Informasi, Genap, complete.
+  await db.update(yudisiumApplications).set({ submittedAt: new Date("2026-01-01T00:00:00.000Z") }).where(eq(yudisiumApplications.id, appAId));
+  for (const sort of ["studentName", "studyProgramCode", "periodName", "progress", "overallStatus", "submittedAt"]) {
+    for (const direction of ["asc", "desc"]) {
+      const { data } = await list(200, admin, `?sort=${sort}&direction=${direction}`);
+      const order = data.applications.map((row: { id: string }) => row.id).filter((id: string) => id === appAId || id === appBId);
+      assert.deepEqual(order, direction === "asc" ? [appAId, appBId] : [appBId, appAId], `${sort} ${direction}`);
+    }
+  }
+  await list(422, admin, "?sort=nim");
+  await list(422, admin, "?direction=up");
+
   const pagingPeriodId = "test-application-pagination";
   const pagingIds = Array.from({ length: 22 }, (_, index) =>
     `pagination-app-${String(index).padStart(2, "0")}`);
@@ -234,6 +246,10 @@ export async function adminApplicationCases(
     assert.deepEqual(firstPage.applications.map((row: { id: string }) => row.id), pagingIds.slice(1, 21).reverse());
     assert.equal(lastPage.page, 2);
     assert.deepEqual(lastPage.applications.map((row: { id: string }) => row.id), [pagingIds[0]]);
+    const ascending = `${query}&sort=studentName&direction=asc`;
+    const sortedIds = [...(await list(200, admin, ascending)).data.applications, ...(await list(200, admin, `${ascending}&page=2`)).data.applications]
+      .map((row: { id: string }) => row.id);
+    assert.deepEqual(sortedIds, pagingIds.slice(0, 21));
     const empty = (await list(200, admin, `?periodId=${pagingPeriodId}&status=lengkap&page=99`)).data;
     assert.equal(empty.total, 0);
     assert.equal(empty.page, 1);

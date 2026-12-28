@@ -12,7 +12,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { memo, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Clock } from "@/components/animate-ui/icons/clock";
 import { SlidersHorizontal } from "@/components/animate-ui/icons/sliders-horizontal";
-import { AuthAlert } from "@/components/auth/auth-alert";
+import { DashboardAlert } from "@/components/dashboard/dashboard-alert";
 import { useAuth } from "@/components/auth/auth-provider";
 import {
   OverflowText,
@@ -21,6 +21,9 @@ import {
   WorkspaceField,
   WorkspaceTooltip,
 } from "@/components/dashboard/workspace-controls";
+import { useRowMotion } from "@/components/dashboard/micro-motion";
+import { SortField, SortHead } from "@/components/dashboard/table-sort";
+import { PageHeader } from "@/components/dashboard/page-header";
 import { Command, CommandInput, CommandList } from "@/components/ui/command";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -45,11 +48,20 @@ import {
   STUDY_PROGRAM_NAMES,
   mapStudyProgramCodes,
 } from "@/lib/study-programs";
+import { type AdminApplicationSortField, type TableSort } from "@/lib/table-sort";
 import { ApplicationDetailDialog } from "./application-detail-dialog";
 import { ApplicationStatusBadge, ApplicationStatusIcon } from "./application-status";
 import { AdminCard, AdminCardField, AdminCardSkeletons, AdminResults, adminCardFields } from "./admin-results";
 import { UnitVerification, UnitVerificationLegend } from "./unit-verification";
 
+const sortOptions: { value: AdminApplicationSortField; label: string }[] = [
+  { value: "studentName", label: "Mahasiswa" },
+  { value: "studyProgramCode", label: "Program Studi" },
+  { value: "periodName", label: "Periode" },
+  { value: "progress", label: "Verifikasi Unit" },
+  { value: "overallStatus", label: "Status" },
+  { value: "submittedAt", label: "Diajukan" },
+];
 const emptyRows: AdminApplicationListItem[] = [];
 const touchQuery = "(pointer: coarse)";
 
@@ -122,8 +134,8 @@ function SubmittedAt({ value }: { value: string }) {
 function ApplicationIdentity({ application, mobile = false }: { application: AdminApplicationListItem; mobile?: boolean }) {
   return (
     <div className="min-w-0 wrap-anywhere">
-      <div className={`${mobile ? "text-sm leading-5" : "text-[13px] leading-4"} font-semibold`}>{application.studentName}</div>
-      <div className="mt-0.5 font-mono text-xs leading-4 text-muted-foreground tabular-nums">{application.nim}</div>
+      <div className={`${mobile ? "text-sm leading-5" : "text-sm leading-4"} font-semibold`}>{application.studentName}</div>
+      <div className="mt-1 font-mono text-xs leading-4 text-muted-foreground tabular-nums">{application.nim}</div>
     </div>
   );
 }
@@ -153,7 +165,7 @@ const ApplicationCard = memo(function ApplicationCard({ application, onInspect, 
   touch: boolean;
 }) {
   return (
-    <AdminCard>
+    <AdminCard data-row={application.id}>
       <div className="space-y-2">
         <ApplicationIdentity application={application} mobile />
         <ApplicationStatusBadge status={application.overallStatus} />
@@ -251,6 +263,7 @@ function AdminApplicationsTable({ initialStatus, initialPeriod, linkedApplicatio
   const [studyProgramCode, setStudyProgramCode] = useState("");
   const [overallStatus, setOverallStatus] = useState(initialStatus);
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<TableSort<AdminApplicationSortField>>({ id: "submittedAt", desc: true });
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{
     key: string;
@@ -272,7 +285,7 @@ function AdminApplicationsTable({ initialStatus, initialPeriod, linkedApplicatio
     return () => window.clearTimeout(timer);
   }, [search]);
 
-  const params = new URLSearchParams({ page: String(page) });
+  const params = new URLSearchParams({ page: String(page), sort: sort.id, direction: sort.desc ? "desc" : "asc" });
   if (appliedSearch) params.set("q", appliedSearch);
   if (periodId) params.set("periodId", periodId);
   if (studyProgramCode) params.set("studyProgramCode", studyProgramCode);
@@ -341,16 +354,25 @@ function AdminApplicationsTable({ initialStatus, initialPeriod, linkedApplicatio
   const touch = useSyncExternalStore(subscribeToTouch, getTouch, () => false);
   const columns = useMemo(() => applicationColumns(setSelected, touch), [touch]);
   const rows = data?.applications ?? emptyRows;
+  const rowMotion = useRowMotion(data?.page ?? 1);
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
     data: rows,
     columns,
     getCoreRowModel: getCoreRowModel(),
+    // Rows keep their identity when the order changes, so they can travel to their new place.
+    getRowId: (row) => row.id,
   });
 
   const hasFilters = Boolean(
     search.trim() || periodId || studyProgramCode || overallStatus,
   );
+
+  function changeSort(next: TableSort<AdminApplicationSortField> | undefined) {
+    if (!next) return;
+    setSort(next);
+    setPage(1);
+  }
 
   function resetFilters() {
     setSearch("");
@@ -367,9 +389,7 @@ function AdminApplicationsTable({ initialStatus, initialPeriod, linkedApplicatio
 
   return (
     <section className="space-y-4">
-      <h1 className="text-(length:--workspace-title) leading-7 font-semibold tracking-tight">
-        Pemantauan Pengajuan Yudisium
-      </h1>
+      <PageHeader title="Pemantauan Pengajuan" description="Pantau status verifikasi setiap pengajuan di enam unit." />
 
       {/* Search & Filters */}
       <div className="workspace-filters grid grid-cols-2 items-start gap-3 [--workspace-control:2.5rem] lg:grid-cols-[minmax(14rem,1.4fr)_minmax(10rem,1fr)_minmax(10rem,1fr)_minmax(9rem,0.9fr)] pointer-coarse:[--workspace-control:2.75rem]">
@@ -497,9 +517,9 @@ function AdminApplicationsTable({ initialStatus, initialPeriod, linkedApplicatio
 
       {error && (
         <div className="space-y-2">
-          <AuthAlert variant="error" role="alert">
+          <DashboardAlert variant="error" role="alert">
             {error}
-          </AuthAlert>
+          </DashboardAlert>
           <WorkspaceButton
             variant="outline"
             onClick={() => setRevision((value) => value + 1)}
@@ -510,26 +530,19 @@ function AdminApplicationsTable({ initialStatus, initialPeriod, linkedApplicatio
       )}
 
       {/* Table */}
-      <AdminResults pending={pending} renderTable={() => (
-      <div className="min-w-0 rounded-lg border">
-        <Table scrollLabel="Daftar pengajuan yudisium" className="text-xs">
-          <TableHeader className="bg-secondary">
+      <div ref={rowMotion}><AdminResults pending={pending} renderTable={() => (
+      <div className="data-table">
+        <Table scrollLabel="Daftar pengajuan yudisium" className="text-sm">
+          <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
-                {headerGroup.headers.map((header) => (
-                  <TableHead
-                    key={header.id}
-                    scope="col"
-                    className="h-9 px-3 py-0 text-xs whitespace-nowrap text-muted-foreground"
-                  >
-                    {header.isPlaceholder
-                      ? null
-                      : flexRender(
-                          header.column.columnDef.header,
-                          header.getContext(),
-                        )}
-                  </TableHead>
-                ))}
+                {headerGroup.headers.map((header) => {
+                  const className = "h-9 px-3 py-0 text-xs whitespace-nowrap text-muted-foreground";
+                  const option = sortOptions.find(({ value }) => value === header.column.id);
+                  return option
+                    ? <SortHead key={header.id} id={option.value} sort={sort} onSort={changeSort} className={className}>{option.label}</SortHead>
+                    : <TableHead key={header.id} scope="col" className={className}>{flexRender(header.column.columnDef.header, header.getContext())}</TableHead>;
+                })}
               </TableRow>
             ))}
           </TableHeader>
@@ -555,7 +568,7 @@ function AdminApplicationsTable({ initialStatus, initialPeriod, linkedApplicatio
               </TableRow>
             ) : (
               table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
+                <TableRow key={row.id} data-row={row.id}>
                   {row.getVisibleCells().map((cell) => (
                     <TableCell key={cell.id}>
                       {flexRender(
@@ -572,15 +585,18 @@ function AdminApplicationsTable({ initialStatus, initialPeriod, linkedApplicatio
       </div>
       )} renderCards={() => (
         pending && rows.length === 0 ? <AdminCardSkeletons /> : rows.length === 0 ? (
-          <p className="rounded-lg border p-5 text-center text-sm text-muted-foreground">{emptyMessage}</p>
+          <p className="rounded-lg border bg-surface p-5 text-center text-sm text-muted-foreground">{emptyMessage}</p>
         ) : (
-          <ul aria-label="Daftar pengajuan yudisium" className="admin-card-list space-y-3 [--admin-card-estimate:14rem]" role="list">
-            {rows.map((application) => (
-              <ApplicationCard key={application.id} application={application} onInspect={setSelected} touch={touch} />
-            ))}
-          </ul>
+          <div className="space-y-3">
+            <SortField id="admin-application-sort" options={sortOptions} sort={sort} onSort={changeSort} />
+            <ul aria-label="Daftar pengajuan yudisium" className="admin-card-list space-y-3 [--admin-card-estimate:14rem]" role="list">
+              {rows.map((application) => (
+                <ApplicationCard key={application.id} application={application} onInspect={setSelected} touch={touch} />
+              ))}
+            </ul>
+          </div>
         )
-      )} />
+      )} /></div>
 
       {/* Pagination */}
       {data && (

@@ -4,7 +4,7 @@ import * as Dialog from "@animate-ui/react/primitives/radix-ui/dialog";
 import { Plus } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { useRef, useState, type FormEvent } from "react";
-import { AuthAlert } from "@/components/auth/auth-alert";
+import { DashboardAlert } from "@/components/dashboard/dashboard-alert";
 import { WorkspaceButton, WorkspaceCombobox, WorkspaceField } from "@/components/dashboard/workspace-controls";
 import { Input } from "@/components/ui/input";
 import { ADMIN_USER_ROLE_LABELS } from "@/lib/admin-users";
@@ -47,7 +47,7 @@ export function CreateAccountDialog({ onCreated }: { onCreated: () => void }) {
             created.current = false;
             onCreated();
           }}
-          className="fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border bg-popover text-foreground filter-none! transform-none!">
+          className="fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border bg-popover shadow-overlay text-foreground filter-none! transform-none!">
           <CreateAccountForm saving={saving} setSaving={setSaving} popupContainer={popupContainer} onSaved={() => {
             created.current = true;
             setOpen(false);
@@ -137,7 +137,7 @@ function CreateAccountForm({ saving, setSaving, popupContainer, onSaved }: {
         <WorkspaceCombobox id="new-account-program" label="Pilih program studi" options={programs} value={program}
           disabled={saving} portalContainer={popupContainer} onChange={setProgram} />
       </WorkspaceField>}
-      {error && <AuthAlert variant="error" role="alert">{error}</AuthAlert>}
+      {error && <DashboardAlert variant="error" role="alert">{error}</DashboardAlert>}
       <div className="flex flex-wrap justify-end gap-2">
         <Dialog.Close asChild><WorkspaceButton variant="outline" disabled={saving}>Batal</WorkspaceButton></Dialog.Close>
         <WorkspaceButton type="submit" pending={saving} disabled={!role || (needsUnit && !unit) || (needsProgram && !program)}>

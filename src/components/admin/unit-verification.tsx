@@ -26,7 +26,7 @@ export function UnitVerificationLegend() {
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
       <span className="font-medium text-foreground">Status per unit</span>
       {APPLICATION_UNIT_STATUSES.map((status) => (
-        <span key={status} className="inline-flex items-center gap-1.5">
+        <span key={status} className="inline-flex items-center gap-2">
           <UnitDot status={status} />
           {APPLICATION_UNIT_STATUS_LABELS[status]}
         </span>
@@ -49,11 +49,11 @@ export function UnitVerification({ progress, studentName, touch }: {
     <div className="space-y-1">
       <div className="text-xs font-medium tabular-nums">
         {progress.approvedCount}/{progress.totalUnits} Disetujui
-        {progress.rejectedCount > 0 && <span className="ml-1.5 inline-block text-rejected-text">({progress.rejectedCount} ditolak)</span>}
+        {progress.rejectedCount > 0 && <span className="ml-2 inline-block text-rejected-text">({progress.rejectedCount} ditolak)</span>}
       </div>
       {touch ? (
         <details className="group">
-          <summary aria-label={`Rincian status unit untuk ${studentName}`} className="control-focus flex min-h-10 cursor-pointer list-none flex-wrap items-center gap-1.5 rounded-md text-muted-foreground [&::-webkit-details-marker]:hidden">
+          <summary aria-label={`Rincian status unit untuk ${studentName}`} className="control-focus flex min-h-10 cursor-pointer list-none flex-wrap items-center gap-2 rounded-md text-muted-foreground [&::-webkit-details-marker]:hidden">
             {units.map(({ unit, status }) => <UnitDot key={unit} status={status} />)}
             <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 group-open:rotate-180" />
           </summary>
@@ -62,7 +62,7 @@ export function UnitVerification({ progress, studentName, touch }: {
           </ul>
         </details>
       ) : (
-        <div role="group" aria-label={`Status per unit untuk ${studentName}`} className="flex w-fit flex-wrap items-center gap-1.5">
+        <div role="group" aria-label={`Status per unit untuk ${studentName}`} className="flex w-fit flex-wrap items-center gap-2">
           {units.map(({ unit, status, label }) => (
             <WorkspaceTooltip key={unit} label={label} trigger={
               <button type="button" aria-label={label} className="control-focus flex cursor-default items-center rounded-full">

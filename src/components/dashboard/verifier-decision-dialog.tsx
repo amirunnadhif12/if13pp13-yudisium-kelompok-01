@@ -114,7 +114,7 @@ export function DecisionDialog({ unitLabel, choice, snapshot, data, refreshing, 
       className="max-h-[calc(100dvh-2rem)] overflow-y-auto [scrollbar-gutter:stable] bg-surface data-open:animate-none data-closed:animate-none sm:max-w-lg">
       <DialogHeader className="pr-12">
         <DialogTitle className="text-base wrap-anywhere">{label} · {snapshot.student.name}</DialogTitle>
-        {!reject && <p className="flex flex-wrap gap-x-1.5 text-xs text-muted-foreground tabular-nums">
+        {!reject && <p className="flex flex-wrap gap-x-2 text-xs text-muted-foreground tabular-nums">
           {effective.student.nim && <><span className="font-mono">{effective.student.nim}</span><span aria-hidden>·</span></>}
           {effective.student.studyProgramCode && <><span className="font-mono">{effective.student.studyProgramCode}</span><span aria-hidden>·</span></>}
           <span>{short}/{effective.checklist.length} berkas</span>
@@ -125,7 +125,7 @@ export function DecisionDialog({ unitLabel, choice, snapshot, data, refreshing, 
         aria-label="Tutup konfirmasi" onClick={() => { if (!request.current) setOpen(false); }}><X aria-hidden /></Button>
       <form className="space-y-3" onSubmit={submit} noValidate>
         {correction && <Alert role="status" className="block">Saat ini: {effective.application.unitStatus === "ditolak" ? "Ditolak" : "Disetujui"}{effective.application.decidedByName && ` oleh ${effective.application.decidedByName}`}</Alert>}
-        {!reject && missing && <Alert className="border-revision-text/30 bg-revision-surface text-revision-text">
+        {!reject && missing && <Alert className="[&>svg]:text-revision-text">
           <TriangleAlert aria-hidden /><span>Baru {short} dari {effective.checklist.length} berkas terunggah.</span>
         </Alert>}
         {feedback && <Alert className="block">{feedback}</Alert>}
@@ -135,7 +135,7 @@ export function DecisionDialog({ unitLabel, choice, snapshot, data, refreshing, 
         </p>}
         <div className="space-y-2">
           <Label htmlFor="verifier-decision-reason">{reject ? "Alasan penolakan (wajib)" : "Catatan (opsional)"}</Label>
-          {reject && <div className="grid grid-cols-2 gap-1.5 pb-1 sm:flex sm:flex-wrap" aria-label="Alasan cepat">
+          {reject && <div className="grid grid-cols-2 gap-2 pb-1 sm:flex sm:flex-wrap" aria-label="Alasan cepat">
             {reasons.map((item) => <Button type="button" key={item} size="xs" variant="outline" className="min-h-11 md:min-h-8"
               disabled={isSubmitting || reason.split(";").some((part) => part.trim() === item)}
               onClick={() => {
@@ -145,11 +145,11 @@ export function DecisionDialog({ unitLabel, choice, snapshot, data, refreshing, 
               }}>{item}</Button>)}
           </div>}
           {reject && requirements.length > 0 && <details className="rounded-md border border-hairline px-3 py-2">
-            <summary className="control-focus cursor-pointer rounded-sm text-[13px] font-medium">Pilih persyaratan terkait</summary>
-            <div className="mt-1.5 space-y-0.5 border-t border-hairline pt-1.5">
+            <summary className="control-focus cursor-pointer rounded-sm text-sm font-medium">Pilih persyaratan terkait</summary>
+            <div className="mt-2 space-y-1 border-t border-hairline pt-2">
               {requirements.map((name) => {
                 const prefix = `${name}:`;
-                return <label key={name} className="flex min-h-11 cursor-pointer items-center gap-2.5 text-[13px] md:min-h-8">
+                return <label key={name} className="flex min-h-11 cursor-pointer items-center gap-3 text-sm md:min-h-8">
                   <input type="checkbox" className="size-4 shrink-0 accent-primary" disabled={isSubmitting}
                     checked={reason.split("\n").some((line) => line.trimStart().startsWith(prefix))}
                     onChange={(event) => toggleRequirement(prefix, event.target.checked)} />
@@ -159,7 +159,7 @@ export function DecisionDialog({ unitLabel, choice, snapshot, data, refreshing, 
             </div>
           </details>}
           <Textarea ref={textarea} id="verifier-decision-reason" rows={4} value={reason} required={reject} disabled={isSubmitting}
-            className="border-hairline bg-white focus-visible:border-control-focus focus-visible:ring-control-focus/35 dark:bg-[var(--control-surface)]"
+            className="border-hairline bg-control-surface focus-visible:border-control-focus focus-visible:ring-control-focus/35 "
             aria-invalid={Boolean(fieldError)} aria-describedby={fieldError ? "verifier-reason-count verifier-reason-error" : "verifier-reason-count"}
             onChange={(event) => edit(event.target.value)} />
           <div className="flex items-baseline justify-between gap-2 text-xs">

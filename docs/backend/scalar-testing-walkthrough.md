@@ -46,7 +46,7 @@ Kosongkan kedua variabel Google jika OAuth tidak diuji. Pada database yang siap,
 1. Buka [Scalar](http://localhost:3000/api/docs). Bagian **Autentikasi**, **Google OAuth**, dan **Profil Mahasiswa** memuat endpoint yang diuji. Spesifikasi JSON tersedia di [OpenAPI](http://localhost:3000/api/doc).
 2. Klik operasi dari sidebar, pilih **Test Request**, pastikan targetnya `http://localhost:3000`, lalu gunakan **Body → Raw** untuk memasukkan JSON dan klik **Send**. Untuk POST dan PUT gunakan `Content-Type: application/json`. Jika editor menampilkan isian **Origin**, gunakan `http://localhost:3000` tanpa garis miring di akhir. Browser menentukan header Origin aktual dari halaman asal.
 3. Jalankan rangkaian login, profil, dan logout dalam profil browser yang sama. Cookie sesi `HttpOnly` dikirim otomatis oleh browser pada origin yang sama. Untuk memastikan sesi aktif, buka [GET /api/auth/me](http://localhost:3000/api/auth/me) langsung di browser yang sama.
-4. Untuk OAuth, buka `data.authorizationUrl` yang baru diterima dalam profil browser yang sama. Browser mengikuti redirect ke halaman tujuan. Periksa status callback `303` dan header `Location` pada tab **Network** dengan **Preserve log**. Tujuan seperti `/onboarding`, `/auth/link`, atau dashboard dapat menampilkan 404 saat halaman frontend belum tersedia. Gunakan status callback dan respons `/api/auth/me` sebagai bukti backend.
+4. Untuk OAuth, buka `data.authorizationUrl` yang baru diterima dalam profil browser yang sama. Browser mengikuti redirect ke halaman tujuan. Periksa status callback `303` dan header `Location` pada tab **Network** dengan **Preserve log**. Tujuan seperti `/onboarding`, `/dashboard/settings`, atau dashboard dapat menampilkan 404 saat halaman frontend belum tersedia. Gunakan status callback dan respons `/api/auth/me` sebagai bukti backend.
 
 ## 3. Registrasi, login lokal, profil, dan logout
 
@@ -104,7 +104,7 @@ Gunakan email akun Google uji lain yang belum terhubung. Buat Mahasiswa lokal de
 | Gunakan `POST /api/auth/sign-in` dengan email dan password lokal. Catat ID pada `/api/auth/me` secara lokal. | `200` dengan sesi aktif. |
 | Jalankan **Periksa status penautan Google akun aktif** melalui `GET /api/auth/google/link-status` sebelum dan setelah consent. | Sebelum linking `canLinkGoogle: true`. Setelah linking `googleLinked: true` dan `canLinkGoogle: false`. |
 | Pada **Mulai penautan akun Google**, kirim `POST /api/auth/google/link` dengan objek `{"password":"..."}` berisi password yang salah. | `403 REAUTHENTICATION_FAILED`. |
-| Ulangi **Mulai penautan akun Google** dengan password lokal benar. Buka URL yang baru diterima dan pilih akun Google dengan email yang sama. | POST `200`. Callback `303` menuju `/auth/link?status=linked`. `/api/auth/me` tetap `200` dengan ID awal. |
+| Ulangi **Mulai penautan akun Google** dengan password lokal benar. Buka URL yang baru diterima dan pilih akun Google dengan email yang sama. | POST `200`. Callback `303` menuju `/dashboard/settings?bagian=tautan&status=linked`. `/api/auth/me` tetap `200` dengan ID awal. |
 | Ulangi permintaan link dengan password lokal benar untuk akun yang sudah tertaut. | `409 GOOGLE_ACCOUNT_CONFLICT`. |
 | Logout dan cek `/api/auth/me`, lalu gunakan **Mulai autentikasi Google** dengan `{}` dan consent lagi. | Setelah logout `/me` bernilai `401`. Sesudah login Google, `/me` kembali `200` dengan ID yang sama, role yang sama, dan status profil yang sesuai. |
 

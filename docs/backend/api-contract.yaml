@@ -428,8 +428,8 @@ paths:
       description: >-
         Query wajib membawa state dan tepat satu antara code atau error. State invalid atau hilang
         menghasilkan 400. Pada login sukses, Location adalah nextPath lokal. Pada linking sukses, Location
-        adalah /auth/link?status=linked. Untuk transaksi valid yang gagal, Location adalah
-        /sign-in?authError={code} atau /auth/link?authError={code}. Seluruh callback linking, termasuk
+        adalah /dashboard/settings?bagian=tautan&status=linked. Untuk transaksi valid yang gagal, Location adalah
+        /sign-in?authError={code} atau /dashboard/settings?bagian=tautan&authError={code}. Seluruh callback linking, termasuk
         pembatalan, memerlukan sesi pemrakarsa yang sama dan aktif. Callback 303 dinavigasi oleh browser.
       security:
         - {}
@@ -658,7 +658,7 @@ paths:
         - { name: role, in: query, schema: { type: string, enum: [mahasiswa, verifikator, admin] } }
         - { name: unit, in: query, schema: { type: string, enum: [perpustakaan, akademik, kaprodi, keuangan, laboratorium, kemahasiswaan] } }
         - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 100000, default: 1 } }
-        - { name: sort, in: query, schema: { type: string, enum: [name, email, role, unit, emailVerified, profileComplete, lastSignInAt, createdAt], default: name } }
+        - { name: sort, in: query, schema: { type: string, enum: [name, email, linkedProviders, role, unit, emailVerified, profileComplete, lastSignInAt, createdAt], default: name } }
         - { name: direction, in: query, schema: { type: string, enum: [asc, desc], default: asc } }
       responses:
         '200':
@@ -1021,6 +1021,14 @@ paths:
           required: false
           name: pageSize
           in: query
+        - schema:
+            type: string
+            enum: [student, period, files, status, waitingDays]
+            description: Tanpa sort, pengajuan yang menunggu tampil lebih dulu, dari yang paling lama diajukan.
+          required: false
+          name: sort
+          in: query
+        - { name: direction, in: query, schema: { type: string, enum: [asc, desc], default: asc } }
       responses:
         "200":
           description: Antrean, ringkasan, dan pagination.
@@ -2015,9 +2023,11 @@ paths:
       security: [{ sessionCookie: [] }]
       parameters:
         - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
+        - { name: sort, in: query, schema: { type: string, enum: [name, startsAt, endsAt, status], default: startsAt } }
+        - { name: direction, in: query, schema: { type: string, enum: [asc, desc], default: desc } }
       responses:
         '200':
-          description: Maksimal 20 periode dari yang terbaru.
+          description: Maksimal 20 periode. Tanpa sort, dimulai dari yang terbaru.
           content:
             application/json:
               schema:
@@ -2162,6 +2172,8 @@ paths:
         - { name: studyProgramCode, in: query, schema: { type: string, minLength: 1, maxLength: 64 } }
         - { name: status, in: query, schema: { type: string, enum: [menunggu, ditolak, lengkap] } }
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: sort, in: query, schema: { type: string, enum: [studentName, studyProgramCode, periodName, progress, overallStatus, submittedAt], default: submittedAt } }
+        - { name: direction, in: query, schema: { type: string, enum: [asc, desc], default: desc } }
       responses:
         '200':
           description: Daftar pengajuan lintas unit beserta status enam unit dan daftar periode.
@@ -2344,8 +2356,9 @@ paths:
       operationId: submitStudentApplication
       summary: Kirim pengajuan yudisium beserta berkas persyaratan
       description: >-
-        Khusus Mahasiswa dengan profil lengkap. Memakai multipart/form-data dengan field periodId
-        dan berkas per slot persyaratan (file:<unit>:<index>).
+        Khusus Mahasiswa dengan profil lengkap. Memakai multipart/form-data dengan field periodId.
+        Berkas diambil dari draf yang sudah diunggah. Field file:<unit>:<index> bersifat opsional
+        dan menggantikan draf pada item yang sama.
       security: [{ sessionCookie: [] }]
       parameters:
         - $ref: '#/components/parameters/Origin'
@@ -2397,6 +2410,133 @@ paths:
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '422': { $ref: '#/components/responses/InvalidInput' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/students/me/drafts:
+    put:
+      operationId: saveStudentDraft
+      summary: Unggah atau ganti satu berkas draf
+      description: >-
+        Menyimpan satu berkas untuk satu item persyaratan sebelum pengajuan dikirim. Unggahan baru
+        menggantikan draf lama pada item yang sama. Batasnya 120 permintaan per 5 menit untuk tiap Mahasiswa.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [periodId, slot, file]
+              properties:
+                periodId: { type: string, minLength: 1, maxLength: 128 }
+                slot: { type: string, minLength: 1, maxLength: 64, description: 'Item persyaratan dalam bentuk <unit>:<index>.' }
+                file: { type: string, format: binary }
+      responses:
+        '200':
+          description: Berkas tersimpan sebagai draf.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/StudentDraftDocument' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403':
+          description: Origin ditolak atau profil/role Mahasiswa tidak memenuhi syarat.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '409':
+          description: Periode yudisium tutup atau pengajuan untuk periode ini sudah ada.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/students/me/drafts/{draftId}:
+    get:
+      operationId: getStudentDraft
+      summary: Pratinjau atau unduh berkas draf milik sendiri
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: draftId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 128 } }
+        - { name: download, in: query, schema: { type: string, const: '1' } }
+      responses:
+        '200':
+          description: Konten berkas biner (PDF, JPG, atau PNG).
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/png:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403':
+          description: Akses dibatasi untuk Mahasiswa.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '404':
+          description: Draf tidak ditemukan atau milik akun lain.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      operationId: deleteStudentDraft
+      summary: Hapus berkas draf milik sendiri
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - { name: draftId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 128 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        '204':
+          description: Draf terhapus.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403':
+          description: Origin ditolak atau akses dibatasi untuk Mahasiswa.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '404':
+          description: Draf tidak ditemukan atau milik akun lain.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/documents/{documentId}:
     get:
@@ -2565,6 +2705,200 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /api/account:
+    get:
+      operationId: getAccountSettings
+      summary: Ambil kontak, foto, dan data akademik akun aktif
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200':
+          description: Pengaturan akun.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/AccountSettings' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    patch:
+      operationId: updateAccountContact
+      summary: Simpan atau hapus nomor telepon akun aktif
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [phone]
+              properties:
+                phone: { type: [string, 'null'], maxLength: 32 }
+      responses:
+        '200':
+          description: Kontak tersimpan.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/AccountSettings' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/account/avatar:
+    get:
+      operationId: getAccountAvatar
+      summary: Ambil foto profil akun aktif
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200':
+          description: Foto profil JPG atau PNG.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/png:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404':
+          description: Foto profil belum ada.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    put:
+      operationId: uploadAccountAvatar
+      summary: Unggah atau ganti foto profil
+      description: Body berisi berkas JPG atau PNG maksimal 512 KB. Isi berkas dicocokkan dengan Content-Type.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema: { type: string, format: binary }
+          image/png:
+            schema: { type: string, format: binary }
+      responses:
+        '200':
+          description: Foto tersimpan.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/AccountSettings' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '413':
+          description: Foto melebihi 512 KB.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '415':
+          description: Berkas bukan JPG atau PNG.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      operationId: deleteAccountAvatar
+      summary: Hapus foto profil
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Empty'
+      responses:
+        '200':
+          description: Foto terhapus.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/AccountSettings' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/OriginRejected' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/account/password:
+    post:
+      operationId: changeAccountPassword
+      summary: Ganti kata sandi akun aktif
+      description: Memerlukan kata sandi saat ini. Sesi di perangkat lain dan tautan reset yang belum dipakai dicabut.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [currentPassword, password]
+              properties:
+                currentPassword: { type: string, minLength: 1, maxLength: 128, writeOnly: true }
+                password: { type: string, minLength: 8, maxLength: 128, writeOnly: true }
+      responses:
+        '204':
+          description: Kata sandi diperbarui.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403':
+          description: Origin ditolak atau kata sandi saat ini salah.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
 components:
   securitySchemes:
     sessionCookie:
@@ -2608,6 +2942,15 @@ components:
         minimum: 1
       description: Jumlah detik sebelum mencoba lagi.
   schemas:
+    AccountSettings:
+      type: object
+      additionalProperties: false
+      required: [phone, avatarUpdatedAt, nim, studyProgramCode]
+      properties:
+        phone: { type: [string, "null"], pattern: '^[+][1-9][0-9]{7,14}$' }
+        avatarUpdatedAt: { type: [string, "null"], format: date-time }
+        nim: { type: [string, "null"] }
+        studyProgramCode: { type: [string, "null"] }
     RequirementItemReview:
       type: object
       additionalProperties: false
@@ -3320,10 +3663,23 @@ components:
         mimeType: { type: string, enum: [application/pdf, image/jpeg, image/png] }
         sizeBytes: { type: integer, minimum: 1 }
         uploadedAt: { type: string, format: date-time }
+    StudentDraftDocument:
+      type: object
+      additionalProperties: false
+      required: [id, unit, requirementIndex, requirementName, fileName, mimeType, sizeBytes, uploadedAt]
+      properties:
+        id: { type: string }
+        unit: { type: string, enum: [perpustakaan, akademik, kaprodi, keuangan, laboratorium, kemahasiswaan] }
+        requirementIndex: { type: integer, minimum: 0 }
+        requirementName: { type: string }
+        fileName: { type: string }
+        mimeType: { type: string, enum: [application/pdf, image/jpeg, image/png] }
+        sizeBytes: { type: integer, minimum: 1 }
+        uploadedAt: { type: string, format: date-time }
     StudentOpenPeriod:
       type: object
       additionalProperties: false
-      required: [id, code, name, startsAt, endsAt, requirements, alreadySubmitted]
+      required: [id, code, name, startsAt, endsAt, requirements, alreadySubmitted, drafts]
       properties:
         id: { type: string }
         code: { type: string }
@@ -3332,6 +3688,9 @@ components:
         endsAt: { type: [string, 'null'], format: date-time }
         requirements: { $ref: '#/components/schemas/PeriodRequirementsMap' }
         alreadySubmitted: { type: boolean }
+        drafts:
+          type: array
+          items: { $ref: '#/components/schemas/StudentDraftDocument' }
     StudentSubmittedApplication:
       type: object
       additionalProperties: false
@@ -3420,6 +3779,9 @@ components:
                 - YUDISIUM_APPLICATION_EXISTS
                 - YUDISIUM_REQUIREMENTS_LOCKED
                 - DOCUMENT_NOT_FOUND
+                - AVATAR_NOT_FOUND
+                - AVATAR_TOO_LARGE
+                - AVATAR_FORMAT_UNSUPPORTED
                 - ACCOUNT_FROZEN
                 - INVALID_OAUTH_STATE
               description: Kode stabil untuk client.

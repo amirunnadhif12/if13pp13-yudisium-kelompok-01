@@ -4,7 +4,7 @@ import { Dialog } from "@animate-ui/react/primitives/base-ui/dialog";
 import { X } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { useEffect, useState, type RefObject } from "react";
-import { AuthAlert } from "@/components/auth/auth-alert";
+import { DashboardAlert } from "@/components/dashboard/dashboard-alert";
 import { WorkspaceButton as Button } from "@/components/dashboard/workspace-controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ADMIN_USER_ROLE_LABELS, type AdminUserDetail, type AdminUserListItem } from "@/lib/admin-users";
@@ -98,7 +98,7 @@ export function AccountDetailDialog({ user, cache, returnFocus, onClose, onAcces
       <Dialog.Portal>
         <Dialog.Backdrop transition={{ duration: reduced ? 0 : 0.15 }} className="fixed inset-0 z-40 bg-black/35" />
         <Dialog.Popup finalFocus={() => returnFocus} transition={{ duration: reduced ? 0 : 0.17, ease: "easeOut" }}
-          className="fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto [scrollbar-gutter:stable] rounded-lg border bg-popover p-5 text-foreground filter-none! transform-none!">
+          className="outline-none fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto [scrollbar-gutter:stable] rounded-lg border bg-popover shadow-overlay p-5 text-foreground filter-none! transform-none!">
           <header className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <Dialog.Title className="text-(length:--workspace-section) leading-6 font-semibold">Detail akun</Dialog.Title>
@@ -108,7 +108,7 @@ export function AccountDetailDialog({ user, cache, returnFocus, onClose, onAcces
             </div>
             <Dialog.Close render={<Button variant="ghost" aria-label="Tutup detail akun"><X /></Button>} />
           </header>
-          {error?.hideSnapshot ? <AuthAlert variant="error" role="alert">{error.error}</AuthAlert> : <>
+          {error?.hideSnapshot ? <DashboardAlert variant="error" role="alert">{error.error}</DashboardAlert> : <>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-(length:--workspace-text)">
               <div className="col-span-2"><dt className="text-xs text-muted-foreground">Email</dt><dd className="wrap-anywhere">{account.email}</dd></div>
               {values.map(([label, value]) => <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="wrap-anywhere">{value}</dd></div>)}
@@ -124,14 +124,14 @@ export function AccountDetailDialog({ user, cache, returnFocus, onClose, onAcces
                   </div>)}
                 </div>}
                 {error && <div className="mt-2 space-y-2">
-                  <AuthAlert variant="error" role="alert">{error.error}</AuthAlert>
+                  <DashboardAlert variant="error" role="alert">{error.error}</DashboardAlert>
                   <Button variant="outline" onClick={() => { setResult(undefined); setAttempt((value) => value + 1); }}>Coba lagi</Button>
                 </div>}
                 {detail && (detail.accessChanges.length === 0 ? <p className="mt-2 text-(length:--workspace-text) text-muted-foreground">Belum ada perubahan akses yang tercatat.</p> : (
                   <ol tabIndex={0} aria-labelledby="account-access-history"
                     className="control-focus h-full divide-y overflow-y-auto [scrollbar-gutter:stable] rounded-sm pr-1 text-(length:--workspace-text)">
-                    {detail.accessChanges.map((change) => <li key={change.id} className="space-y-1 py-2.5 wrap-anywhere">
-                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                    {detail.accessChanges.map((change) => <li key={change.id} className="space-y-1 py-3 wrap-anywhere">
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                         <span className="font-medium">{change.actorName}</span>
                         <time className="text-xs text-muted-foreground" dateTime={change.createdAt}>{historyTime.format(new Date(change.createdAt))} WIB</time>
                       </div>

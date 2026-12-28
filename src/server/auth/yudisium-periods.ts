@@ -5,6 +5,7 @@ import {
   isYudisiumPeriodScheduleOrdered, YUDISIUM_PERIOD_CODE_MAX, YUDISIUM_PERIOD_NAME_MAX,
   YUDISIUM_PERIOD_ORDER_ERROR, YUDISIUM_PERIOD_PAGE_SIZE,
 } from "../../lib/yudisium-periods";
+import { SORT_DIRECTIONS, YUDISIUM_PERIOD_SORT_FIELDS } from "../../lib/table-sort";
 import type { Database } from "../db";
 import { yudisiumPeriods } from "../db/schema";
 import { isYudisiumPeriodOpen, yudisiumPeriodStatus } from "../yudisium/period-status";
@@ -40,7 +41,18 @@ const updateInput = z.union([
   z.strictObject({ ...updateFields, isActive: z.boolean() }),
   z.strictObject({ ...updateFields, ...schedule }),
 ]);
-const pageInput = z.coerce.number().int().min(1).max(10000);
+const listInput = z.object({
+  page: z.coerce.number().int().min(1).max(10000).default(1),
+  sort: z.enum(YUDISIUM_PERIOD_SORT_FIELDS).default("startsAt"),
+  direction: z.enum(SORT_DIRECTIONS).default("desc"),
+});
+const sortFields = {
+  name: sql`lower(${yudisiumPeriods.name})`,
+  startsAt: yudisiumPeriods.startsAt,
+  endsAt: yudisiumPeriods.endsAt,
+  // Open first. Scheduled and closed both read "Tertutup" on screen, so they stay next to each other.
+  status: sql`array_position(array['open', 'scheduled', 'closed'], ${yudisiumPeriodStatus})`,
+};
 
 function validateSchedule({ startsAt, endsAt }: { startsAt: Date; endsAt: Date }) {
   if (!isYudisiumPeriodScheduleOrdered(startsAt.getTime(), endsAt.getTime())) {
@@ -52,12 +64,13 @@ export function createYudisiumPeriodRoutes(db: Database, config: AuthConfig, aut
   return {
     adminYudisiumPeriods: endpoint(async (request) => {
       await requireSession(auth, request.headers, "admin");
-      const page = pageInput.safeParse(new URL(request.url).searchParams.get("page") ?? 1);
-      if (!page.success) throw new HttpError("VALIDATION_ERROR");
-      const offset = (page.data - 1) * YUDISIUM_PERIOD_PAGE_SIZE;
+      const query = listInput.safeParse(Object.fromEntries(new URL(request.url).searchParams));
+      if (!query.success) throw new HttpError("VALIDATION_ERROR");
+      const { page, sort, direction } = query.data;
+      const offset = (page - 1) * YUDISIUM_PERIOD_PAGE_SIZE;
       const totalCount = db.select({ total: count() }).from(yudisiumPeriods);
       const rows = await db.select({ period: periodFields, total: sql<number>`(${totalCount})`.mapWith(Number) }).from(yudisiumPeriods)
-        .orderBy(sql`${yudisiumPeriods.startsAt} desc nulls last`, desc(yudisiumPeriods.createdAt), desc(yudisiumPeriods.id))
+        .orderBy(sql`${sortFields[sort]} ${direction === "desc" ? sql`desc` : sql`asc`} nulls last`, desc(yudisiumPeriods.createdAt), desc(yudisiumPeriods.id))
         .limit(YUDISIUM_PERIOD_PAGE_SIZE).offset(offset);
       const total = rows[0]?.total ?? (offset ? (await totalCount)[0].total : 0);
       const periods = rows.map(({ period }) => period);

@@ -110,6 +110,19 @@ export async function verifierApplicationCases(db: Database, config: AuthConfig)
     const initial = (await list()).data;
     assert.deepEqual(initial.summary, { total: 4, menunggu: 2, disetujui: 1, ditolak: 1 });
     assert.deepEqual(initial.items.map((item: { applicationId: string }) => item.applicationId), [other, pending, approved, rejected]);
+    const sorted = async (sort: string, direction = "asc") =>
+      (await list(perpus, { sort, direction })).data.items.map((item: { applicationId: string }) => item.applicationId);
+    const named = (order: string[]) => order.filter((id) => id !== pending);
+    assert.deepEqual(named(await sorted("student")), [approved, other, rejected]);
+    assert.deepEqual(named(await sorted("student", "desc")), [rejected, other, approved]);
+    assert.equal((await sorted("files")).at(-1), pending);
+    assert.equal((await sorted("files", "desc"))[0], pending);
+    assert.deepEqual(await sorted("status"), [other, pending, approved, rejected]);
+    assert.deepEqual(await sorted("status", "desc"), [rejected, approved, other, pending]);
+    // Decided applications no longer wait, so they stay last either way.
+    for (const direction of ["asc", "desc"]) assert.deepEqual(await sorted("waitingDays", direction), [other, pending, approved, rejected]);
+    assert.equal((await sorted("period")).length, 4);
+    await call("", 422, perpus, { periodId: period, sort: "nim" });
     for (const q of ["%", "_", "3891000100"]) {
       const result = (await list(perpus, { q, status: "menunggu", pageSize: "1" })).data;
       assert.deepEqual(result.summary, initial.summary);

@@ -86,6 +86,18 @@ export async function yudisiumPeriodCases(db: Database, config: AuthConfig, acco
     assert.deepEqual(second.periods.map((row: { id: string }) => row.id), [fixtures[0].id]);
     const { data: beyond } = await call("GET", 200, admin, undefined, origin, "?page=3");
     assert.deepEqual(beyond, { periods: [], total: 21, hasNext: false });
+    const sorted = async (sort: string, direction: string) =>
+      (await call("GET", 200, admin, undefined, origin, `?sort=${sort}&direction=${direction}`)).data.periods.map((row: { id: string }) => row.id);
+    assert.equal((await sorted("name", "desc"))[0], period.id);
+    assert.equal((await sorted("name", "asc"))[0], fixtures[0].id);
+    assert.equal((await sorted("startsAt", "asc"))[0], period.id);
+    assert.equal((await sorted("endsAt", "asc"))[0], period.id);
+    assert.equal((await sorted("endsAt", "desc"))[0], period.id);
+    await db.update(yudisiumPeriods).set({ isActive: true }).where(eq(yudisiumPeriods.id, fixtures[0].id));
+    assert.equal((await sorted("status", "asc"))[0], fixtures[0].id);
+    assert.ok(!(await sorted("status", "desc")).includes(fixtures[0].id));
+    await db.update(yudisiumPeriods).set({ isActive: false }).where(eq(yudisiumPeriods.id, fixtures[0].id));
+    await call("GET", 422, admin, undefined, origin, "?sort=code");
     await call("POST", 409, admin, draft);
     await assert.rejects(submitApplication(db, studentId, period.id), { code: "YUDISIUM_PERIOD_CLOSED" });
     const open = { periodId: period.id, isActive: true, expectedUpdatedAt: period.updatedAt, confirmed: true };

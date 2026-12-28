@@ -68,6 +68,14 @@ export async function adminUserCases(db: Database, config: AuthConfig, client: C
   const { data: last } = await call("GET", 200, admin, undefined, "?q=compact-table&sort=name&direction=desc&page=99");
   assert.equal(last.page, 2);
   assert.equal(last.users[0].name, "Compact table 00");
+  for (const direction of ["asc", "desc"]) {
+    const { data: byProvider } = await call("GET", 200, admin, undefined, "?sort=linkedProviders&direction=" + direction);
+    const linked = byProvider.users.map((row: { linkedProviders: string[] }) => row.linkedProviders.join());
+    const known = linked.filter(Boolean);
+    assert.ok(known.length > 0);
+    // Accounts without a sign-in method always come last.
+    assert.deepEqual(linked, [...(direction === "asc" ? [...known].sort() : [...known].sort().reverse()), ...linked.filter((value: string) => !value)]);
+  }
   await call("GET", 422, admin, undefined, "?sort=token");
   const { data: matches } = await call("GET", 200, admin, undefined, "?q=admin-assignment-target&role=mahasiswa");
   const [listed] = matches.users;

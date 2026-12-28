@@ -4,7 +4,7 @@ import { RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CircleCheck } from "@/components/animate-ui/icons/circle-check";
 import { CircleX } from "@/components/animate-ui/icons/circle-x";
-import { AuthAlert } from "@/components/auth/auth-alert";
+import { DashboardAlert } from "@/components/dashboard/dashboard-alert";
 import {
   WorkspaceButton as Button,
   WorkspaceCombobox,
@@ -60,7 +60,7 @@ function EventBadge({ eventType }: { eventType: ApplicationVerificationEventType
   return (
     <Badge
       variant="outline"
-      className={`h-auto gap-1.5 rounded-sm px-2 py-0.5 text-xs leading-4 ${badge}`}
+      className={`h-auto gap-2 rounded-sm px-2 py-1 text-xs leading-4 ${badge}`}
     >
       {eventType === "approved" && (
         <CircleCheck size={13} className="shrink-0" aria-hidden />
@@ -97,7 +97,7 @@ function VerificationHistoryItem({
         className={`absolute top-4 -left-[6px] size-2.5 rounded-full ring-2 ring-popover ${eventStyles[event.eventType].dot}`}
       />
       <article className="min-w-0 space-y-2 rounded-lg border bg-surface p-3">
-        <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
+        <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <h4 className="min-w-0 text-sm leading-5 font-semibold wrap-anywhere">
               {VERIFIER_UNIT_LABELS[event.unit]}
@@ -112,7 +112,7 @@ function VerificationHistoryItem({
           </time>
         </header>
 
-        <p className="text-[13px] leading-5 text-muted-foreground wrap-anywhere">
+        <p className="text-sm leading-5 text-muted-foreground wrap-anywhere">
           <span>{actorRoleLabel}: </span>
           <span className="font-medium text-foreground">{event.actorName}</span>
           {event.actorEmail && <span> ({event.actorEmail})</span>}
@@ -120,7 +120,7 @@ function VerificationHistoryItem({
 
         {event.reason && (
           <div
-            className={`space-y-0.5 rounded-sm px-2.5 py-1.5 text-[13px] leading-5 wrap-anywhere ${
+            className={`space-y-1 rounded-sm px-3 py-2 text-sm leading-5 wrap-anywhere ${
               event.eventType === "rejected"
                 ? "bg-rejected-surface text-rejected-text"
                 : "bg-secondary text-muted-foreground"
@@ -235,7 +235,7 @@ export function ApplicationHistorySection({
       </div>
 
       {!result && (
-        <div className="space-y-3 border-l-2 border-border pl-4 ml-1.5">
+        <div className="space-y-3 border-l-2 border-border pl-4 ml-2">
           <span className="sr-only" role="status">
             Memuat riwayat keputusan verifikator…
           </span>
@@ -256,9 +256,9 @@ export function ApplicationHistorySection({
 
       {error && (
         <div className="space-y-2">
-          <AuthAlert variant="error" role="alert">
+          <DashboardAlert variant="error" role="alert">
             {error}
-          </AuthAlert>
+          </DashboardAlert>
           <Button
             variant="outline"
             onClick={() => {
@@ -273,7 +273,7 @@ export function ApplicationHistorySection({
 
       {data &&
         (data.events.length === 0 ? (
-          <p className="rounded-md border bg-surface px-3 py-4 text-[13px] leading-5 text-muted-foreground">
+          <p className="rounded-md border bg-surface px-3 py-4 text-sm leading-5 text-muted-foreground">
             {unit
               ? `Belum ada riwayat keputusan untuk unit ${VERIFIER_UNIT_LABELS[unit]}.`
               : "Belum ada riwayat keputusan verifikator yang tercatat untuk pengajuan ini."}
@@ -281,7 +281,7 @@ export function ApplicationHistorySection({
         ) : (
           <ol
             aria-labelledby="verification-history-heading"
-            className="relative ml-1.5 space-y-3 border-l-2 border-border"
+            className="relative ml-2 space-y-3 border-l-2 border-border"
           >
             {data.events.map((event) => (
               <VerificationHistoryItem key={event.id} event={event} />

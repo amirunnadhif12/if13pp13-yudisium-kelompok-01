@@ -3,7 +3,7 @@
 import { Dialog } from "@animate-ui/react/primitives/base-ui/dialog";
 import { useReducedMotion } from "motion/react";
 import { useRef, useState, type FormEvent } from "react";
-import { AuthAlert } from "@/components/auth/auth-alert";
+import { DashboardAlert } from "@/components/dashboard/dashboard-alert";
 import { WorkspaceButton as Button, WorkspaceCombobox, WorkspaceField } from "@/components/dashboard/workspace-controls";
 import { ADMIN_USER_ROLE_LABELS, type AdminUser } from "@/lib/admin-users";
 import { VERIFIER_UNIT_LABELS, VERIFIER_UNITS, type UserRole, type VerifierUnit } from "@/lib/auth-types";
@@ -77,7 +77,7 @@ export function AssignmentDialog({ user, returnFocus, onClose, onReload, onSaved
       <Dialog.Portal>
         <Dialog.Backdrop transition={{ duration: reduced ? 0 : 0.16 }} className="fixed inset-0 z-40 bg-black/35" />
         <Dialog.Popup initialFocus={cancel} finalFocus={() => returnFocus} transition={{ duration: reduced ? 0 : 0.16 }}
-          className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto [scrollbar-gutter:stable] rounded-lg border bg-popover p-5 text-[length:var(--workspace-text)] text-foreground filter-none! transform-none!">
+          className="outline-none fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto [scrollbar-gutter:stable] rounded-lg border bg-popover shadow-overlay p-5 text-[length:var(--workspace-text)] text-foreground filter-none! transform-none!">
       <form onSubmit={save} className="grid gap-3">
         <header>
           <Dialog.Title className="text-[length:var(--workspace-section)] leading-6 font-semibold">Ubah penugasan</Dialog.Title>
@@ -113,7 +113,7 @@ export function AssignmentDialog({ user, returnFocus, onClose, onReload, onSaved
           Saya sudah memastikan penugasan akun ini disetujui.
         </label>
         <p className="text-xs leading-4 text-muted-foreground">Pengguna perlu masuk kembali setelah penugasan disimpan.</p>
-        {error && <AuthAlert variant="error" role="alert">{error}</AuthAlert>}
+        {error && <DashboardAlert variant="error" role="alert">{error}</DashboardAlert>}
         <div className="flex flex-wrap justify-end gap-2">
           <Button ref={cancel} type="button" variant="outline" onClick={() => close("cancel")} disabled={saving}>Batal</Button>
           {reloadRequired ? (

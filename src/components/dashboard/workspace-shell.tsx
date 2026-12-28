@@ -19,6 +19,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Search,
+  Settings,
   Sun,
   Users,
   X,
@@ -62,8 +63,13 @@ import { Spinner } from "@/components/ui/spinner";
 import { ToastSlot, useToast } from "@/components/ui/toast";
 import { WorkspaceButton, WorkspaceTooltip } from "./workspace-controls";
 
-type Theme = "light" | "dark" | "system";
-const darkScheme = "(prefers-color-scheme: dark)";
+export type Theme = "light" | "dark" | "system";
+export const THEME_OPTIONS: { value: Theme; label: string }[] = [
+  { value: "light", label: "Terang" },
+  { value: "dark", label: "Gelap" },
+  { value: "system", label: "Ikuti perangkat" },
+];
+export const darkScheme = "(prefers-color-scheme: dark)";
 
 interface NavItem {
   href: string;
@@ -72,7 +78,7 @@ interface NavItem {
   badgeKey?: "applications";
 }
 
-interface NavGroup {
+export interface NavGroup {
   label?: string;
   items: NavItem[];
 }
@@ -82,7 +88,7 @@ interface AdminNavBadgeContextValue {
   setAttentionCount: (count: number | null) => void;
 }
 
-const AdminNavBadgeContext = createContext<AdminNavBadgeContextValue>({
+export const AdminNavBadgeContext = createContext<AdminNavBadgeContextValue>({
   attentionCount: null,
   setAttentionCount: () => {},
 });
@@ -93,7 +99,7 @@ export function useAdminNavBadge() {
 
 const numberFormat = new Intl.NumberFormat("id-ID");
 
-const ADMIN_NAV_GROUPS: NavGroup[] = [
+export const ADMIN_NAV_GROUPS: NavGroup[] = [
   {
     items: [
       { href: "/dashboard/admin", label: "Dashboard", Icon: LayoutDashboard },
@@ -120,14 +126,14 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
   },
 ];
 
-function getInitials(name: string | undefined, fallback: string): string {
+export function getInitials(name: string | undefined, fallback: string): string {
   if (!name?.trim()) return fallback;
   const parts = name.trim().split(/\s+/).slice(0, 2);
   const initials = parts.map((part) => Array.from(part)[0]).join("").toUpperCase();
   return initials || fallback;
 }
 
-function subscribeToSystemTheme(listener: () => void) {
+export function subscribeToSystemTheme(listener: () => void) {
   const media = window.matchMedia(darkScheme);
   media.addEventListener("change", listener);
   return () => media.removeEventListener("change", listener);
@@ -312,14 +318,16 @@ function SidebarNav({
   );
 }
 
-function AdminCommandPalette({
+export function AdminCommandPalette({
   open,
   onOpenChange,
-  canLink,
+  canLink = false,
+  settings = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  canLink: boolean;
+  canLink?: boolean;
+  settings?: boolean;
 }) {
   const router = useRouter();
   const { attentionCount } = useAdminNavBadge();
@@ -380,6 +388,18 @@ function AdminCommandPalette({
               })}
             </CommandGroup>
           ))}
+          {settings && (
+            <CommandGroup heading="Akun">
+              <CommandItem
+                value="Pengaturan akun"
+                onSelect={() => navigate("/dashboard/settings")}
+                className="min-h-10 cursor-pointer gap-2.5 text-[13px]"
+              >
+                <Settings className="size-4 text-muted-foreground" aria-hidden />
+                <span>Pengaturan</span>
+              </CommandItem>
+            </CommandGroup>
+          )}
           {canLink && (
             <CommandGroup heading="Akun">
               <CommandItem

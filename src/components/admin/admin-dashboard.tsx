@@ -8,7 +8,7 @@ import {
   Clock as ClockLucide,
   FileText,
 } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import type { z } from "zod";
@@ -18,6 +18,8 @@ import {
   WorkspaceButton,
   WorkspaceCombobox,
 } from "@/components/dashboard/workspace-controls";
+import { CountUp, followSpotlight } from "@/components/dashboard/micro-motion";
+import { PageHeader } from "@/components/dashboard/page-header";
 import { useAdminNavBadge } from "@/components/dashboard/workspace-shell";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -54,13 +56,11 @@ const metricMeta: Record<
   StatKey,
   {
     Icon: typeof FileText;
-    iconBoxClass: string;
     context: (data: Dashboard) => string;
   }
 > = {
   total: {
     Icon: FileText,
-    iconBoxClass: "bg-secondary text-foreground",
     context: (data) =>
       data.statistics.total === 0
         ? "Belum ada pengajuan tercatat"
@@ -70,7 +70,6 @@ const metricMeta: Record<
   },
   menunggu: {
     Icon: ClockLucide,
-    iconBoxClass: "bg-revision-surface text-revision-text",
     context: (data) =>
       data.statistics.total > 0
         ? `${percent.format((data.statistics.menunggu / data.statistics.total) * 100)}% dari total pengajuan`
@@ -78,7 +77,6 @@ const metricMeta: Record<
   },
   ditolak: {
     Icon: AlertCircle,
-    iconBoxClass: "bg-rejected-surface text-rejected-text",
     context: (data) =>
       data.statistics.total > 0
         ? `${percent.format((data.statistics.ditolak / data.statistics.total) * 100)}% perlu perbaikan berkas`
@@ -86,7 +84,6 @@ const metricMeta: Record<
   },
   lengkap: {
     Icon: CheckCircle2,
-    iconBoxClass: "bg-verified-surface text-verified-text",
     context: (data) =>
       data.statistics.total > 0
         ? `${percent.format((data.statistics.lengkap / data.statistics.total) * 100)}% tingkat penyelesaian`
@@ -117,16 +114,18 @@ async function readData<T>(url: string, signal: AbortSignal, refreshUser: () => 
   return data;
 }
 
-function MonitoringLink({ periodId, status, applicationId, children, className }: {
+function MonitoringLink({ periodId, status, applicationId, spotlight, children, className }: {
   periodId: string;
   status?: ApplicationOverallStatus;
   applicationId?: string;
+  spotlight?: boolean;
   children: React.ReactNode;
   className: string;
 }) {
   return (
     <Link
       className={className}
+      data-spotlight={spotlight ? "" : undefined}
       prefetch={applicationId ? false : undefined}
       href={{
         pathname: monitoring,
@@ -138,35 +137,32 @@ function MonitoringLink({ periodId, status, applicationId, children, className }
   );
 }
 
-const cardSurface = "rounded-2xl border border-border/80 bg-card text-card-foreground shadow-xs";
-const metricClass = `relative flex min-w-0 flex-col justify-between gap-3 p-4 ${cardSurface}`;
+const cardSurface = "rounded-xl border bg-card text-card-foreground shadow-card";
+const metricClass = `relative flex min-w-0 flex-col justify-between gap-2 p-4 sm:p-6 ${cardSurface}`;
 const listPanelClass = `min-w-0 overflow-hidden ${cardSurface}`;
-const rowClass = "group flex min-h-11 cursor-pointer items-center justify-between gap-3 px-4 py-2.5 outline-offset-[-3px] motion-safe:transition-colors motion-safe:duration-150 hover:bg-secondary/70 focus-visible:outline-2 focus-visible:outline-ring";
+const rowClass = "group flex min-h-11 cursor-pointer items-center justify-between gap-3 px-4 py-3 sm:px-6 outline-offset-[-3px] motion-safe:transition-colors motion-safe:duration-150 hover:bg-secondary/70 focus-visible:outline-2 focus-visible:outline-ring";
 const footerLinkClass = "inline-flex min-h-9 items-center gap-1 rounded-sm text-xs font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:min-h-7";
 const entranceEase = [0.22, 1, 0.36, 1] as const;
 
-function Metrics({ data }: { data: Dashboard }) {
+const formatNumber = (value: number) => number.format(value);
+
+function Metrics({ data, counts }: { data: Dashboard; counts: Map<string, number> }) {
   return (
-    <div role="group" aria-label="Ringkasan pengajuan" className="grid grid-cols-2 gap-3 @3xl:grid-cols-4">
+    <div role="group" aria-label="Ringkasan pengajuan" onPointerMove={followSpotlight} className="grid grid-cols-2 gap-4 @3xl:grid-cols-4">
       {stats.map((stat, index) => {
         const label = stat === "total" ? "Total Pengajuan" : APPLICATION_OVERALL_STATUS_LABELS[stat];
-        const { Icon, iconBoxClass, context } = metricMeta[stat];
+        const { Icon, context } = metricMeta[stat];
         const content = (
           <>
             <div className="flex items-start justify-between gap-2">
-              <span className="min-w-0 text-xs leading-4 font-medium text-muted-foreground">
+              <span className="min-w-0 text-sm font-medium">
                 {label}
               </span>
-              <span
-                aria-hidden="true"
-                className={`grid size-9 shrink-0 place-items-center rounded-xl motion-safe:transition-transform motion-safe:duration-150 group-hover:scale-105 ${iconBoxClass}`}
-              >
-                <Icon className="size-4" />
-              </span>
+              <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
             </div>
             <div className="space-y-1">
-              <span className="block font-mono text-2xl leading-8 font-semibold tracking-tight tabular-nums sm:text-3xl">
-                {number.format(data.statistics[stat])}
+              <span className="block text-2xl leading-8 font-bold tracking-tight tabular-nums">
+                <CountUp id={stat} value={data.statistics[stat]} format={formatNumber} memory={counts} />
               </span>
               <span className="block text-xs leading-4 text-muted-foreground tabular-nums">
                 {context(data)}
@@ -192,7 +188,8 @@ function Metrics({ data }: { data: Dashboard }) {
               <MonitoringLink
                 periodId={data.period.id}
                 status={stat === "total" ? undefined : stat}
-                className={`group h-full cursor-pointer ${metricClass} motion-safe:transition-[border-color,box-shadow] motion-safe:duration-150 hover:border-border hover:shadow-sm focus-visible:outline-2 focus-visible:outline-ring`}
+                spotlight
+                className={`group h-full cursor-pointer ${metricClass} motion-safe:transition-[border-color,box-shadow] motion-safe:duration-150 hover:border-border hover:shadow-card focus-visible:outline-2 focus-visible:outline-ring`}
               >
                 {content}
               </MonitoringLink>
@@ -214,15 +211,15 @@ function DashboardCharts({ data }: { data: Dashboard }) {
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.32, delay: 0.16, ease: entranceEase }}
-      className="grid grid-cols-1 gap-3 @4xl:grid-cols-12"
+      className="grid grid-cols-1 gap-4 @4xl:grid-cols-7"
     >
-      <div className="min-w-0 @4xl:col-span-7">
+      <div className="min-w-0 @4xl:col-span-4">
         <UnitQueueBarChart
           unitQueues={data.unitQueues}
           totalApplications={data.statistics.total}
         />
       </div>
-      <div className="min-w-0 @4xl:col-span-5">
+      <div className="min-w-0 @4xl:col-span-3">
         <StatusDistributionDonutChart
           periodId={data.period?.id ?? null}
           statistics={data.statistics}
@@ -242,13 +239,13 @@ function DashboardLists({ data }: { data: Dashboard }) {
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.32, delay: 0.22, ease: entranceEase }}
-      className="grid items-start gap-3 @3xl:grid-cols-2"
+      className="grid items-start gap-4 @3xl:grid-cols-2"
     >
       <section className={listPanelClass} aria-labelledby="dashboard-attention">
-        <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-3">
+        <div className="flex items-center justify-between gap-2 px-4 pt-5 pb-4 sm:px-6">
           <h2 id="dashboard-attention" className="text-base/6 font-semibold">Perlu Perhatian</h2>
           {data.unattendedApplications.length > 0 && (
-            <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
+            <span className="rounded-full bg-secondary px-2 py-1 text-[11px] font-medium text-muted-foreground tabular-nums">
               {number.format(data.unattendedApplications.length)} pengajuan
             </span>
           )}
@@ -260,7 +257,7 @@ function DashboardLists({ data }: { data: Dashboard }) {
                 <li key={application.applicationId}>
                   <MonitoringLink periodId={period.id} applicationId={application.applicationId} className={rowClass}>
                     <span className="min-w-0 wrap-anywhere">
-                      <span className="block text-[13px]/5 font-semibold">{application.studentName}</span>
+                      <span className="block text-sm/5 font-semibold">{application.studentName}</span>
                       {application.nim && <span className="block font-mono text-xs text-muted-foreground">{application.nim}</span>}
                     </span>
                     <span className="max-w-[48%] shrink-0 text-right text-xs text-muted-foreground">
@@ -271,7 +268,7 @@ function DashboardLists({ data }: { data: Dashboard }) {
                 </li>
               ))}
             </ul>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 sm:px-6">
               <span className="text-xs text-muted-foreground">Diurutkan dari pengajuan terlama</span>
               <MonitoringLink periodId={period.id} status="menunggu" className={footerLinkClass}>
                 <span>Lihat antrean menunggu</span>
@@ -280,21 +277,21 @@ function DashboardLists({ data }: { data: Dashboard }) {
             </div>
           </>
         ) : (
-          <div className="flex flex-col items-center justify-center gap-1.5 border-t px-4 py-6 text-center">
+          <div className="flex flex-col items-center justify-center gap-2 border-t px-4 py-6 text-center">
             <span aria-hidden="true" className="grid size-9 place-items-center rounded-full bg-verified-surface text-verified-text">
               <CheckCircle2 className="size-4" />
             </span>
-            <p className="text-[13px]/5 font-medium text-foreground">Semua pengajuan sudah diperiksa</p>
+            <p className="text-sm/5 font-medium text-foreground">Semua pengajuan sudah diperiksa</p>
             <p className="text-xs text-muted-foreground">Tidak ada antrean yang menunggu tindakan awal.</p>
           </div>
         )}
       </section>
 
       <section className={listPanelClass} aria-labelledby="dashboard-activity">
-        <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-3">
+        <div className="flex items-center justify-between gap-2 px-4 pt-5 pb-4 sm:px-6">
           <h2 id="dashboard-activity" className="text-base/6 font-semibold">Aktivitas Terbaru</h2>
           {data.recentActivities.length > 0 && (
-            <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
+            <span className="rounded-full bg-secondary px-2 py-1 text-[11px] font-medium text-muted-foreground tabular-nums">
               {hiddenActivitiesCount > 0
                 ? `${number.format(visibleActivities.length)} dari ${number.format(data.recentActivities.length)}`
                 : `${number.format(data.recentActivities.length)} aktivitas`}
@@ -316,15 +313,15 @@ function DashboardLists({ data }: { data: Dashboard }) {
                         {getInitials(activity.actorName)}
                       </span>
                       <span className="min-w-0 wrap-anywhere">
-                        <span className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-[13px]/5 font-semibold text-foreground">
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm/5 font-semibold text-foreground">
                             {VERIFIER_UNIT_LABELS[activity.unit]}
                           </span>
-                          <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] leading-none font-medium whitespace-nowrap ${toneClass}`}>
+                          <span className={`inline-flex items-center rounded-full px-2 py-1 text-[11px] leading-none font-medium whitespace-nowrap ${toneClass}`}>
                             {APPLICATION_VERIFICATION_EVENT_LABELS[activity.eventType]}
                           </span>
                         </span>
-                        <span className="mt-0.5 block text-xs/4 text-muted-foreground">
+                        <span className="mt-1 block text-xs/4 text-muted-foreground">
                           {activity.actorName} · <time dateTime={activity.createdAt} className="font-mono tabular-nums">{dateTime.format(new Date(activity.createdAt))} WIB</time>
                         </span>
                       </span>
@@ -337,10 +334,10 @@ function DashboardLists({ data }: { data: Dashboard }) {
           </ul>
         ) : (
           <div className="flex items-center justify-center border-t px-4 py-6 text-center">
-            <p className="text-[13px]/5 text-muted-foreground">Belum ada aktivitas verifikasi.</p>
+            <p className="text-sm/5 text-muted-foreground">Belum ada aktivitas verifikasi.</p>
           </div>
         )}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 sm:px-6">
           <span className="text-xs text-muted-foreground">
             {hiddenActivitiesCount > 0
               ? `Menampilkan ${number.format(visibleActivities.length)} aktivitas teratas`
@@ -426,6 +423,8 @@ function DashboardContent() {
     return () => setAttentionCount(null);
   }, [setAttentionCount]);
 
+  // Outlives the skeleton between two periods, so the numbers can count from one to the other.
+  const [counts] = useState(() => new Map<string, number>());
   const activePeriod = !periodId ? data?.period ?? null : null;
   const selectedPeriodMissing = Boolean(periodId && !catalog.periods.some((period) => period.id === periodId));
   const selectedPeriodName = data?.period?.name;
@@ -449,10 +448,9 @@ function DashboardContent() {
 
   return (
     <div className="@container min-w-0 space-y-4">
-      <div className="flex flex-col gap-3 @xl:flex-row @xl:items-center @xl:justify-between">
-        <h1 className="text-(length:--workspace-title)/7 font-semibold tracking-tight">Dashboard</h1>
+      <PageHeader title="Dashboard" description="Ringkasan pengajuan yudisium pada periode terpilih.">
         <div className="workspace-filters min-w-0 [--workspace-control:2.5rem] pointer-coarse:[--workspace-control:2.75rem]">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-3">
             <label
               htmlFor="dashboard-period"
               className="shrink-0 text-xs font-medium text-muted-foreground"
@@ -484,22 +482,22 @@ function DashboardContent() {
             </div>
           )}
         </div>
-      </div>
+      </PageHeader>
 
       <div className="space-y-4" aria-busy={pending}>
         {pending && (
           <div role="status" className="space-y-4">
             <span className="sr-only">Memuat ringkasan pengajuan…</span>
-            <div aria-hidden className="grid grid-cols-2 gap-3 @3xl:grid-cols-4">
-              {stats.map((stat) => <Skeleton key={stat} className="h-30 rounded-2xl bg-card" />)}
+            <div aria-hidden className="grid grid-cols-2 gap-4 @3xl:grid-cols-4">
+              {stats.map((stat) => <Skeleton key={stat} className="h-30 rounded-xl bg-card" />)}
             </div>
-            <div aria-hidden className="grid grid-cols-1 gap-3 @4xl:grid-cols-12">
-              <Skeleton className="h-72 rounded-2xl bg-card @4xl:col-span-7" />
-              <Skeleton className="h-72 rounded-2xl bg-card @4xl:col-span-5" />
+            <div aria-hidden className="grid grid-cols-1 gap-4 @4xl:grid-cols-7">
+              <Skeleton className="h-72 rounded-xl bg-card @4xl:col-span-4" />
+              <Skeleton className="h-72 rounded-xl bg-card @4xl:col-span-3" />
             </div>
-            <div aria-hidden className="grid grid-cols-1 gap-3 @3xl:grid-cols-2">
-              <Skeleton className="h-44 rounded-2xl bg-card" />
-              <Skeleton className="h-72 rounded-2xl bg-card" />
+            <div aria-hidden className="grid grid-cols-1 gap-4 @3xl:grid-cols-2">
+              <Skeleton className="h-44 rounded-xl bg-card" />
+              <Skeleton className="h-72 rounded-xl bg-card" />
             </div>
           </div>
         )}
@@ -509,23 +507,20 @@ function DashboardContent() {
             <WorkspaceButton variant="outline" className="min-h-11 md:min-h-8" onClick={() => retry((value) => value + 1)}>Coba lagi</WorkspaceButton>
           </div>
         )}
-        <AnimatePresence mode="wait">
-          {data && (
+        {data && (
             <motion.div
               key={periodId || "active"}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
               transition={{ duration: 0.18, ease: entranceEase }}
               className="space-y-4"
             >
-              {!data.period && <p role="status" className={`${cardSurface} p-3.5 text-[13px]/5`}>Tidak ada periode yang sedang menerima pengajuan. Pilih periode lain untuk melihat ringkasannya.</p>}
-              <Metrics data={data} />
+              {!data.period && <p role="status" className={`${cardSurface} p-4 text-sm/5`}>Tidak ada periode yang sedang menerima pengajuan. Pilih periode lain untuk melihat ringkasannya.</p>}
+              <Metrics data={data} counts={counts} />
               <DashboardCharts data={data} />
               <DashboardLists data={data} />
             </motion.div>
-          )}
-        </AnimatePresence>
+        )}
       </div>
     </div>
   );

@@ -13,6 +13,7 @@ import {
   adminApplicationHistoryQuery,
   adminApplicationQuery,
 } from "../../auth/admin-applications";
+import { accountContactInput, changePasswordInput } from "../../auth/account-settings";
 import { adminAccountActionInput, adminAssignmentInput, adminCreateInput, adminUserDetailQuery, adminUserQuery } from "../../auth/admin-users";
 import { errors } from "../../auth/http";
 import { adminDashboardQuery, adminDashboardResponse } from "../../auth/admin-dashboard";
@@ -163,6 +164,16 @@ const adminApplicationHistory = z.strictObject({
   unit: z.enum(verifierUnits).nullable(),
   events: z.array(adminApplicationVerificationEvent),
 });
+const accountSettings = z.strictObject({
+  phone: z.string().nullable(),
+  avatarUpdatedAt: z.iso.datetime().nullable(),
+  nim: z.string().nullable(),
+  studyProgramCode: z.string().nullable(),
+}).openapi("AccountSettings");
+const avatarContent = {
+  "image/jpeg": { schema: { type: "string" as const, format: "binary" } },
+  "image/png": { schema: { type: "string" as const, format: "binary" } },
+};
 const writeErrors = {
   400: failure("BAD_REQUEST"),
   403: failure("CSRF_ORIGIN_REJECTED"),
@@ -190,6 +201,7 @@ const studentApplicationDocument = z.strictObject({
   sizeBytes: z.number().int().positive(),
   uploadedAt: z.iso.datetime(),
 }).openapi("StudentApplicationDocument");
+const studentDraftDocument = studentApplicationDocument.omit({ applicationId: true }).openapi("StudentDraftDocument");
 const studentOpenPeriod = z.strictObject({
   id: z.string(),
   code: z.string(),
@@ -198,6 +210,7 @@ const studentOpenPeriod = z.strictObject({
   endsAt: z.iso.datetime().nullable(),
   requirements: requirementGroups,
   alreadySubmitted: z.boolean(),
+  drafts: z.array(studentDraftDocument),
 }).openapi("StudentOpenPeriod");
 const applicationProgressSummary = z.strictObject({
   overallStatus: z.enum(APPLICATION_OVERALL_STATUSES),
@@ -445,8 +458,8 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
       summary: "Selesaikan autentikasi atau penautan Google",
       description: [
         "Callback browser dari Google. Kirim state dan tepat satu dari code atau error. HEAD ditolak.",
-        "Login sukses memakai nextPath. Linking sukses menuju /auth/link?status=linked.",
-        "Transaksi valid yang gagal menuju /sign-in atau /auth/link dengan query authError.",
+        "Login sukses memakai nextPath. Linking sukses menuju /dashboard/settings?bagian=tautan&status=linked.",
+        "Transaksi valid yang gagal menuju /sign-in atau /dashboard/settings?bagian=tautan dengan query authError.",
         "Kode yang mungkin: ACCOUNT_LINK_REQUIRED, GOOGLE_EMAIL_UNVERIFIED, GOOGLE_ACCOUNT_CONFLICT, OAUTH_CANCELLED, OAUTH_FAILED, LINK_SESSION_EXPIRED.",
         "Seluruh callback linking, termasuk pembatalan, memerlukan cookie sesi pemrakarsa yang sama dan masih aktif.",
       ].join(" "),
@@ -463,6 +476,59 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
         400: failure("INVALID_OAUTH_STATE", "BAD_REQUEST"),
         429: throttled,
         503: unavailable,
+      },
+    }),
+    createRoute({
+      method: "get", path: "/account", operationId: "getAccountSettings", tags: ["Pengaturan Akun"],
+      summary: "Ambil kontak, foto, dan data akademik akun aktif",
+      security: [session],
+      responses: { 200: success("Pengaturan akun.", accountSettings), 401: missingSession, 503: unavailable },
+    }),
+    createRoute({
+      method: "patch", path: "/account", operationId: "updateAccountContact", tags: ["Pengaturan Akun"],
+      summary: "Simpan atau hapus nomor telepon akun aktif",
+      parameters: [originParameter], security: [session], request: request(accountContactInput),
+      responses: { ...writeErrors, 200: success("Kontak tersimpan.", accountSettings), 401: missingSession },
+    }),
+    createRoute({
+      method: "get", path: "/account/avatar", operationId: "getAccountAvatar", tags: ["Pengaturan Akun"],
+      summary: "Ambil foto profil akun aktif",
+      security: [session],
+      responses: {
+        200: { description: "Foto profil JPG atau PNG.", headers: noStore, content: avatarContent },
+        401: missingSession, 404: failure("AVATAR_NOT_FOUND"), 503: unavailable,
+      },
+    }),
+    createRoute({
+      method: "put", path: "/account/avatar", operationId: "uploadAccountAvatar", tags: ["Pengaturan Akun"],
+      summary: "Unggah atau ganti foto profil",
+      description: "Kirim isi berkas JPG atau PNG langsung sebagai body, maksimal 512 KB. Isi berkas dicocokkan dengan Content-Type.",
+      parameters: [originParameter], security: [session], request: { body: { required: true, content: avatarContent } },
+      responses: {
+        200: success("Foto tersimpan.", accountSettings),
+        400: failure("BAD_REQUEST"), 401: missingSession, 403: failure("CSRF_ORIGIN_REJECTED"),
+        413: failure("AVATAR_TOO_LARGE"), 415: failure("AVATAR_FORMAT_UNSUPPORTED"), 429: throttled, 503: unavailable,
+      },
+    }),
+    createRoute({
+      method: "delete", path: "/account/avatar", operationId: "deleteAccountAvatar", tags: ["Pengaturan Akun"],
+      summary: "Hapus foto profil",
+      parameters: [originParameter], security: [session], request: request(emptyInput),
+      responses: {
+        200: success("Foto terhapus.", accountSettings),
+        400: failure("BAD_REQUEST"), 401: missingSession, 403: failure("CSRF_ORIGIN_REJECTED"),
+        415: failure("UNSUPPORTED_MEDIA_TYPE"), 422: failure("VALIDATION_ERROR"), 503: unavailable,
+      },
+    }),
+    createRoute({
+      method: "post", path: "/account/password", operationId: "changeAccountPassword", tags: ["Pengaturan Akun"],
+      summary: "Ganti kata sandi akun aktif",
+      description: "Memerlukan kata sandi saat ini. Sesi di perangkat lain dan tautan reset yang belum dipakai dicabut.",
+      parameters: [originParameter], security: [session], request: request(changePasswordInput),
+      responses: {
+        ...writeErrors,
+        204: { description: "Kata sandi diperbarui.", headers: noStore },
+        401: missingSession, 403: failure("CSRF_ORIGIN_REJECTED", "REAUTHENTICATION_FAILED"),
       },
     }),
     createRoute({
@@ -651,7 +717,7 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
   registry.registerPath(createRoute({
     method: "post", path: "/students/me/application", operationId: "submitStudentApplication",
     tags: ["Pengajuan Mahasiswa"], summary: "Kirim pengajuan yudisium beserta berkas persyaratan",
-    description: "Khusus Mahasiswa dengan profil lengkap. Memakai multipart/form-data dengan field periodId dan file:<unit>:<index> untuk setiap persyaratan periode aktif.",
+    description: "Khusus Mahasiswa dengan profil lengkap. Memakai multipart/form-data dengan field periodId. Berkas diambil dari draf yang sudah diunggah. Field file:<unit>:<index> bersifat opsional dan menggantikan draf pada item yang sama.",
     parameters: [originParameter],
     security: [session],
     request: {
@@ -675,6 +741,51 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
       422: failure("VALIDATION_ERROR"),
       429: throttled,
       503: unavailable,
+    },
+  }));
+  registry.registerPath(createRoute({
+    method: "put", path: "/students/me/drafts", operationId: "saveStudentDraft",
+    tags: ["Pengajuan Mahasiswa"], summary: "Unggah atau ganti satu berkas draf",
+    description: "Menyimpan satu berkas untuk satu item persyaratan sebelum pengajuan dikirim. Field slot berbentuk <unit>:<index>. Unggahan baru menggantikan draf lama pada item yang sama. Berlaku 120 permintaan per 5 menit untuk tiap Mahasiswa.",
+    parameters: [originParameter], security: [session],
+    request: { body: { required: true, content: { "multipart/form-data": { schema: z.object({
+      periodId: z.string().min(1).max(128), slot: z.string().min(1).max(64),
+      file: z.string().openapi({ type: "string", format: "binary" }),
+    }) } } } },
+    responses: {
+      200: success("Berkas tersimpan sebagai draf.", studentDraftDocument),
+      400: failure("BAD_REQUEST"), 401: missingSession, 403: failure("CSRF_ORIGIN_REJECTED", "FORBIDDEN"),
+      409: failure("YUDISIUM_PERIOD_CLOSED", "YUDISIUM_APPLICATION_EXISTS"),
+      415: failure("UNSUPPORTED_MEDIA_TYPE"), 422: failure("VALIDATION_ERROR"), 429: throttled, 503: unavailable,
+    },
+  }));
+  registry.registerPath(createRoute({
+    method: "get", path: "/students/me/drafts/{draftId}", operationId: "getStudentDraft",
+    tags: ["Pengajuan Mahasiswa"], summary: "Pratinjau atau unduh berkas draf milik sendiri",
+    security: [session],
+    request: { params: z.object({ draftId: z.string().min(1).max(128) }), query: documentQuery },
+    responses: {
+      200: {
+        description: "Konten berkas biner (PDF, JPG, atau PNG).", headers: noStore,
+        content: {
+          "application/pdf": { schema: { type: "string", format: "binary" } },
+          "image/jpeg": { schema: { type: "string", format: "binary" } },
+          "image/png": { schema: { type: "string", format: "binary" } },
+        },
+      },
+      401: missingSession, 403: failure("FORBIDDEN"), 404: failure("DOCUMENT_NOT_FOUND"),
+      422: failure("VALIDATION_ERROR"), 503: unavailable,
+    },
+  }));
+  registry.registerPath(createRoute({
+    method: "delete", path: "/students/me/drafts/{draftId}", operationId: "deleteStudentDraft",
+    tags: ["Pengajuan Mahasiswa"], summary: "Hapus berkas draf milik sendiri",
+    parameters: [originParameter], security: [session],
+    request: { params: z.object({ draftId: z.string().min(1).max(128) }), ...request(emptyInput) },
+    responses: {
+      204: { description: "Draf terhapus.", headers: noStore },
+      400: failure("BAD_REQUEST"), 401: missingSession, 403: failure("CSRF_ORIGIN_REJECTED", "FORBIDDEN"),
+      404: failure("DOCUMENT_NOT_FOUND"), 415: failure("UNSUPPORTED_MEDIA_TYPE"), 422: failure("VALIDATION_ERROR"), 503: unavailable,
     },
   }));
   registry.registerPath(createRoute({

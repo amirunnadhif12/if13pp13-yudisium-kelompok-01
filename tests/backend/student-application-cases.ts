@@ -5,6 +5,7 @@ import { createAuthMetaRoutes } from "../../src/server/auth/routes";
 import type { Database } from "../../src/server/db";
 import {
   applicationDocuments,
+  applicationDraftDocuments,
   applicationUnitReviews,
   users,
   yudisiumApplications,
@@ -261,7 +262,81 @@ export async function studentApplicationCases(
     const spoofedRes = await submitMultipart(422, peerSignedIn.session, spoofedForm);
     assert.equal(spoofedRes.error.code, "VALIDATION_ERROR");
 
-    // Valid submission -> 201 + initializes 6 units + saves 2 documents
+    // Drafts: one file per request, stored before the application is submitted
+    const draftsPath = "/api/students/me/drafts";
+    async function saveDraft(status: number, session: string[] | undefined, slot: string, file: File, periodId = openPeriodId, requestOrigin = origin) {
+      const body = new FormData();
+      body.set("periodId", periodId);
+      body.set("slot", slot);
+      body.set("file", file);
+      const response = await routes.saveStudentDraft(new Request(origin + draftsPath, {
+        method: "PUT", headers: { Cookie: session?.join("; ") ?? "", Origin: requestOrigin }, body,
+      }));
+      assert.equal(response.status, status, await response.clone().text());
+      await assertContract(draftsPath, "PUT", response);
+      return response.json();
+    }
+    async function draftFile(method: "GET" | "DELETE", status: number, session: string[], id: string) {
+      const response = await routes[method === "GET" ? "studentDraft" : "deleteStudentDraft"](new Request(`${origin}${draftsPath}/${id}`, {
+        method, headers: { Cookie: session.join("; "), Origin: origin, "Content-Type": "application/json" },
+        body: method === "DELETE" ? "{}" : undefined,
+      }));
+      assert.equal(response.status, status);
+      if (method === "GET" ? status !== 200 : true) await assertContract(`${draftsPath}/{draftId}`, method, response);
+      return response;
+    }
+    const pdf = (name: string, bytes: Uint8Array<ArrayBuffer> = VALID_PDF) => new File([bytes], name, { type: "application/pdf" });
+    const openDrafts = async () => (await overview(200, peerSignedIn.session)).data.openPeriods
+      .find((p: { id: string }) => p.id === openPeriodId).drafts;
+    const peer = peerSignedIn.session;
+
+    await saveDraft(401, undefined, "perpustakaan:0", pdf("a.pdf"));
+    await saveDraft(403, accounts.admin.session, "perpustakaan:0", pdf("a.pdf"));
+    await saveDraft(403, incompleteSignedIn.session, "perpustakaan:0", pdf("a.pdf"));
+    await saveDraft(403, peer, "perpustakaan:0", pdf("a.pdf"), openPeriodId, "https://evil.test");
+    assert.equal((await saveDraft(409, peer, "perpustakaan:0", pdf("a.pdf"), closedPeriodId)).error.code, "YUDISIUM_PERIOD_CLOSED");
+    await saveDraft(422, peer, "keuangan:7", pdf("a.pdf"));
+    await saveDraft(422, peer, "perpustakaan:0", pdf("a.pdf", new Uint8Array(Buffer.from("MZ exe"))));
+    await saveDraft(422, peer, "perpustakaan:0", pdf("a.pdf", new Uint8Array(3 * 1024 * 1024)));
+    assert.deepEqual(await openDrafts(), []);
+
+    const maximum = new Uint8Array(2 * 1024 * 1024);
+    maximum.set(VALID_PDF);
+    const first = (await saveDraft(200, peer, "perpustakaan:0", pdf("lama.pdf", maximum))).data;
+    const second = (await saveDraft(200, peer, "perpustakaan:0", pdf("bebas-pustaka.pdf"))).data;
+    assert.notEqual(second.id, first.id);
+    assert.deepEqual(await openDrafts(), [second]);
+    await draftFile("GET", 404, peer, first.id);
+    const draftContent = await draftFile("GET", 200, peer, second.id);
+    assert.equal(draftContent.headers.get("cache-control"), "no-store");
+    assert.deepEqual(new Uint8Array(await draftContent.arrayBuffer()), VALID_PDF);
+
+    // Only the owner can reach a draft. Verifikator and Admin see files after submission.
+    await draftFile("GET", 404, accounts.student.session, second.id);
+    await draftFile("DELETE", 404, accounts.student.session, second.id);
+    await draftFile("GET", 403, accounts.verifier.session, second.id);
+    await draftFile("GET", 403, accounts.admin.session, second.id);
+    await fetchDocument(404, accounts.admin.session, second.id);
+
+    // A draft whose requirement was renamed no longer counts
+    const [{ requirements }] = await db.select({ requirements: yudisiumPeriods.requirements }).from(yudisiumPeriods).where(eq(yudisiumPeriods.id, openPeriodId));
+    await db.update(yudisiumPeriods).set({ requirements: { ...requirements, perpustakaan: [{ name: "Nama Baru", instructions: "x" }] } }).where(eq(yudisiumPeriods.id, openPeriodId));
+    assert.deepEqual(await openDrafts(), []);
+    await db.update(yudisiumPeriods).set({ requirements }).where(eq(yudisiumPeriods.id, openPeriodId));
+
+    // An incomplete draft set is refused and stays stored
+    const onlyPeriod = new FormData();
+    onlyPeriod.set("periodId", openPeriodId);
+    const incomplete = await submitMultipart(422, peer, onlyPeriod);
+    assert.deepEqual(incomplete.error.fields.map((f: { field: string }) => f.field), ["kaprodi:0"]);
+    assert.equal((await openDrafts()).length, 1);
+
+    const extra = (await saveDraft(200, peer, "kaprodi:0", new File([VALID_PNG], "salah.png", { type: "image/png" }))).data;
+    await draftFile("DELETE", 204, peer, extra.id);
+    await draftFile("DELETE", 404, peer, extra.id);
+    await saveDraft(200, peer, "kaprodi:0", new File([VALID_PNG], "pengesahan-ta.png", { type: "image/png" }));
+
+    // Valid submission from drafts -> 201 + initializes 6 units + saves 2 documents
     const validForm = new FormData();
     validForm.set("periodId", openPeriodId);
     validForm.set(
@@ -273,7 +348,10 @@ export async function studentApplicationCases(
       new File([VALID_PNG], "pengesahan-ta.png", { type: "image/png" })
     );
 
-    const created = await submitMultipart(201, peerSignedIn.session, validForm);
+    const created = await submitMultipart(201, peerSignedIn.session, onlyPeriod);
+    assert.equal((await db.select({ id: applicationDraftDocuments.id }).from(applicationDraftDocuments)).length, 0);
+    assert.deepEqual(created.data.documents.map((d: { fileName: string }) => d.fileName).sort(), ["bebas-pustaka.pdf", "pengesahan-ta.png"]);
+    await saveDraft(409, peer, "perpustakaan:0", pdf("telat.pdf"));
     assert.equal(created.data.periodId, openPeriodId);
     assert.equal(created.data.units.length, 6);
     assert.equal(created.data.progress.overallStatus, "menunggu");

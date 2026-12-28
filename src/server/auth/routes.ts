@@ -3,6 +3,7 @@ import { APIError } from "better-auth/api";
 import { uniqueConstraint, type Database } from "../db";
 import { authAccounts, users } from "../db/schema";
 import type { AuthConfig } from "./config";
+import { createAccountSettingsRoutes } from "./account-settings";
 import { createAdminApplicationRoutes } from "./admin-applications";
 import { createAdminDashboardRoute } from "./admin-dashboard";
 import { createStudentApplicationRoutes } from "./student-applications";
@@ -163,6 +164,7 @@ export type AuthRoutes = ReturnType<typeof createAuthRoutes>;
 export function createAuthMetaRoutes(db: Database, config: AuthConfig) {
   const auth = createSessionService(db, config);
   return {
+    ...createAccountSettingsRoutes(db, config, auth),
     ...createAdminUserRoutes(db, config, auth),
     ...createAdminApplicationRoutes(db, auth),
     adminDashboard: createAdminDashboardRoute(db, auth),

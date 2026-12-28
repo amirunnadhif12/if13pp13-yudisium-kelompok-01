@@ -9,13 +9,13 @@ import { RequirementList, RequirementLoadState, RequirementPager, useRequirement
 export function StudentRequirementChecklist({ requirements }: { requirements: PeriodRequirements }) {
   const units = VERIFIER_UNITS.filter((unit) => requirements[unit]?.length);
   if (!units.length) return <RequirementList items={[]} />;
-  return <div className="space-y-3">{units.map((unit) => <section key={unit} className="space-y-1.5">
+  return <div className="space-y-3">{units.map((unit) => <section key={unit} className="space-y-2">
     <h3 className="font-medium">{VERIFIER_UNIT_LABELS[unit]}</h3>
     <RequirementList items={requirements[unit] ?? []} />
   </section>)}</div>;
 }
 
-const summary = "control-focus flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-md px-3 py-2.5 wrap-anywhere [&::-webkit-details-marker]:hidden";
+const summary = "control-focus flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-md px-3 py-3 wrap-anywhere [&::-webkit-details-marker]:hidden";
 
 export function PortalYudisiumRequirements({ role }: { role: "student" | "verifier" }) {
   const [page, setPage] = useState(1);
