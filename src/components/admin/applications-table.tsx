@@ -360,6 +360,8 @@ function AdminApplicationsTable({ initialStatus, initialPeriod, linkedApplicatio
     data: rows,
     columns,
     getCoreRowModel: getCoreRowModel(),
+    // Rows keep their identity when the order changes, so they can travel to their new place.
+    getRowId: (row) => row.id,
   });
 
   const hasFilters = Boolean(

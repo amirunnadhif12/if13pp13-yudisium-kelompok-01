@@ -8,6 +8,9 @@ const EASE_OUT = "cubic-bezier(0.22, 1, 0.36, 1)";
 /** Starts from wherever the highlight is, so a quick second click never waits for the first. */
 export const highlightSpring = { type: "spring", visualDuration: 0.22, bounce: 0.12 } as const;
 
+/** How long a table row takes to reach its new place. Shared, so every table sorts at the same pace. */
+export const ROW_MOVE_MS = 320;
+
 function canAnimate() {
   return document.visibilityState === "visible" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
@@ -24,7 +27,7 @@ export function slideChildren(parent: Element | null, direction: 1 | -1) {
 }
 
 /**
- * Lets people follow rows marked with data-row. Reordered rows travel to their new place, new rows fade in,
+ * Lets people follow rows marked with data-row. Reordered rows travel to their new place, new rows rise in,
  * and another page slides in from its own direction.
  */
 export function useRowMotion(page: number) {
@@ -63,12 +66,12 @@ export function useRowMotion(page: number) {
     for (const row of rows) {
       const oldTop = before.tops.get(row.dataset.row ?? "");
       if (oldTop === undefined) {
-        play(row, { opacity: 0, transform: "none" }, 200);
+        play(row, { opacity: 0, transform: "translateY(12px)" }, ROW_MOVE_MS);
         continue;
       }
       const offset = running.current.has(row.dataset.row ?? "") ? new DOMMatrix(getComputedStyle(row).transform).m42 : 0;
       const distance = oldTop + offset - row.offsetTop;
-      if (distance) play(row, { opacity: 1, transform: `translateY(${distance}px)` }, 320);
+      if (distance) play(row, { opacity: 1, transform: `translateY(${distance}px)` }, ROW_MOVE_MS);
     }
   });
 

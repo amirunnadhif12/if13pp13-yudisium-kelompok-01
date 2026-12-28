@@ -9,6 +9,7 @@ import { Calendar } from "@/components/animate-ui/icons/calendar";
 import { Lock } from "@/components/animate-ui/icons/lock";
 import { DashboardAlert } from "@/components/dashboard/dashboard-alert";
 import { RequirementLoadState, RequirementPager, useRequirementData } from "@/components/dashboard/requirement-controls";
+import { ROW_MOVE_MS } from "@/components/dashboard/micro-motion";
 import { SortField, SortHead } from "@/components/dashboard/table-sort";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { WorkspaceButton, WorkspaceCombobox, WorkspaceField } from "@/components/dashboard/workspace-controls";
@@ -79,7 +80,7 @@ const rowMotion = {
   initial: { opacity: 0, x: -12 },
   animate: { opacity: 1, x: 0 },
   exit: { opacity: 0, x: -12, transition: { duration: 0.15 } },
-  transition: { duration: 0.22, ease: [0.22, 1, 0.36, 1] },
+  transition: { duration: ROW_MOVE_MS / 1000, ease: [0.22, 1, 0.36, 1] },
 } as const;
 
 function RequirementResults({ rows, editable, action, listKey, sort, onSort }: {
