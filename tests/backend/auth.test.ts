@@ -6,6 +6,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { createAuthMetaRoutes, createAuthRoutes } from "../../src/server/auth/routes";
 import { reserveAuthEmail } from "../../src/server/auth/rate-limit";
 import { connectDatabase } from "../../src/server/db";
+import { replaceFileStore } from "../../src/server/storage";
 import { authAccounts, authVerifications, users } from "../../src/server/db/schema";
 import { createClient, origin, password, signIn, staff, students } from "./fixture";
 import { accountSettingsCases } from "./account-settings-cases";
@@ -13,8 +14,10 @@ import { adminApplicationCases } from "./admin-application-cases";
 import { adminDashboardCases } from "./admin-dashboard-cases";
 import { adminUserCases } from "./admin-user-cases";
 import { googleCases, mockGoogle } from "./google-cases";
+import { memory } from "./memory-store";
 import { localCases } from "./local-cases";
 import { studentApplicationCases } from "./student-application-cases";
+import { studentRevisionCases } from "./student-revision-cases";
 import { verifierApplicationCases } from "./verifier-application-cases";
 import { yudisiumPeriodCases } from "./yudisium-period-cases";
 import { yudisiumRequirementCases } from "./yudisium-requirement-cases";
@@ -26,6 +29,7 @@ test("US-01 API with migrations, isolated PostgreSQL, signed Google fixtures, an
   assert.ok(["postgres:", "postgresql:"].includes(target.protocol));
   assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(target.hostname) && target.pathname === "/yudisium_test" && !target.search);
   const { db, close } = connectDatabase(dbUrl);
+  replaceFileStore(memory.store);
   try {
     const result = await db.execute(sql`select to_regclass('public.users') is null as fresh`);
     assert.equal(result.rows[0].fresh, true, "The integration suite requires a fresh database");
@@ -77,6 +81,8 @@ test("US-01 API with migrations, isolated PostgreSQL, signed Google fixtures, an
           student: otherStudent,
         });
       });
+      await adminTests.test("Student replaces rejected files and resends one unit (US-08)", () =>
+        studentRevisionCases(db, config, client));
     });
     await t.test("both mail flows lock after five reservations and reopen after eight hours", async () => {
       for (const purpose of ["email-otp-resend", "password-reset-request"] as const) {

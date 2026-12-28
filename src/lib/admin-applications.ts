@@ -252,6 +252,7 @@ export interface AdminApplicationListItem extends ApplicationProgressSummary {
 
 export interface AdminApplicationDetail extends AdminApplicationListItem {
   studentEmail: string;
+  studentAvatarUrl: string | null;
   units: UnitReviewState[];
   permissions: {
     canReadSummary: boolean;

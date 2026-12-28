@@ -11,6 +11,7 @@
         "db:generate": "drizzle-kit generate",
         "db:migrate": "node --import tsx --env-file-if-exists=.env.local scripts/migrate-auth.ts",
         "auth:provision": "node --import tsx --env-file-if-exists=.env.local scripts/provision-staff.ts",
+        "files:migrate": "node --import tsx --env-file-if-exists=.env.local scripts/migrate-files-to-storage.ts",
         "auth:cleanup": "node --import tsx --env-file-if-exists=.env.local scripts/auth-maintenance.ts",
         "test:backend": "node --import tsx --test tests/backend/*.test.ts"
     },

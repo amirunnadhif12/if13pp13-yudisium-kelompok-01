@@ -1094,6 +1094,10 @@ paths:
                             student:
                               type: object
                               properties:
+                                avatarUrl:
+                                  type:
+                                  - string
+                                  - 'null'
                                 name:
                                   type: string
                                 nim:
@@ -1106,6 +1110,7 @@ paths:
                                     - "null"
                               required:
                                 - name
+                                - avatarUrl
                                 - nim
                                 - studyProgramCode
                               additionalProperties: false
@@ -1438,6 +1443,10 @@ paths:
                       student:
                         type: object
                         properties:
+                          avatarUrl:
+                            type:
+                            - string
+                            - 'null'
                           name:
                             type: string
                           nim:
@@ -1450,6 +1459,7 @@ paths:
                               - "null"
                         required:
                           - name
+                          - avatarUrl
                           - nim
                           - studyProgramCode
                         additionalProperties: false
@@ -2417,7 +2427,8 @@ paths:
       summary: Unggah atau ganti satu berkas draf
       description: >-
         Menyimpan satu berkas untuk satu item persyaratan sebelum pengajuan dikirim. Unggahan baru
-        menggantikan draf lama pada item yang sama. Batasnya 120 permintaan per 5 menit untuk tiap Mahasiswa.
+        menggantikan draf lama pada item yang sama. Setelah pengajuan dikirim, hanya persyaratan yang
+        ditolak yang menerima berkas pengganti. Batasnya 120 permintaan per 5 menit untuk tiap Mahasiswa.
       security: [{ sessionCookie: [] }]
       parameters:
         - $ref: '#/components/parameters/Origin'
@@ -2455,7 +2466,69 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ApiError' }
         '409':
-          description: Periode yudisium tutup atau pengajuan untuk periode ini sudah ada.
+          description: Periode yudisium tutup, atau pengajuan sudah dikirim dan persyaratan ini tidak ditolak.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/students/me/revisions:
+    post:
+      operationId: submitStudentRevision
+      summary: Kirim ulang satu unit yang ditolak
+      description: >-
+        Semua berkas yang ditolak pada unit itu harus sudah punya pengganti di draf. Pengganti menjadi versi
+        baru, berkas lama beserta alasan penolakannya tetap tersimpan, dan status unit kembali menjadi menunggu.
+        Unit lain tidak berubah. Jika ada yang belum diganti, respons 422 menyebut setiap berkasnya pada fields.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [applicationId, unit]
+              properties:
+                applicationId: { type: string, minLength: 1, maxLength: 128 }
+                unit: { type: string, enum: [perpustakaan, akademik, kaprodi, keuangan, laboratorium, kemahasiswaan] }
+      responses:
+        '201':
+          description: Unit dikirim ulang.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/StudentRevisionReceipt' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403':
+          description: Origin ditolak, bukan Mahasiswa, atau pengajuan milik akun lain.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '404':
+          description: Pengajuan tidak ditemukan.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '409':
+          description: Periode yudisium sudah tutup.
           headers:
             Cache-Control: { $ref: '#/components/headers/NoStore' }
           content:
@@ -2761,6 +2834,34 @@ paths:
         '422': { $ref: '#/components/responses/InvalidInput' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /api/users/{userId}/avatar:
+    get:
+      operationId: getUserAvatar
+      summary: Ambil foto profil pengguna lain
+      description: Admin dapat melihat semua foto. Verifikator hanya foto Mahasiswa yang sudah mengirim pengajuan, dan Kaprodi hanya Program Studinya. Selain itu dijawab 404.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 128 } }
+        - { name: v, in: query, description: Penanda versi foto., schema: { type: string } }
+      responses:
+        '200':
+          description: Foto profil JPG atau PNG.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/png:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404':
+          description: Foto belum ada atau tidak boleh dilihat akun ini.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/account/avatar:
     get:
       operationId: getAccountAvatar
@@ -3029,7 +3130,7 @@ components:
     AdminUserListItem:
       type: object
       additionalProperties: false
-      required: [id, name, email, role, verifierUnit, verifierStudyProgramCode, emailVerified, frozen, profileComplete, updatedAt, linkedProviders, lastSignInAt, createdAt]
+      required: [id, name, email, role, verifierUnit, verifierStudyProgramCode, emailVerified, frozen, profileComplete, updatedAt, avatarUrl, linkedProviders, lastSignInAt, createdAt]
       properties:
         id: { type: string }
         name: { type: string }
@@ -3041,6 +3142,7 @@ components:
         frozen: { type: boolean }
         profileComplete: { type: [boolean, 'null'] }
         updatedAt: { type: string, format: date-time }
+        avatarUrl: { type: [string, 'null'] }
         linkedProviders: { type: array, items: { type: string, enum: [credential, google] } }
         lastSignInAt: { type: [string, 'null'], format: date-time }
         createdAt: { type: string, format: date-time }
@@ -3561,8 +3663,9 @@ components:
       allOf:
         - $ref: '#/components/schemas/AdminApplicationFields'
         - type: object
-          required: [studentEmail, units, permissions]
+          required: [studentEmail, studentAvatarUrl, units, permissions]
           properties:
+            studentAvatarUrl: { type: [string, 'null'] }
             studentEmail: { type: string, format: email }
             units:
               type: array
@@ -3652,7 +3755,7 @@ components:
     StudentApplicationDocument:
       type: object
       additionalProperties: false
-      required: [id, applicationId, unit, requirementIndex, requirementName, fileName, mimeType, sizeBytes, uploadedAt]
+      required: [id, applicationId, unit, requirementIndex, requirementName, fileName, mimeType, sizeBytes, uploadedAt, version]
       properties:
         id: { type: string }
         applicationId: { type: string }
@@ -3663,6 +3766,7 @@ components:
         mimeType: { type: string, enum: [application/pdf, image/jpeg, image/png] }
         sizeBytes: { type: integer, minimum: 1 }
         uploadedAt: { type: string, format: date-time }
+        version: { type: integer, minimum: 1, description: Naik satu setiap kali berkas yang ditolak diganti. }
     StudentDraftDocument:
       type: object
       additionalProperties: false
@@ -3676,6 +3780,29 @@ components:
         mimeType: { type: string, enum: [application/pdf, image/jpeg, image/png] }
         sizeBytes: { type: integer, minimum: 1 }
         uploadedAt: { type: string, format: date-time }
+    StudentRejectedRequirement:
+      type: object
+      additionalProperties: false
+      required: [unit, requirementIndex, reason, reviewedAt, draft]
+      properties:
+        unit: { type: string, enum: [perpustakaan, akademik, kaprodi, keuangan, laboratorium, kemahasiswaan] }
+        requirementIndex: { type: integer, minimum: 0 }
+        reason: { type: string }
+        reviewedAt: { type: [string, 'null'], format: date-time }
+        draft:
+          description: Berkas pengganti yang sudah diunggah tetapi belum dikirim.
+          oneOf:
+            - { $ref: '#/components/schemas/StudentDraftDocument' }
+            - { type: 'null' }
+    StudentRevisionReceipt:
+      type: object
+      additionalProperties: false
+      required: [applicationId, unit, status, resubmittedAt]
+      properties:
+        applicationId: { type: string }
+        unit: { type: string, enum: [perpustakaan, akademik, kaprodi, keuangan, laboratorium, kemahasiswaan] }
+        status: { type: string, const: menunggu }
+        resubmittedAt: { type: string, format: date-time }
     StudentOpenPeriod:
       type: object
       additionalProperties: false
@@ -3694,12 +3821,14 @@ components:
     StudentSubmittedApplication:
       type: object
       additionalProperties: false
-      required: [id, periodId, periodCode, periodName, submittedAt, completedAt, requirementsSnapshot, progress, units, documents]
+      required: [id, periodId, periodCode, periodName, periodEndsAt, canRevise, submittedAt, completedAt, requirementsSnapshot, progress, units, documents, rejectedRequirements]
       properties:
         id: { type: string }
         periodId: { type: string }
         periodCode: { type: string }
         periodName: { type: string }
+        periodEndsAt: { type: [string, 'null'], format: date-time }
+        canRevise: { type: boolean, description: Bernilai false setelah periode tutup atau semua unit setuju. }
         submittedAt: { type: string, format: date-time }
         completedAt: { type: [string, 'null'], format: date-time }
         requirementsSnapshot: { $ref: '#/components/schemas/PeriodRequirementsMap' }
@@ -3710,6 +3839,9 @@ components:
         documents:
           type: array
           items: { $ref: '#/components/schemas/StudentApplicationDocument' }
+        rejectedRequirements:
+          type: array
+          items: { $ref: '#/components/schemas/StudentRejectedRequirement' }
     StudentApplicationOverview:
       type: object
       additionalProperties: false

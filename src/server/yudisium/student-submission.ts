@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import {
   deriveApplicationProgress,
   normalizeUnitReviews,
@@ -32,7 +32,9 @@ import {
   yudisiumApplications,
   yudisiumPeriods,
 } from "../db/schema";
+import { discardFiles, documentKey, fileStore } from "../storage";
 import { isYudisiumPeriodOpen } from "./period-status";
+import { isDraftForRejection, listRejectedRequirements } from "./rejected-requirements";
 import { requireOpenYudisiumPeriod } from "./submission";
 
 export interface UploadedRequirementFile {
@@ -42,6 +44,15 @@ export interface UploadedRequirementFile {
   bytes: Buffer;
 }
 
+/** A draft was checked when it was uploaded, so its bytes are not read again. */
+export interface StoredRequirementFile {
+  slotKey: string;
+  draftId: string;
+  fileName: string;
+  mimeType: StudentDocumentMimeType;
+  sizeBytes: number;
+}
+
 export interface ValidatedDocumentRecord {
   unit: (typeof verifierUnits)[number];
   requirementIndex: number;
@@ -49,7 +60,7 @@ export interface ValidatedDocumentRecord {
   fileName: string;
   mimeType: StudentDocumentMimeType;
   sizeBytes: number;
-  bytes: Buffer;
+  source: { bytes: Buffer } | { draftId: string };
 }
 
 function toDocumentDto(
@@ -65,6 +76,7 @@ function toDocumentDto(
     mimeType: row.mimeType,
     sizeBytes: row.sizeBytes,
     uploadedAt: row.uploadedAt.toISOString(),
+    version: row.version,
   };
 }
 
@@ -111,11 +123,11 @@ function checkDocumentFile(
  */
 export function validateUploadedDocuments(
   requirementsSnapshot: PeriodRequirements,
-  uploadedFiles: ReadonlyArray<UploadedRequirementFile>
+  uploadedFiles: ReadonlyArray<UploadedRequirementFile | StoredRequirementFile>
 ): ValidatedDocumentRecord[] {
   const slots = flattenPeriodRequirements(requirementsSnapshot);
   const slotByKey = new Map(slots.map((slot) => [slot.key, slot]));
-  const uploadedByKey = new Map<string, UploadedRequirementFile>();
+  const uploadedByKey = new Map<string, UploadedRequirementFile | StoredRequirementFile>();
   const fieldErrors: Array<{ field: string; message: string }> = [];
 
   for (const uploaded of uploadedFiles) {
@@ -147,6 +159,17 @@ export function validateUploadedDocuments(
       continue;
     }
 
+    const item = {
+      unit: slot.unit,
+      requirementIndex: slot.index,
+      requirementName: slot.name,
+    };
+    if ("draftId" in file) {
+      const { draftId, fileName, mimeType, sizeBytes } = file;
+      validated.push({ ...item, fileName, mimeType, sizeBytes, source: { draftId } });
+      continue;
+    }
+
     const checked = checkDocumentFile(file);
     if ("error" in checked) {
       fieldErrors.push({ field: slot.key, message: checked.error });
@@ -154,13 +177,11 @@ export function validateUploadedDocuments(
     }
 
     validated.push({
-      unit: slot.unit,
-      requirementIndex: slot.index,
-      requirementName: slot.name,
+      ...item,
       fileName: normalizeDocumentFileName(file.fileName),
       mimeType: checked.mimeType,
       sizeBytes: file.bytes.byteLength,
-      bytes: file.bytes,
+      source: { bytes: file.bytes },
     });
   }
 
@@ -179,7 +200,9 @@ export async function submitStudentApplicationWithDocuments(
     files: ReadonlyArray<UploadedRequirementFile>;
   }
 ): Promise<StudentSubmittedApplication> {
-  return db.transaction(async (tx) => {
+  const uploadedKeys: string[] = [];
+  let unusedKeys: string[] = [];
+  const submitted = await db.transaction(async (tx) => {
     const [student] = await tx
       .select({
         role: users.role,
@@ -209,6 +232,7 @@ export async function submitStudentApplicationWithDocuments(
         id: yudisiumPeriods.id,
         code: yudisiumPeriods.code,
         name: yudisiumPeriods.name,
+        endsAt: yudisiumPeriods.endsAt,
       })
       .from(yudisiumPeriods)
       .where(eq(yudisiumPeriods.id, input.periodId));
@@ -227,7 +251,7 @@ export async function submitStudentApplicationWithDocuments(
       eq(applicationDraftDocuments.periodId, input.periodId)
     );
     const drafts = await tx
-      .select()
+      .select(draftColumns)
       .from(applicationDraftDocuments)
       .where(draftScope)
       .for("update");
@@ -238,9 +262,10 @@ export async function submitStudentApplicationWithDocuments(
         .filter((draft) => draftMatchesRequirement(draft, requirementsSnapshot))
         .map((draft) => ({
           slotKey: requirementFieldKey(draft.unit, draft.requirementIndex),
+          draftId: draft.id,
           fileName: draft.fileName,
-          declaredMimeType: draft.mimeType,
-          bytes: draft.content,
+          mimeType: draft.mimeType,
+          sizeBytes: draft.sizeBytes,
         }))
         .filter((draft) => !sentKeys.has(draft.slotKey)),
     ]);
@@ -276,10 +301,10 @@ export async function submitStudentApplicationWithDocuments(
 
     let insertedDocs: (typeof applicationDocuments.$inferSelect)[] = [];
     if (validatedDocs.length > 0) {
-      const docs = validatedDocs.map(({ bytes, ...doc }) => ({
-        bytes,
+      const docs = validatedDocs.map(({ source, ...doc }) => ({
+        source,
         metadata: {
-          id: randomUUID(),
+          id: "draftId" in source ? source.draftId : randomUUID(),
           applicationId: application.id,
           ...doc,
           uploadedAt: application.submittedAt,
@@ -290,15 +315,17 @@ export async function submitStudentApplicationWithDocuments(
         .values(docs.map(({ metadata }) => metadata))
         .returning();
 
-      await tx.insert(applicationDocumentContents).values(
-        docs.map(({ metadata, bytes }) => ({
-          documentId: metadata.id,
-          content: bytes,
-        }))
+      const sent = docs.flatMap(({ metadata, source }) =>
+        "bytes" in source ? [{ key: documentKey(metadata.id), mimeType: metadata.mimeType, bytes: source.bytes }] : []
       );
+      uploadedKeys.push(...sent.map(({ key }) => key));
+      for (const file of sent) await fileStore().put(file.key, file.bytes, file.mimeType);
+      await keepDatabaseCopies(tx, docs.flatMap(({ source }) => ("draftId" in source ? [source.draftId] : [])));
     }
 
     await tx.delete(applicationDraftDocuments).where(draftScope);
+    const usedIds = new Set(insertedDocs.map(({ id }) => id));
+    unusedKeys = drafts.filter(({ id }) => !usedIds.has(id)).map(({ id }) => documentKey(id));
 
     const units = normalizeUnitReviews(insertedReviews.map(toUnitReviewState));
     const progress = deriveApplicationProgress(units);
@@ -308,6 +335,8 @@ export async function submitStudentApplicationWithDocuments(
       periodId: period.id,
       periodCode: period.code,
       periodName: period.name,
+      periodEndsAt: period.endsAt?.toISOString() ?? null,
+      canRevise: true,
       submittedAt: application.submittedAt.toISOString(),
       completedAt: application.completedAt
         ? application.completedAt.toISOString()
@@ -316,8 +345,30 @@ export async function submitStudentApplicationWithDocuments(
       progress,
       units,
       documents: insertedDocs.map(toDocumentDto),
+      rejectedRequirements: [],
     };
+  }).catch(async (error: unknown) => {
+    await discardFiles(uploadedKeys);
+    throw error;
   });
+  await discardFiles(unusedKeys);
+  return submitted;
+}
+
+type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+/** Drafts from before the move to Storage still hold their bytes. The copy follows the file when it is sent. */
+export async function keepDatabaseCopies(tx: Transaction, draftIds: string[]) {
+  if (draftIds.length === 0) return;
+  await tx.insert(applicationDocumentContents).select(
+    tx
+      .select({
+        documentId: sql<string>`${applicationDraftDocuments.id}`.as("document_id"),
+        content: sql<Buffer>`${applicationDraftDocuments.content}`.as("content"),
+      })
+      .from(applicationDraftDocuments)
+      .where(and(inArray(applicationDraftDocuments.id, draftIds), isNotNull(applicationDraftDocuments.content)))
+  );
 }
 
 const draftColumns = {
@@ -359,6 +410,7 @@ function draftMatchesRequirement(
   );
 }
 
+/** Before submitting, any requirement accepts a draft. After that, only a rejected one does. */
 export async function saveStudentDraftDocument(
   db: Database,
   input: {
@@ -373,37 +425,62 @@ export async function saveStudentDraftDocument(
   const checked = checkDocumentFile(input.file);
   if ("error" in checked) throw reject(checked.error);
 
-  return db.transaction(async (tx) => {
-    const requirements = await requireOpenYudisiumPeriod(
-      tx,
-      input.periodId,
-      "submission"
-    );
-    const slot = flattenPeriodRequirements(requirements).find(
-      (item) => item.key === slotKey
-    );
-    if (!slot) {
-      throw reject("Item persyaratan tidak terdaftar pada periode ini.");
-    }
+  // A replacement gets a new id, so a stale preview URL never shows a different file.
+  const id = randomUUID();
+  // Uploaded before the transaction, so no lock waits for the network.
+  await fileStore().put(documentKey(id), bytes, checked.mimeType);
+  const { draft, replacedId } = await db.transaction(async (tx) => {
+    // The lock keeps a resubmission or decision from slipping in between the check and the insert.
     const [submitted] = await tx
-      .select({ id: yudisiumApplications.id })
+      .select({
+        id: yudisiumApplications.id,
+        requirements: yudisiumApplications.requirementsSnapshot,
+      })
       .from(yudisiumApplications)
       .where(
         and(
           eq(yudisiumApplications.studentId, input.studentId),
           eq(yudisiumApplications.periodId, input.periodId)
         )
-      );
-    if (submitted) throw new HttpError("YUDISIUM_APPLICATION_EXISTS");
+      )
+      .for("share");
+    const periodRequirements = await requireOpenYudisiumPeriod(
+      tx,
+      input.periodId,
+      submitted ? "revision" : "submission"
+    );
+    const slot = flattenPeriodRequirements(
+      submitted?.requirements ?? periodRequirements
+    ).find((item) => item.key === slotKey);
+    if (!slot) {
+      throw reject("Item persyaratan tidak terdaftar pada periode ini.");
+    }
+    if (submitted) {
+      const rejected = await listRejectedRequirements(tx, [submitted.id], slot.unit);
+      if (!rejected.some((item) => item.requirementIndex === slot.index)) {
+        throw new HttpError("YUDISIUM_APPLICATION_EXISTS");
+      }
+    }
 
-    // A replacement gets a new id, so a stale preview URL never shows a different file.
+    const [previous] = await tx
+      .select({ id: applicationDraftDocuments.id })
+      .from(applicationDraftDocuments)
+      .where(
+        and(
+          eq(applicationDraftDocuments.studentId, input.studentId),
+          eq(applicationDraftDocuments.periodId, input.periodId),
+          eq(applicationDraftDocuments.unit, slot.unit),
+          eq(applicationDraftDocuments.requirementIndex, slot.index)
+        )
+      )
+      .for("update");
     const values = {
-      id: randomUUID(),
+      id,
       requirementName: slot.name,
       fileName: normalizeDocumentFileName(fileName),
       mimeType: checked.mimeType,
       sizeBytes: bytes.byteLength,
-      content: bytes,
+      content: null,
       uploadedAt: new Date(),
     };
     const [saved] = await tx
@@ -425,8 +502,13 @@ export async function saveStudentDraftDocument(
         set: values,
       })
       .returning(draftColumns);
-    return toDraftDto(saved);
+    return { draft: toDraftDto(saved), replacedId: previous?.id };
+  }).catch(async (error: unknown) => {
+    await discardFiles([documentKey(id)]);
+    throw error;
   });
+  if (replacedId) await discardFiles([documentKey(replacedId)]);
+  return draft;
 }
 
 const ownDraft = (studentId: string, draftId: string) =>
@@ -445,11 +527,15 @@ export async function getStudentDraftContent(
       fileName: applicationDraftDocuments.fileName,
       mimeType: applicationDraftDocuments.mimeType,
       sizeBytes: applicationDraftDocuments.sizeBytes,
-      content: applicationDraftDocuments.content,
     })
     .from(applicationDraftDocuments)
     .where(ownDraft(studentId, draftId));
-  return row ?? null;
+  if (!row) return null;
+  const content = await fileStore().get(documentKey(draftId)) ?? (await db
+    .select({ content: applicationDraftDocuments.content })
+    .from(applicationDraftDocuments)
+    .where(ownDraft(studentId, draftId)))[0]?.content;
+  return content ? { ...row, content } : null;
 }
 
 export async function deleteStudentDraftDocument(
@@ -461,6 +547,7 @@ export async function deleteStudentDraftDocument(
     .delete(applicationDraftDocuments)
     .where(ownDraft(studentId, draftId))
     .returning({ id: applicationDraftDocuments.id });
+  if (removed) await discardFiles([documentKey(removed.id)]);
   return Boolean(removed);
 }
 
@@ -491,6 +578,8 @@ export async function getStudentApplicationOverview(
         periodId: yudisiumApplications.periodId,
         periodCode: yudisiumPeriods.code,
         periodName: yudisiumPeriods.name,
+        periodEndsAt: yudisiumPeriods.endsAt,
+        canRevise: isYudisiumPeriodOpen,
         submittedAt: yudisiumApplications.submittedAt,
         completedAt: yudisiumApplications.completedAt,
         requirementsSnapshot: yudisiumApplications.requirementsSnapshot,
@@ -509,7 +598,7 @@ export async function getStudentApplicationOverview(
   ]);
 
   const appIds = appRows.map((row) => row.id);
-  const [reviewRows, docRows] =
+  const [reviewRows, docRows, rejectedRows] =
     appIds.length > 0
       ? await Promise.all([
           db
@@ -519,9 +608,15 @@ export async function getStudentApplicationOverview(
           db
             .select()
             .from(applicationDocuments)
-            .where(inArray(applicationDocuments.applicationId, appIds)),
+            .where(
+              and(
+                inArray(applicationDocuments.applicationId, appIds),
+                isNull(applicationDocuments.supersededAt)
+              )
+            ),
+          listRejectedRequirements(db, appIds),
         ])
-      : [[], []];
+      : [[], [], []];
 
   const reviewsByApp = new Map<string, UnitReviewState[]>();
   for (const row of reviewRows) {
@@ -570,12 +665,30 @@ export async function getStudentApplicationOverview(
       periodId: row.periodId,
       periodCode: row.periodCode,
       periodName: row.periodName,
+      periodEndsAt: row.periodEndsAt?.toISOString() ?? null,
+      canRevise: row.canRevise && !row.completedAt,
       submittedAt: row.submittedAt.toISOString(),
       completedAt: row.completedAt ? row.completedAt.toISOString() : null,
       requirementsSnapshot: row.requirementsSnapshot,
       progress: deriveApplicationProgress(units),
       units,
       documents,
+      rejectedRequirements: rejectedRows
+        .filter((item) => item.applicationId === row.id)
+        .map((item) => {
+          const draft = draftRows.find(
+            (candidate) =>
+              candidate.periodId === row.periodId &&
+              isDraftForRejection(candidate, item)
+          );
+          return {
+            unit: item.unit,
+            requirementIndex: item.requirementIndex,
+            reason: item.reason,
+            reviewedAt: item.reviewedAt?.toISOString() ?? null,
+            draft: draft ? toDraftDto(draft) : null,
+          };
+        }),
     };
   });
 
@@ -644,16 +757,17 @@ export async function getAuthorizedDocumentContent(
     throw new HttpError("FORBIDDEN");
   }
 
-  const [file] = await db.select({ content: applicationDocumentContents.content })
+  const content = await fileStore().get(documentKey(row.id)) ?? (await db
+    .select({ content: applicationDocumentContents.content })
     .from(applicationDocumentContents)
-    .where(eq(applicationDocumentContents.documentId, row.id));
-  if (!file) return null;
+    .where(eq(applicationDocumentContents.documentId, row.id)))[0]?.content;
+  if (!content) return null;
 
   return {
     id: row.id,
     fileName: row.fileName,
     mimeType: row.mimeType,
     sizeBytes: row.sizeBytes,
-    content: file.content,
+    content,
   };
 }

@@ -1,5 +1,5 @@
 import { relations, sql } from "drizzle-orm";
-import { boolean, check, customType, index, integer, jsonb, pgTable, text, timestamp, unique } from "drizzle-orm/pg-core";
+import { boolean, check, customType, index, integer, jsonb, pgTable, text, timestamp, unique, uniqueIndex } from "drizzle-orm/pg-core";
 import {
   APPLICATION_UNIT_STATUSES,
   APPLICATION_VERIFICATION_ACTOR_ROLES,
@@ -51,13 +51,14 @@ export const users = pgTable("users", {
 export const userProfiles = pgTable("user_profiles", {
   userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
   phone: text(),
+  /** Only photos from before the move to Storage. */
   avatar: bytea(),
   avatarMimeType: text("avatar_mime_type", { enum: AVATAR_MIME_TYPES }),
   avatarUpdatedAt: timestamp("avatar_updated_at", { withTimezone: true }),
   ...auditColumns(),
 }, (t) => [
   check("user_profiles_phone_check", sql`${t.phone} ~ '^[+][1-9][0-9]{7,14}$'`),
-  check("user_profiles_avatar_check", sql`(${t.avatar} IS NULL AND ${t.avatarMimeType} IS NULL AND ${t.avatarUpdatedAt} IS NULL) OR (${t.avatar} IS NOT NULL AND ${t.avatarMimeType} IS NOT NULL AND ${t.avatarMimeType} IN ('image/jpeg','image/png') AND ${t.avatarUpdatedAt} IS NOT NULL AND octet_length(${t.avatar}) BETWEEN 1 AND 524288)`),
+  check("user_profiles_avatar_check", sql`(${t.avatarMimeType} IS NULL) = (${t.avatarUpdatedAt} IS NULL) AND (${t.avatarMimeType} IS NULL OR ${t.avatarMimeType} IN ('image/jpeg','image/png')) AND (${t.avatar} IS NULL OR (${t.avatarMimeType} IS NOT NULL AND octet_length(${t.avatar}) BETWEEN 1 AND 524288))`),
 ]).enableRLS();
 
 export const userAccessChanges = pgTable("user_access_changes", {
@@ -219,21 +220,33 @@ export const applicationDocuments = pgTable("application_documents", {
   mimeType: text("mime_type", { enum: STUDENT_DOCUMENT_ALLOWED_MIME_TYPES }).notNull(),
   sizeBytes: integer("size_bytes").notNull(),
   uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
+  version: integer().notNull().default(1),
+  /** Set once a newer version replaces this file. The current version has none. */
+  supersededAt: timestamp("superseded_at", { withTimezone: true }),
+  rejectionReason: text("rejection_reason"),
+  rejectedAt: timestamp("rejected_at", { withTimezone: true }),
 }, (t) => [
-  unique("application_documents_app_unit_req_unique").on(t.applicationId, t.unit, t.requirementIndex),
+  unique("application_documents_app_unit_req_version_unique").on(t.applicationId, t.unit, t.requirementIndex, t.version),
+  uniqueIndex("application_documents_current_unique").on(t.applicationId, t.unit, t.requirementIndex).where(sql`${t.supersededAt} IS NULL`),
   index("application_documents_app_unit_idx").on(t.applicationId, t.unit),
   check("application_documents_unit_check", sql`${t.unit} IN ('perpustakaan','akademik','kaprodi','keuangan','laboratorium','kemahasiswaan')`),
   check("application_documents_mime_check", sql`${t.mimeType} IN ('application/pdf','image/jpeg','image/png')`),
   check("application_documents_size_check", sql`${t.sizeBytes} > 0 AND ${t.sizeBytes} <= ${sql.raw(String(STUDENT_DOCUMENT_MAX_BYTES))}`),
   check("application_documents_req_index_check", sql`${t.requirementIndex} >= 0`),
+  check("application_documents_version_check", sql`${t.version} >= 1`),
+  check("application_documents_superseded_check", sql`(${t.supersededAt} IS NULL) = (${t.rejectionReason} IS NULL)`),
 ]).enableRLS();
 
+/** Only files from before the move to Storage. New files are in the bucket, see src/server/storage. */
 export const applicationDocumentContents = pgTable("application_document_contents", {
   documentId: text("document_id").primaryKey().references(() => applicationDocuments.id, { onDelete: "cascade" }),
   content: bytea().notNull(),
 }).enableRLS();
 
-/** Files a student has uploaded but not submitted yet. Submitting copies them into application_documents. */
+/**
+ * Files a student has uploaded but not sent yet: for a first submission, or to replace a rejected file.
+ * Sending moves them into application_documents.
+ */
 export const applicationDraftDocuments = pgTable("application_draft_documents", {
   id: text().primaryKey(),
   studentId: text("student_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -244,7 +257,8 @@ export const applicationDraftDocuments = pgTable("application_draft_documents", 
   fileName: text("file_name").notNull(),
   mimeType: text("mime_type", { enum: STUDENT_DOCUMENT_ALLOWED_MIME_TYPES }).notNull(),
   sizeBytes: integer("size_bytes").notNull(),
-  content: bytea().notNull(),
+  /** Null for files in Storage. */
+  content: bytea(),
   uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   unique("application_draft_documents_slot_unique").on(t.studentId, t.periodId, t.unit, t.requirementIndex),

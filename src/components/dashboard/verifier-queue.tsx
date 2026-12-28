@@ -12,7 +12,7 @@ import { CheckCircle2, ChevronDown, CircleX, Clock, Search, SlidersHorizontal, X
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
-import { Alert } from "@/components/ui/alert";
+import { DashboardAlert } from "@/components/dashboard/dashboard-alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Empty, EmptyTitle } from "@/components/ui/empty";
@@ -27,6 +27,7 @@ import {
   type QueueFilters, type QueueStatus, type UnitStatus, type VerifierList, type VerifierRequestError,
 } from "./verifier-applications-data";
 import { highlightSpring, useRowMotion } from "./micro-motion";
+import { PersonAvatar } from "./person-avatar";
 import { SortField, SortHead } from "./table-sort";
 import { WorkspaceTooltip } from "./workspace-controls";
 
@@ -172,7 +173,7 @@ export function VerifierLoadError({ error, queue = false, retry }: { error: Veri
           : error.status === 422 ? "Parameter pengajuan tidak valid."
             : queue ? "Gagal memuat antrean." : "Gagal memuat pengajuan.";
   return <div className="space-y-2">
-    <Alert className="block">{message}</Alert>
+    <DashboardAlert variant="error">{message}</DashboardAlert>
     {error.status === 401 ? <a href="/sign-in" className={buttonVariants({ variant: "outline", className: "min-h-11" })}
       onClick={() => { if (user) rememberVerifierReturn(user.id); }}>Masuk kembali</a>
       : periodMissing ? <Button variant="outline" onClick={() => updateQueueUrl({ periodId: "", page: 1 })}>Kembali ke periode aktif</Button>
@@ -183,9 +184,12 @@ export function VerifierLoadError({ error, queue = false, retry }: { error: Veri
 type Row = VerifierList["items"][number];
 
 function StudentIdentity({ student }: { student: Row["student"] }) {
-  return <div className="min-w-0">
-    <p className="font-semibold wrap-anywhere">{student.name}</p>
-    {student.nim && <p className="font-mono text-xs text-muted-foreground tabular-nums wrap-anywhere">{student.nim}</p>}
+  return <div className="flex min-w-0 items-center gap-2">
+    <PersonAvatar name={student.name} url={student.avatarUrl} />
+    <div className="min-w-0">
+      <p className="font-semibold wrap-anywhere">{student.name}</p>
+      {student.nim && <p className="font-mono text-xs text-muted-foreground tabular-nums wrap-anywhere">{student.nim}</p>}
+    </div>
   </div>;
 }
 

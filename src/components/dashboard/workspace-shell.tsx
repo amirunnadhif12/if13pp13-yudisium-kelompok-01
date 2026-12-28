@@ -9,6 +9,7 @@ import {
   CalendarDays,
   ChevronDown,
   ClipboardList,
+  FilePenLine,
   GraduationCap,
   LayoutDashboard,
   Link2,
@@ -61,6 +62,7 @@ import {
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Spinner } from "@/components/ui/spinner";
 import { ToastSlot, useToast } from "@/components/ui/toast";
+import { STUDENT_HOME_PATH, STUDENT_REVISION_PATH } from "./student-paths";
 import { WorkspaceButton, WorkspaceTooltip } from "./workspace-controls";
 
 export type Theme = "light" | "dark" | "system";
@@ -75,7 +77,7 @@ interface NavItem {
   href: string;
   label: string;
   Icon: LucideIcon;
-  badgeKey?: "applications";
+  badgeKey?: "applications" | "revisions";
 }
 
 export interface NavGroup {
@@ -98,6 +100,15 @@ export function useAdminNavBadge() {
 }
 
 const numberFormat = new Intl.NumberFormat("id-ID");
+
+export const STUDENT_NAV_GROUPS: NavGroup[] = [
+  {
+    items: [
+      { href: STUDENT_HOME_PATH, label: "Portal Mahasiswa", Icon: GraduationCap },
+      { href: STUDENT_REVISION_PATH, label: "Perbaikan Berkas", Icon: FilePenLine, badgeKey: "revisions" },
+    ],
+  },
+];
 
 export const ADMIN_NAV_GROUPS: NavGroup[] = [
   {

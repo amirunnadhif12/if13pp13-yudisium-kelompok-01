@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import {
   deriveApplicationProgress,
   type AdminApplicationVerificationEvent,
@@ -8,12 +8,18 @@ import { HttpError } from "../auth/http";
 import { type VerifierUnit } from "../auth/policy";
 import type { Database } from "../db";
 import {
+  applicationDocuments,
+  applicationDraftDocuments,
   applicationUnitReviews,
   applicationRequirementReviews,
   applicationVerificationEvents,
   users,
   yudisiumApplications,
 } from "../db/schema";
+import { discardFiles, documentKey } from "../storage";
+import { requirementFieldKey } from "../../lib/student-applications";
+import { isDraftForRejection, listRejectedRequirements } from "./rejected-requirements";
+import { keepDatabaseCopies } from "./student-submission";
 import { requireOpenYudisiumPeriod } from "./submission";
 
 export function toVerificationEventDto(
@@ -214,7 +220,9 @@ export async function recordVerifierDecision(
 }
 
 /**
- * Records a student's resubmission for a rejected unit. Only the targeted
+ * Records a student's resubmission for a rejected unit. Every rejected file must
+ * have a replacement uploaded as a draft. The replacements become the next version,
+ * and the old files stay stored with the reason they were rejected. Only the targeted
  * rejected unit transitions back to "menunggu" and a new "resubmitted"
  * history event is appended without altering previous decision records.
  */
@@ -235,7 +243,8 @@ export async function recordStudentResubmission(
     ]);
   }
 
-  return db.transaction(async (tx) => {
+  let unusedKeys: string[] = [];
+  const recorded = await db.transaction(async (tx) => {
     const [student] = await tx
       .select({
         id: users.id,
@@ -257,6 +266,7 @@ export async function recordStudentResubmission(
         id: yudisiumApplications.id,
         studentId: yudisiumApplications.studentId,
         periodId: yudisiumApplications.periodId,
+        requirements: yudisiumApplications.requirementsSnapshot,
       })
       .from(yudisiumApplications)
       .where(eq(yudisiumApplications.id, input.applicationId))
@@ -293,6 +303,66 @@ export async function recordStudentResubmission(
     }
 
     const now = input.resubmittedAt ?? new Date();
+    const rejected = await listRejectedRequirements(tx, [application.id], input.unit);
+    const draftScope = and(
+      eq(applicationDraftDocuments.studentId, student.id),
+      eq(applicationDraftDocuments.periodId, application.periodId),
+      eq(applicationDraftDocuments.unit, input.unit)
+    );
+    const drafts = await tx
+      .select({
+        id: applicationDraftDocuments.id,
+        unit: applicationDraftDocuments.unit,
+        requirementIndex: applicationDraftDocuments.requirementIndex,
+        fileName: applicationDraftDocuments.fileName,
+        mimeType: applicationDraftDocuments.mimeType,
+        sizeBytes: applicationDraftDocuments.sizeBytes,
+        uploadedAt: applicationDraftDocuments.uploadedAt,
+      })
+      .from(applicationDraftDocuments)
+      .where(draftScope)
+      .for("update");
+    const replacements = rejected.map((item) => ({
+      item,
+      name: application.requirements[input.unit]?.[item.requirementIndex]?.name ?? "Persyaratan",
+      draft: drafts.find((draft) => isDraftForRejection(draft, item)),
+    }));
+    const missing = replacements.filter(({ draft }) => !draft);
+    if (missing.length > 0) {
+      throw new HttpError("VALIDATION_ERROR", missing.map(({ item, name }) => ({
+        field: requirementFieldKey(item.unit, item.requirementIndex),
+        message: `Berkas pengganti "${name}" belum diunggah.`,
+      })));
+    }
+
+    for (const { item, name, draft } of replacements) {
+      if (!draft) continue;
+      const [previous] = await tx
+        .update(applicationDocuments)
+        .set({ supersededAt: now, rejectionReason: item.reason, rejectedAt: item.reviewedAt })
+        .where(and(
+          eq(applicationDocuments.applicationId, application.id),
+          eq(applicationDocuments.unit, input.unit),
+          eq(applicationDocuments.requirementIndex, item.requirementIndex),
+          isNull(applicationDocuments.supersededAt)
+        ))
+        .returning({ version: applicationDocuments.version });
+      const { uploadedAt, ...file } = draft;
+      await tx.insert(applicationDocuments).values({
+        ...file,
+        applicationId: application.id,
+        requirementName: name,
+        uploadedAt,
+        version: (previous?.version ?? 0) + 1,
+      });
+    }
+    if (replacements.length > 0) {
+      await keepDatabaseCopies(tx, replacements.flatMap(({ draft }) => draft ? [draft.id] : []));
+    }
+    await tx.delete(applicationDraftDocuments).where(draftScope);
+    const usedIds = new Set(replacements.map(({ draft }) => draft?.id));
+    unusedKeys = drafts.filter(({ id }) => !usedIds.has(id)).map(({ id }) => documentKey(id));
+
     await tx.update(applicationRequirementReviews).set({ status: "menunggu", reason: null, reviewedBy: null, reviewedAt: null, updatedAt: now }).where(and(
       eq(applicationRequirementReviews.applicationId, application.id), eq(applicationRequirementReviews.unit, input.unit), eq(applicationRequirementReviews.status, "ditolak"),
     ));
@@ -337,6 +407,8 @@ export async function recordStudentResubmission(
 
     return toVerificationEventDto(event);
   });
+  await discardFiles(unusedKeys);
+  return recorded;
 }
 
 export async function listVerificationEvents(

@@ -1,6 +1,7 @@
-import type {
-  ApplicationProgressSummary,
-  UnitReviewState,
+import {
+  deriveApplicationProgress,
+  type ApplicationProgressSummary,
+  type UnitReviewState,
 } from "./admin-applications";
 import { VERIFIER_UNITS, type VerifierUnit } from "./auth-types";
 import type { PeriodRequirements } from "./yudisium-requirements";
@@ -35,10 +36,29 @@ export interface StudentApplicationDocument {
   mimeType: StudentDocumentMimeType;
   sizeBytes: number;
   uploadedAt: string;
+  /** Goes up by one each time a rejected file is replaced. */
+  version: number;
 }
 
-/** A file stored on the server for a period the student has not submitted yet. */
-export type StudentDraftDocument = Omit<StudentApplicationDocument, "applicationId">;
+/** A file stored on the server that the student has not sent yet. */
+export type StudentDraftDocument = Omit<StudentApplicationDocument, "applicationId" | "version">;
+
+/** A file the student has to replace before the unit can be sent again. */
+export interface StudentRejectedRequirement {
+  unit: VerifierUnit;
+  requirementIndex: number;
+  reason: string;
+  reviewedAt: string | null;
+  /** The replacement uploaded so far. */
+  draft: StudentDraftDocument | null;
+}
+
+export interface StudentRevisionReceipt {
+  applicationId: string;
+  unit: VerifierUnit;
+  status: "menunggu";
+  resubmittedAt: string;
+}
 
 export interface StudentOpenPeriod {
   id: string;
@@ -56,12 +76,16 @@ export interface StudentSubmittedApplication {
   periodId: string;
   periodCode: string;
   periodName: string;
+  periodEndsAt: string | null;
+  /** False once the period has closed or every unit has approved. */
+  canRevise: boolean;
   submittedAt: string;
   completedAt: string | null;
   requirementsSnapshot: PeriodRequirements;
   progress: ApplicationProgressSummary;
   units: UnitReviewState[];
   documents: StudentApplicationDocument[];
+  rejectedRequirements: StudentRejectedRequirement[];
 }
 
 export interface StudentApplicationOverview {
@@ -99,6 +123,46 @@ export function flattenPeriodRequirements(
     });
   }
   return slots;
+}
+
+/** Repairs the student can still send. A rejected unit without a rejected file counts as one. */
+export function countPendingRevisions(applications: readonly StudentSubmittedApplication[]): number {
+  let total = 0;
+  for (const application of applications) {
+    if (!application.canRevise) continue;
+    for (const { unit, status } of application.units) {
+      if (status !== "ditolak") continue;
+      total += Math.max(1, application.rejectedRequirements.filter((item) => item.unit === unit).length);
+    }
+  }
+  return total;
+}
+
+/** The same change the server just stored, so the page updates without loading everything again. */
+export function applyResubmission(
+  application: StudentSubmittedApplication,
+  receipt: StudentRevisionReceipt,
+  drafts: Readonly<Record<string, StudentDraftDocument>>
+): StudentSubmittedApplication {
+  const draftFor = (unit: VerifierUnit, index: number) => drafts[requirementFieldKey(unit, index)] ?? null;
+  const replaced = application.rejectedRequirements.filter((item) => item.unit === receipt.unit);
+  const units = application.units.map((review) => review.unit !== receipt.unit ? review : {
+    ...review, status: receipt.status, note: null, reviewerName: null, decidedAt: null,
+    resubmittedAt: receipt.resubmittedAt, revisionCount: review.revisionCount + 1,
+  });
+  return {
+    ...application,
+    units,
+    progress: deriveApplicationProgress(units),
+    documents: application.documents.map((document) => {
+      const draft = replaced.some((item) => item.unit === document.unit && item.requirementIndex === document.requirementIndex)
+        ? draftFor(document.unit, document.requirementIndex) : null;
+      return draft ? { ...document, ...draft, version: document.version + 1 } : document;
+    }),
+    rejectedRequirements: application.rejectedRequirements
+      .filter((item) => item.unit !== receipt.unit)
+      .map((item) => ({ ...item, draft: draftFor(item.unit, item.requirementIndex) })),
+  };
 }
 
 export function normalizeDocumentFileName(fileName: string): string {
