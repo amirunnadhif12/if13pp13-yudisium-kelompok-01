@@ -4,7 +4,7 @@ Admin membuat periode dengan kode unik, tanggal dan jam mulai, serta tanggal dan
 
 Untuk periode yang diaktifkan, statusnya **Terjadwal** sebelum waktu mulai, **Terbuka** sejak waktu mulai hingga sebelum waktu selesai, dan **Tertutup** tepat saat waktu selesai. Admin dapat menutup penerimaan lebih awal atau mengubah jadwal. Jadwal baru berlaku begitu disimpan. Perubahan jadwal mempertahankan pilihan aktif atau nonaktif. Periode lama tetap dapat memakai batas waktu yang sudah tersimpan, termasuk jadwal yang belum diisi. Admin dapat melengkapinya melalui **Ubah jadwal**.
 
-Waktu penutupan berlaku untuk pengajuan baru dan revisi. Riwayat pengajuan dan status unit tetap tersedia di Pemantauan Pengajuan.
+Waktu penutupan berlaku untuk pengajuan baru dan revisi. Riwayat pengajuan dan status unit tetap tersedia di menu Pengajuan.
 
 Daftar Admin diurutkan berdasarkan waktu mulai terbaru, dengan periode tanpa waktu mulai di bagian akhir. Respons menyertakan total periode untuk paginasi 20 baris. Badge menampilkan status penerimaan saat itu. Jadwal yang belum dimulai tetap tertutup walaupun Admin sudah mengaktifkannya.
 

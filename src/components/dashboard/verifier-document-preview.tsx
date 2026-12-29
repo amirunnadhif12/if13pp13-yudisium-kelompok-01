@@ -14,7 +14,7 @@ const previewShimmer = "relative w-full overflow-hidden rounded-md bg-zinc-200/8
 
 type Item = VerifierDetail["checklist"][number];
 type ReviewProps = { applicationId: string; item: Item; locked: boolean; onReviewed: (result: VerifierRequirementReview) => void; onPending: (pending: boolean) => void; onClose: () => void };
-const labels = { menunggu: "Belum diperiksa", disetujui: "Disetujui", ditolak: "Perlu revisi" };
+const labels = { menunggu: "Belum Diperiksa", disetujui: "Disetujui", ditolak: "Perlu Revisi" };
 const reasons = ["Scan tidak terbaca", "Dokumen belum ditandatangani", "Salah unggah berkas", "Belum lengkap"];
 function ItemBadge({ status }: { status: UnitStatus }) {
   return <Badge variant="outline" className={status === "disetujui" ? "border-emerald-600/40 text-emerald-700 dark:text-emerald-400" : status === "ditolak" ? "border-rose-600/40 text-rose-700 dark:text-rose-400" : "text-muted-foreground"}>{labels[status]}</Badge>;
@@ -45,7 +45,7 @@ function ReviewPanel({ applicationId, item, locked, onReviewed, onPending, onClo
 }
 export function VerifierRequirementReviewDialog({ item, applicationId, locked, trigger, onClose, onReviewed }: { item: Item; applicationId: string; locked: boolean; trigger: HTMLElement; onClose: () => void; onReviewed: (result: VerifierRequirementReview) => void }) {
   const [open, setOpen] = useState(true); const [pending, setPending] = useState(false);
-  return <Dialog open={open} onOpenChange={(next) => { if (!pending) setOpen(next); }} onOpenChangeComplete={(next) => { if (!next) onClose(); }}><DialogContent showCloseButton={!pending} finalFocus={() => trigger.isConnected ? trigger : false} className="max-h-[calc(100dvh-2rem)] overflow-y-auto [scrollbar-gutter:stable]"><DialogHeader><DialogTitle>Tandai perlu revisi</DialogTitle><DialogDescription>{item.requirementIndex + 1}. {item.name}</DialogDescription></DialogHeader><ItemBadge status={item.review.status} /><p className="text-sm text-muted-foreground">{item.document ? item.document.fileName : "Berkas belum diunggah oleh mahasiswa."}</p><ReviewPanel applicationId={applicationId} item={item} locked={locked} onReviewed={onReviewed} onPending={setPending} onClose={() => setOpen(false)} /></DialogContent></Dialog>;
+  return <Dialog open={open} onOpenChange={(next) => { if (!pending) setOpen(next); }} onOpenChangeComplete={(next) => { if (!next) onClose(); }}><DialogContent showCloseButton={!pending} finalFocus={() => trigger.isConnected ? trigger : false} className="max-h-[calc(100dvh-2rem)] overflow-y-auto [scrollbar-gutter:stable]"><DialogHeader><DialogTitle>Tandai Perlu Revisi</DialogTitle><DialogDescription>{item.requirementIndex + 1}. {item.name}</DialogDescription></DialogHeader><ItemBadge status={item.review.status} /><p className="text-sm text-muted-foreground">{item.document ? item.document.fileName : "Berkas belum diunggah oleh mahasiswa."}</p><ReviewPanel applicationId={applicationId} item={item} locked={locked} onReviewed={onReviewed} onPending={setPending} onClose={() => setOpen(false)} /></DialogContent></Dialog>;
 }
 
 export default function VerifierDocumentPreview({ document: initialDocument, trigger, onClose, items }: {

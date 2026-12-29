@@ -80,7 +80,7 @@ export function AssignmentDialog({ user, returnFocus, onClose, onReload, onSaved
           className="outline-none fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto [scrollbar-gutter:stable] rounded-lg border bg-popover shadow-overlay p-5 text-[length:var(--workspace-text)] text-foreground filter-none! transform-none!">
       <form onSubmit={save} className="grid gap-3">
         <header>
-          <Dialog.Title className="text-[length:var(--workspace-section)] leading-6 font-semibold">Ubah penugasan</Dialog.Title>
+          <Dialog.Title className="text-[length:var(--workspace-section)] leading-6 font-semibold">Ubah Penugasan</Dialog.Title>
           <Dialog.Description className="mt-1 text-xs leading-[1.125rem] wrap-anywhere text-muted-foreground">{user.name} ({user.email})</Dialog.Description>
         </header>
         <dl className="grid grid-cols-2 gap-3 rounded-lg border border-border px-3 py-2">
@@ -90,11 +90,11 @@ export function AssignmentDialog({ user, returnFocus, onClose, onReload, onSaved
           </div>
           <div className="min-w-0 wrap-anywhere">
             <dt className="text-muted-foreground">Akses baru</dt>
-            <dd>{role ? ADMIN_USER_ROLE_LABELS[role] : "Pilih role"}{needsUnit && unit && ` · ${VERIFIER_UNIT_LABELS[unit]}`}{needsProgram && program && ` · ${mapStudyProgramCodes([program])[0].name}`}</dd>
+            <dd>{role ? ADMIN_USER_ROLE_LABELS[role] : "Pilih peran"}{needsUnit && unit && ` · ${VERIFIER_UNIT_LABELS[unit]}`}{needsProgram && program && ` · ${mapStudyProgramCodes([program])[0].name}`}</dd>
           </div>
         </dl>
-        <WorkspaceField htmlFor="assignment-role" label="Role">
-          <WorkspaceCombobox id="assignment-role" label="Pilih role" options={roles} value={role} disabled={saving} icon="role"
+        <WorkspaceField htmlFor="assignment-role" label="Peran">
+          <WorkspaceCombobox id="assignment-role" label="Pilih peran" options={roles} value={role} disabled={saving} icon="role"
             onChange={(next) => { setRole(next as UserRole | ""); setConfirmed(false); }} />
         </WorkspaceField>
         {needsUnit && <WorkspaceField htmlFor="assignment-unit" label="Unit Verifikator">

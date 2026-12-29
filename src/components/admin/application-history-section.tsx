@@ -204,7 +204,7 @@ export function ApplicationHistorySection({
             id="verification-history-heading"
             className="text-sm font-semibold"
           >
-            Riwayat keputusan verifikator
+            Riwayat Keputusan Verifikator
           </h3>
           <p className="text-xs text-muted-foreground tabular-nums">
             {data

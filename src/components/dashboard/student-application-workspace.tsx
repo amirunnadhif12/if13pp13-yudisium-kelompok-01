@@ -90,7 +90,7 @@ function SubmissionFormCard({
         <div>
           <Button disabled>
             <Send aria-hidden />
-            Kirim Pengajuan Yudisium
+            Kirim pengajuan yudisium
           </Button>
         </div>
       </section>
@@ -405,7 +405,7 @@ function PeriodUploadForm({
         <MagneticAction>
           <Button disabled={submitting} onClick={handleOpenConfirm}>
             <Send aria-hidden />
-            Kirim Pengajuan Yudisium
+            Kirim pengajuan yudisium
           </Button>
         </MagneticAction>
       </div>

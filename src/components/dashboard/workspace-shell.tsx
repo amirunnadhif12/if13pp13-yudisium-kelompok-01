@@ -13,7 +13,6 @@ import {
   FileText,
   GraduationCap,
   House,
-  LayoutDashboard,
   Link2,
   ListChecks,
   LogOut,
@@ -116,7 +115,7 @@ export const STUDENT_NAV_GROUPS: NavGroup[] = [
 export const ADMIN_NAV_GROUPS: NavGroup[] = [
   {
     items: [
-      { href: "/dashboard/admin", label: "Dashboard", Icon: LayoutDashboard },
+      { href: "/dashboard/admin", label: "Beranda", Icon: House },
     ],
   },
   {
@@ -199,11 +198,11 @@ function SidebarNav({
         >
           {compact ? (
             <WorkspaceTooltip
-              label="Perluas sidebar"
+              label="Perluas menu samping"
               trigger={
                 <WorkspaceButton
                   variant="ghost"
-                  aria-label="Perluas sidebar"
+                  aria-label="Perluas menu samping"
                   aria-expanded={false}
                   onClick={onToggleDesktop}
                   className="size-8 p-0"
@@ -226,11 +225,11 @@ function SidebarNav({
                 />
               </div>
               <WorkspaceTooltip
-                label="Ciutkan sidebar"
+                label="Ciutkan menu samping"
                 trigger={
                   <WorkspaceButton
                     variant="ghost"
-                    aria-label="Ciutkan sidebar"
+                    aria-label="Ciutkan menu samping"
                     aria-expanded={true}
                     onClick={onToggleDesktop}
                     className="size-8 shrink-0 p-0 text-muted-foreground hover:text-foreground"
@@ -366,7 +365,7 @@ export function AdminCommandPalette({
     <CommandDialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Cari menu admin"
+      title="Cari Menu Admin"
       description="Ketik nama halaman untuk berpindah cepat."
       className="max-w-md"
     >
@@ -636,7 +635,7 @@ function WorkspacePanels({
         </ResizablePanel>
 
         <ResizableHandle
-          aria-label="Ubah lebar sidebar"
+          aria-label="Ubah lebar menu samping"
           disabled={isMobile || !open}
           className={isMobile || !open ? "hidden" : "control-focus w-px hover:bg-primary"}
         />

@@ -135,7 +135,7 @@ function ChecklistDetail({ unitLabel, query, filters, denied, onBack, onSaved, o
 
   return <section className={cn("w-full min-w-0 space-y-3", data && data.capabilities.lockReason !== "completed" && "pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0")}>
     <Button ref={backButton} variant="ghost" size="sm" className="-ml-2 min-h-11 md:min-h-8" onClick={onBack}><ArrowLeft aria-hidden /> Kembali ke antrean</Button>
-    {!data && <h1 className="text-xl font-semibold">Detail pengajuan</h1>}
+    {!data && <h1 className="text-xl font-semibold">Detail Pengajuan</h1>}
     {query.pending && <span role="status" className="sr-only">Memuat pengajuan…</span>}
     {query.pending && !data && !restricted && <div aria-hidden className="space-y-3">
       <Skeleton className={cn(shimmer, "h-16 motion-safe:animate-none")} /><Skeleton className={cn(shimmer, "h-28 motion-safe:animate-none")} />
@@ -174,11 +174,11 @@ function ChecklistDetail({ unitLabel, query, filters, denied, onBack, onSaved, o
       </div>}
       <section aria-labelledby="verifier-document-list" className="space-y-2 rounded-xl border bg-surface p-4 shadow-card sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 id="verifier-document-list" className="text-base font-semibold">Checklist persyaratan unit</h3>
+          <h3 id="verifier-document-list" className="text-base font-semibold">Daftar Persyaratan Unit</h3>
           {data.checklist.length > 0 && <FileProgress uploaded={uploadedCount} total={data.checklist.length} />}
         </div>
         <p className="text-xs text-muted-foreground tabular-nums">{data.itemReviewSummary.disetujui} sesuai <span aria-hidden className="mx-2 inline-block h-1 w-1 rounded-full bg-current/40 align-middle" /> {data.itemReviewSummary.ditolak} perlu revisi <span aria-hidden className="mx-2 inline-block h-1 w-1 rounded-full bg-current/40 align-middle" /> {data.itemReviewSummary.menunggu} belum diperiksa</p>
-        {data.hasUncommittedReviewChanges && <DashboardAlert variant="warning" title="Perubahan belum diterapkan ke keputusan unit">{!data.capabilities.canApprove && !data.capabilities.canReject ? application.unitStatus === "disetujui" ? "Tandai minimal satu persyaratan Perlu revisi untuk mengubah keputusan ke Ditolak." : application.unitStatus === "ditolak" ? "Tandai semua persyaratan Sesuai untuk mengubah keputusan ke Disetujui." : "Periksa persyaratan sebelum mengambil keputusan unit." : "Pilih Tolak atau Setujui untuk menyimpan."}</DashboardAlert>}
+        {data.hasUncommittedReviewChanges && <DashboardAlert variant="warning" title="Perubahan belum diterapkan ke keputusan unit">{!data.capabilities.canApprove && !data.capabilities.canReject ? application.unitStatus === "disetujui" ? "Tandai minimal satu persyaratan Perlu Revisi untuk mengubah keputusan ke Ditolak." : application.unitStatus === "ditolak" ? "Tandai semua persyaratan Sesuai untuk mengubah keputusan ke Disetujui." : "Periksa persyaratan sebelum mengambil keputusan unit." : "Pilih Tolak atau Setujui untuk menyimpan."}</DashboardAlert>}
         {data.capabilities.lockReason !== "completed" && (data.capabilities.approveBlockReason || data.capabilities.rejectBlockReason) && <p className="text-xs text-muted-foreground">Periksa tiap persyaratan sebelum mengambil keputusan unit.</p>}
         {mutationError && <DashboardAlert variant="error">{mutationError}</DashboardAlert>}
         <Separator />
@@ -189,7 +189,7 @@ function ChecklistDetail({ unitLabel, query, filters, denied, onBack, onSaved, o
               return <li key={file?.id ?? index} className="space-y-2 py-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <h4 className="min-w-0 text-sm font-semibold wrap-anywhere">{item.requirementIndex + 1}. {item.name}</h4>
-                  <Badge variant="outline" className={item.review.status === "disetujui" ? "border-transparent bg-verified-surface text-verified-text" : item.review.status === "ditolak" ? "border-transparent bg-rejected-surface text-rejected-text" : "text-muted-foreground"}>{item.review.status === "disetujui" ? "Disetujui" : item.review.status === "ditolak" ? "Perlu revisi" : "Belum diperiksa"}</Badge>
+                  <Badge variant="outline" className={item.review.status === "disetujui" ? "border-transparent bg-verified-surface text-verified-text" : item.review.status === "ditolak" ? "border-transparent bg-rejected-surface text-rejected-text" : "text-muted-foreground"}>{item.review.status === "disetujui" ? "Disetujui" : item.review.status === "ditolak" ? "Perlu Revisi" : "Belum Diperiksa"}</Badge>
                   {file && viewed.has(`${application.applicationId}:${file.id}`) && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Eye className="size-3.5" aria-hidden /> Dilihat</span>}
                 </div>
                 <p className="max-w-[68ch] whitespace-pre-line text-sm/5 text-muted-foreground wrap-anywhere">{item.instructions}</p>
@@ -277,7 +277,7 @@ export function VerifierUnitChecklist({ unit }: { unit: VerifierUnit }) {
   const unitLabel = VERIFIER_UNIT_LABELS[unit];
   return <DashboardShell path={user?.nextPath ?? "/dashboard"} title={unitLabel} role="Verifikator"
     detailLabel={selected ? (denied ? undefined : query.data?.student.name) ?? "Detail pengajuan" : undefined}>
-    <main ref={main} className="min-w-0 space-y-6 px-4 py-6">
+    <main ref={main} className="min-w-0 space-y-6">
     <div hidden={Boolean(selected)}>
       <div className="mb-6"><PageHeader title={unitLabel} description="Periksa berkas mahasiswa dan tetapkan keputusan unit." /></div>
       <VerifierQueue key={unit} filters={filters} revision={revision} onOpen={(id, element) => {

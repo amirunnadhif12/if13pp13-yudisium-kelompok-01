@@ -155,26 +155,36 @@ Acuan visualnya adalah template [shadcn-admin](https://github.com/satnaing/shadc
 
 | Token | Terang | Gelap |
 | --- | --- | --- |
-| Latar | `oklch(0.968 0.007 247.896)` | `oklch(0.129 0.042 264.695)` |
-| Teks | `oklch(0.208 0.042 265.755)` | `oklch(0.984 0.003 247.858)` |
-| Primary | `oklch(0.208 0.042 265.755)` | `oklch(0.929 0.013 255.508)` |
-| Card | `oklch(1 0 0)` | `oklch(0.17 0.04 264.695)` |
-| Menu dan dialog | `oklch(1 0 0)` | `oklch(0.24 0.04 264.695)` |
-| Secondary, menu aktif, hover | `oklch(0.945 0.011 250)` | `oklch(0.29 0.041 260.031)` |
-| Garis | `oklch(0.915 0.014 255.508)` | putih 10% |
+| Latar | `oklch(0.968 0.007 247.896)` | `oklch(0.18 0.005 285.9)` (`#111114`) |
+| Sidebar dan header | `oklch(1 0 0)` | `oklch(0.255 0.007 285.9)` (`#222226`) |
+| Teks | `oklch(0.208 0.042 265.755)` | `oklch(0.945 0.004 285.9)` (`#ececef`) |
+| Primary | `oklch(0.208 0.042 265.755)` | `oklch(0.9 0.005 285.9)` |
+| Card | `oklch(1 0 0)` | `oklch(0.235 0.006 285.9)` (`#1e1e21`) |
+| Menu dan dialog | `oklch(1 0 0)` | `oklch(0.285 0.007 285.9)` |
+| Secondary, menu aktif, hover | `oklch(0.945 0.011 250)` | `oklch(0.335 0.009 285.9)` |
+| Garis | `oklch(0.915 0.014 255.508)` | putih 9% |
 
 Teks redup, batas input, dan cincin fokus pada tema terang dibuat sedikit lebih gelap daripada template agar lebih mudah dibaca. Badge status dan warna unit tetap memakai token semantik proyek.
 
-- **Kerangka.** Sidebar `256px`, menciut ke `48px`, dengan logo di atas dan profil di bawah. Header lengket `64px`. Isi maksimal `1280px`. Di bawah `768px` sidebar menjadi laci `288px`.
+Tema gelap memakai grafit yang hampir netral, tidak mengikuti latar biru gelap dari template. Aturannya:
+
+1. Latar tidak pernah hitam dan teks tidak pernah putih murni. Kontras teks utama di atas card sekitar 14:1, supaya huruf tidak tampak berpendar. Halaman paling gelap, sedangkan sidebar dan header lebih abu-abu sebagai bingkai.
+2. Teks redup minimal 4,5:1 di semua permukaan, termasuk dialog dan menu aktif.
+3. Warna menyala hanya untuk tanda kecil: ikon, badge, batang progres, dan garis tahap. Tanda bulat memakai kelas `mark-approved` dan `mark-rejected`: ikon gelap di atas warna status penuh. Kontrasnya datang dari warna, tanpa bayangan atau cahaya kabur di sekelilingnya. Kalimat, judul, dan angka tetap putih redup.
+4. Bidang lebar tidak memakai warna primary. Batang grafik memakai biru `--chart-strong` dan `--chart-soft`, karena hijau, kuning, dan merah sudah berarti status.
+5. Isian form memakai `--input` dengan kontras garis 3:1. Tombol bergaris memakai `--button-border` yang lebih halus.
+
+- **Kerangka.** Sidebar `256px`, menciut ke `48px`, dengan logo di atas dan profil di bawah. Header lengket `64px`. Isi maksimal `1280px`, dengan jarak ke sidebar dan header `32px` di desktop, `24px` mulai `768px`, dan `16px` di ponsel. Jarak ini diatur sekali di `#dashboard-content` pada `dashboard-shell.tsx`, jadi halaman tidak menambah padding luar sendiri. Header memakai jarak kiri-kanan yang sama supaya tombolnya sejajar dengan judul halaman. Judul halaman berjarak `24px` dari isi pertama. Di bawah `768px` sidebar menjadi laci `288px`.
 - **Tipografi.** Judul halaman `24/32px` tebal dengan satu kalimat penjelasan melalui `PageHeader`. Teks utama `14/20px`, metadata `12/16px`.
 - **Card.** Radius `rounded-xl`, garis tipis, `shadow-card`, padding `16px` di ponsel dan `24px` mulai `640px`.
 - **Tabel.** Memakai kelas `data-table`. Setiap kolom data bisa diurutkan naik dan turun lewat `SortHead`, dan lewat `SortField` pada kartu di layar sempit. Antrean verifikator dan persyaratan kembali ke urutan aslinya pada klik ketiga. Daftar field ada di `src/lib/table-sort.ts`.
-- **Dashboard Admin.** Empat card angka, grafik `4/7` dan `3/7`, lalu dua daftar. Batang tertinggi memakai warna primary, batang lain memakai turunannya, `--chart-soft`.
+- **Beranda Admin.** Empat card angka, grafik `4/7` dan `3/7`, lalu dua daftar. Batang tertinggi memakai warna primary, batang lain memakai turunannya, `--chart-soft`.
 - **Kontrol.** Tinggi `36px` di desktop dan `44px` pada perangkat sentuh.
 - **Font.** Geist adalah bawaan. Pengguna dapat memilih Inter, Manrope, atau font perangkat dari menu **Atur tema dan font**. Pilihan disimpan di `localStorage` dan hanya berlaku di dashboard. Tambah font baru di `src/components/dashboard/dashboard-fonts.ts`.
 - **Alert dan catatan.** Pakai `Callout` untuk catatan yang memang bagian dari halaman, `VerifierNote` untuk catatan Verifikator, dan `DashboardAlert` untuk pesan yang muncul setelah aksi. Bentuknya sama: garis kiri `4px`, ikon, dan judul memakai warna `callout-*`, tanpa kotak dan tanpa latar berwarna. Isinya memakai `foreground` supaya tetap mudah dibaca. Warna mengikuti status: biru untuk info atau Menunggu, kuning tua untuk peringatan, hijau untuk Disetujui, merah untuk Ditolak atau gagal. Judul menyebut apa yang terjadi, kalimat berikutnya menyebut langkah selanjutnya. `AuthAlert` hanya untuk halaman autentikasi.
-- **Unggah berkas.** Saat berkas diseret, semua tujuan yang bisa dipakai bergaris putus-putus. Tujuan di bawah kursor mendapat border, ring, dan teks yang menyebut akibat melepasnya. Progres memakai persen dan sisa waktu, dan 100% tidak ditampilkan sebelum server menyimpan berkas. Pesan gagal dan tombol **Coba lagi** berada di baris berkasnya. Berkas tersimpan menampilkan thumbnail, tipe, ukuran, dan waktu simpan.
-- **Beranda Mahasiswa.** `/dashboard/mahasiswa` berisi satu card langkah berikutnya, tiga angka, status enam unit, dan lima aktivitas terakhir. Hanya card pertama yang memiliki tombol. Tombolnya memakai warna primary bila Mahasiswa perlu bertindak, dan bergaris bila tinggal menunggu. Sebelum pengajuan dikirim, angka dan daftarnya menampilkan kelengkapan berkas. Tidak ada grafik atau perbandingan dengan mahasiswa lain. Kondisi baru ditambahkan di `studentNextStep` dan `stepCopy`, bukan sebagai card kedua.
+- **Unggah berkas.** Area **Unggah Beberapa Berkas Sekaligus** menonjol dengan latar biru tipis, ikon biru penuh, dan tombol primary selama masih ada dua persyaratan kosong atau lebih. Setelah itu tampilannya kembali netral supaya tombol kirim yang menonjol. Saat berkas diseret, semua tujuan yang bisa dipakai bergaris putus-putus. Tujuan di bawah kursor mendapat border, ring, dan teks yang menyebut akibat melepasnya. Progres memakai persen dan sisa waktu, dan 100% tidak ditampilkan sebelum server menyimpan berkas. Pesan gagal dan tombol **Coba lagi** berada di baris berkasnya. Berkas tersimpan menampilkan thumbnail, tipe, ukuran, dan waktu simpan.
+- **Beranda Mahasiswa.** `/dashboard/mahasiswa` dibaca dari visualnya dahulu. Card pertama berisi satu langkah berikutnya, satu tombol, dan empat tahap pengajuan (`StageTracker`). Tombolnya memakai warna primary bila Mahasiswa perlu bertindak, dan bergaris bila tinggal menunggu. Di bawahnya ada `UnitProgress`: satu batang untuk keseluruhan dan satu kotak per unit, dengan urutan yang sama. Alasan Penolakan atau Daftar Berkas tampil di sampingnya bila ada. Aktivitas Terakhir berupa garis waktu mendatar selebar halaman: yang terbaru di kiri, yang lama dibuka dengan menggeser scrollbar ke kanan, usapan, tarikan mouse, atau keyboard. Scrollbar hanya muncul bila ada aktivitas di luar layar, tanpa tombol panah. Di kedua ujungnya isi tertarik sedikit lalu kembali dengan pegas (`useElasticScroll`, nilai pegas dari Spring Animate UI). Daftar yang dipotong di Beranda diakhiri tautan **Lihat lainnya** dengan tanda panah (`WorkspaceLink`) ke halaman lengkapnya, bukan tombol untuk membuka sisanya di tempat. Satu informasi hanya tampil di satu tempat. Pakai batang dan tahap, bukan donat atau grafik tren, karena datanya hanya satu pengajuan. Bila tersisa paling lama tiga hari dan Mahasiswa masih harus mengirim sesuatu, `DeadlineCountdown` tampil di atas tombol. Kondisi baru ditambahkan di `studentNextStep`, `studentStages`, dan `stepCopy`.
+- **Bahasa dan huruf kapital.** Semua teks antarmuka berbahasa Indonesia sesuai EYD, termasuk nama menu. Halaman pertama setiap peran bernama **Beranda**. Nama menu, judul halaman, judul card dan dialog, badge, serta nama tahap memakai huruf kapital di awal setiap kata, kecuali kata tugas seperti `dan`, `di`, `ke`, `dari`, `per`, `yang`, `tetapi`, dan `sebelum`. Tombol, label isian, dan kalimat hanya memakai kapital di huruf pertama. Judul tidak diawali angka: **Kirim 5 Perbaikan**, bukan **5 perbaikan perlu dikirim**.
 - **Perbaikan berkas.** `/dashboard/mahasiswa/perbaikan` menampilkan satu card per unit yang ditolak. Alasan, tanggal, berkas lama, dan tempat unggah berada di baris yang sama. Tombol **Kirim ulang** memakai warna primary hanya setelah semua pengganti di unit itu siap. Sebelum itu tombolnya bergaris dan tetap bisa ditekan, lalu menyebut berkas yang kurang. Setelah terkirim, card keluar, card berikutnya naik, dan jumlah di menu berkurang.
 - **Pengaturan.** `/dashboard/settings` dibuka dari menu profil untuk semua peran. Bagiannya dipilih lewat `?bagian=`: `profil`, `akun`, `tautan`, `tampilan`, `notifikasi`, `layar`. Preferensi tampilan berlaku langsung dan disimpan di `localStorage`. Fitur yang belum memiliki backend diberi badge **Segera hadir** dan kontrolnya nonaktif.
 
@@ -185,7 +195,7 @@ Berlaku untuk semua tampilan baru dan perubahan di dashboard. Nilainya ada di bl
 1. **Radius konsentris.** Radius dalam = radius luar dikurangi padding. Token bertingkat 4px (`sm` 4, `md` 8, `lg` 12, `xl` 16), jadi anak di dalam `p-1` memakai satu tingkat di bawahnya. Bila padding sama dengan atau lebih besar dari radius luar, pakai `sm` atau `md`.
 2. **Spasi kelipatan 4.** Jangan pakai `0.5`, `1.5`, `2.5`, atau `3.5` untuk padding, margin, dan gap. Untuk menyejajarkan ikon 16px dengan teks 20px, pakai `h-5 w-4`.
 3. **Kedalaman tiga lapis.** `shadow-card` untuk card dan `shadow-overlay` untuk menu, dialog, dan popover. Keduanya berisi bayangan ambient, bayangan kontak, dan garis terang di tepi atas. Jangan pakai `shadow-sm`, `shadow-md`, atau `shadow-lg`.
-4. **Elevasi permukaan.** Data tidak boleh langsung di atas `background`. Tabel memakai kelas `data-table`, blok lain memakai card `bg-surface`. Sel sticky memakai `bg-inherit` agar selalu sama dengan barisnya. Pada tema terang, kanvas abu-abu lembut, sedangkan sidebar dan header (`bg-chrome`) putih. Pada tema gelap, makin dekat ke pengguna makin terang: `background`, `surface`, `control-surface`, lalu `popover`.
+4. **Elevasi permukaan.** Data tidak boleh langsung di atas `background`. Tabel memakai kelas `data-table`, blok lain memakai card `bg-surface`. Sel sticky memakai `bg-inherit` agar selalu sama dengan barisnya. Pada tema terang, kanvas abu-abu lembut, sedangkan sidebar dan header (`bg-chrome`) putih. Pada tema gelap, sidebar dan header lebih terang daripada kanvas, dan makin dekat ke pengguna makin terang: `background`, `surface`, `control-surface`, lalu `popover`.
 5. **60/30/10.** Sekitar 60% latar netral, 30% permukaan card dan `secondary`, 10% `primary` untuk aksi utama dan data penting. Proporsi dinilai dari fungsi warna, bukan hitungan piksel.
 
 ## Colors
@@ -244,7 +254,7 @@ Token workspace didefinisikan di `src/app/globals.css` dan mengikuti tema sistem
 
 Pada Manajemen Pengguna, kolom **Nama pengguna** menampilkan avatar `36px`, nama `15/20px` semibold, dan email `13/18px` dalam dua tingkat. Kotak pencarian putih pada tema terang. Pencarian, filter Role, dan filter Unit menggunakan kontrol `40px` di desktop dan `44px` pada perangkat sentuh. Animasi pembuka berlaku pada panel dropdown. Teks opsi tampil tajam pada posisi akhirnya sejak panel mulai terbuka. Sidebar menampilkan logo horizontal selebar `140px` saat terbuka.
 
-Pada Manajemen Pengguna dan Pemantauan Pengajuan, gunakan satu card per hasil saat viewport di bawah `768px` atau panel hasil lebih sempit dari `640px`. Metadata card memakai dua kolom, dengan nilai yang dapat membungkus. Kontrol urutan di Manajemen Pengguna tersedia di atas daftar card. Pencarian tampil selebar panel pada layar sempit, dengan pasangan Peran dan Unit atau Periode dan Program Studi di satu baris. Filter Status Pengajuan memakai satu baris penuh.
+Pada Manajemen Pengguna dan Pengajuan Admin, gunakan satu card per hasil saat viewport di bawah `768px` atau panel hasil lebih sempit dari `640px`. Metadata card memakai dua kolom, dengan nilai yang dapat membungkus. Kontrol urutan di Manajemen Pengguna tersedia di atas daftar card. Pencarian tampil selebar panel pada layar sempit, dengan pasangan Peran dan Unit atau Periode dan Program Studi di satu baris. Filter Status Pengajuan memakai satu baris penuh.
 
 Indikator verifikasi unit memakai token terpisah dari badge. Menunggu memakai `#B88600` / `#FACC15`, Disetujui `#16A34A` / `#4ADE80`, dan Ditolak `#DC2626` / `#F87171` untuk tema terang dan gelap. Tooltip menampilkan keputusan tiap unit. Pada perangkat sentuh, indikator dapat membuka daftar keputusan melalui satu target sentuh.
 
@@ -313,7 +323,7 @@ Saat overlay tampil, konten yang dicakup menjadi inert dan ditandai sibuk. Fulls
 | Kondisi | Pesan dan tindakan |
 |---|---|
 | Belum ada penugasan | Tampilkan **Belum ada penugasan** dan jelaskan cakupan dengan nama unit aktif, misalnya “Antrean ini menampilkan berkas yang ditugaskan ke Unit Akademik.” |
-| Hasil filter kosong | Tampilkan **Tidak ada pengajuan yang cocok dengan filter ini** dan tombol **Reset filter**. |
+| Hasil filter kosong | Tampilkan **Tidak ada pengajuan yang cocok dengan filter ini** dan tombol **Atur ulang filter**. |
 | Gagal memuat data | Tampilkan **Ada gangguan saat memuat antrean verifikasi.** Sediakan tombol **Coba lagi** dan pertahankan filter saat memuat ulang. |
 
 Jika baris terpilih hilang dari daftar setelah filter atau status verifikasi berubah, kosongkan isi dan tindakan di panel detail. Tampilkan placeholder netral **Pilih pengajuan untuk melihat detail**. Pada layar sempit, jika pengguna masih berada di tampilan detail, tampilkan placeholder yang sama dengan tautan **Kembali ke antrean**.
@@ -328,9 +338,12 @@ Kodenya ada di `src/components/dashboard/micro-motion.tsx` dan blok dashboard di
 - **Sorot menu dan tab:** satu elemen dengan `layoutId` yang bergeser ke pilihan baru.
 - **Angka:** `CountUp` menghitung dari nilai sebelumnya. Pemuatan pertama langsung menampilkan hasil.
 - **Baris data:** `useRowMotion` dan `data-row`. Urutan baru menggeser baris, halaman berikutnya masuk dari kanan, dan halaman sebelumnya dari kiri.
+- **Hitung mundur:** `DeadlineCountdown` menarik perhatian tanpa latar berwarna dan tanpa animasi: teks 16px semibold di samping jam kecil yang lingkarannya menunjukkan sisa waktu dari tiga hari terakhir. Selama masih tersisa 24 jam atau lebih, isinya **Sisa 2 hari 9 jam** dengan lingkaran kuning. Di bawah 24 jam, isinya `09:35:41` dengan teks dan lingkaran merah serta angka tabular, sehingga lebarnya tetap. Tooltip menampilkan tanggal dan jam penutupan. Di layar lebar, hitung mundur dan tombol utama berada dalam satu kolom rata kanan.
+- **Daftar yang bisa dibuka:** tinggi mengikuti isi lewat Auto Height, dan baris baru masuk berjeda `40ms`.
 - **Tombol magnetis:** `MagneticAction` hanya untuk satu aksi utama per halaman.
 - **Sorot kursor:** `data-spotlight` hanya untuk kartu yang bisa diklik.
-- **Urungkan:** hanya bila data benar-benar bisa dikembalikan. Hapus akun dan keputusan unit tetap memakai konfirmasi.
+- **Urungkan:** hanya bila data benar-benar bisa dikembalikan. Hapus akun dan keputusan unit tetap memakai konfirmasi. Menghapus berkas draf tidak memakai dialog: `UndoRemoval` menampilkan hitungan 10 detik dalam lingkaran, dan berkas baru dihapus di server setelah hitungan habis. Memilih berkas baru membatalkan penghapusan. Meninggalkan halaman langsung menjalankannya.
+- **Tooltip batang progres:** menunjuk satu bagian batang `UnitProgress` menampilkan nama unit dan isinya, misalnya **Perpustakaan, 2 dari 3 berkas**, dan meredupkan bagian lain.
 
 ## Do's and Don'ts
 

@@ -23,6 +23,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -41,13 +42,12 @@ import { Spinner } from "@/components/ui/spinner";
 import { ToastSlot, useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { AccountProvider } from "./account-settings-data";
-import { DASHBOARD_FONTS, DEFAULT_DASHBOARD_FONT, isDashboardFont, type DashboardFont } from "./dashboard-fonts";
+import { DASHBOARD_FONTS, isDashboardFont } from "./dashboard-fonts";
 import {
   DashboardPreferencesContext,
-  readDisplayPreferences,
-  saveDisplayPreferences,
+  getPreferences,
   useDashboardPreferences,
-  type DashboardPreferences,
+  useStoredPreferences,
 } from "./dashboard-preferences";
 import { CountUp, highlightSpring, ThemeIcon } from "./micro-motion";
 import { UserAvatar } from "./user-avatar";
@@ -63,10 +63,6 @@ import {
   type NavGroup,
   type Theme,
 } from "./workspace-shell";
-
-const THEME_KEY = "siyudisium-workspace-theme";
-const SIDEBAR_KEY = "siyudisium-sidebar-open";
-const FONT_KEY = "siyudisium-dashboard-font";
 
 const numberFormat = new Intl.NumberFormat("id-ID");
 
@@ -147,7 +143,7 @@ function DashboardNav({ compact, mobile = false, path, role, title }: {
                 >
                   {active && <motion.span aria-hidden layoutId={mobile ? "drawer-active" : "sidebar-active"} layoutDependency={pathname} transition={highlightSpring}
                     className="absolute inset-0 rounded-md bg-selection-surface" />}
-                  <Icon className="relative size-4 shrink-0" aria-hidden />
+                  <Icon className={cn("relative size-4 shrink-0", active && "dark:text-callout-info")} aria-hidden />
                   {!compact && <span className="relative min-w-0 flex-1 truncate">{label}</span>}
                   {!compact && badge && count && <>
                     <span aria-hidden className="relative shrink-0 rounded-full bg-primary-fill px-2 text-xs leading-5 font-medium text-primary-foreground tabular-nums"><CountUp value={count} format={formatCount} /></span>
@@ -364,13 +360,13 @@ function Panels({ children, path, role, title, navTitle, detailLabel, dark }: {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className={cn(
-          "sticky top-0 z-20 flex h-16 shrink-0 items-center gap-3 border-b bg-chrome/85 px-4 backdrop-blur-lg motion-safe:transition-shadow sm:gap-4",
+          "sticky top-0 z-20 flex h-16 shrink-0 items-center gap-3 border-b bg-chrome/95 px-4 backdrop-blur-lg motion-safe:transition-shadow sm:gap-4 md:px-6 lg:px-8",
           scrolled && "shadow-card",
         )}>
           <WorkspaceButton
             ref={trigger}
             variant="outline"
-            aria-label={isMobile ? "Buka menu" : open ? "Ciutkan sidebar" : "Perluas sidebar"}
+            aria-label={isMobile ? "Buka menu" : open ? "Ciutkan menu samping" : "Perluas menu samping"}
             aria-expanded={isMobile ? openMobile : open}
             onClick={toggleSidebar}
             className="size-11 shrink-0 p-0 aria-expanded:not-hover:bg-chrome md:size-8 md:min-h-8 [&_svg]:size-4"
@@ -426,7 +422,7 @@ function Panels({ children, path, role, title, navTitle, detailLabel, dark }: {
           </div>
         </header>
         <ToastSlot className="relative z-30 h-0" />
-        <div id="dashboard-content" tabIndex={-1} className="mx-auto w-full max-w-7xl min-w-0 flex-1 outline-none">{children}</div>
+        <div id="dashboard-content" tabIndex={-1} className="mx-auto w-full max-w-[84rem] min-w-0 flex-1 px-4 py-6 outline-none md:px-6 lg:p-8">{children}</div>
       </div>
     </div>
   );
@@ -440,53 +436,41 @@ export function DashboardShell({ children, path, role, title, navTitle = title, 
   navTitle?: string;
   detailLabel?: string;
 }) {
-  const [theme, setTheme] = useState<Theme>(() => {
-    if (typeof window === "undefined") return "system";
-    const stored = localStorage.getItem(THEME_KEY);
-    return stored === "light" || stored === "dark" ? stored : "system";
-  });
-  const [font, setFont] = useState<DashboardFont>(() => {
-    if (typeof window === "undefined") return DEFAULT_DASHBOARD_FONT;
-    const stored = localStorage.getItem(FONT_KEY);
-    return isDashboardFont(stored) ? stored : DEFAULT_DASHBOARD_FONT;
-  });
-  const [open, setOpen] = useState(() => typeof window === "undefined" || localStorage.getItem(SIDEBAR_KEY) !== "false");
-  const [display, setDisplay] = useState(readDisplayPreferences);
+  const preferences = useStoredPreferences();
+  const { theme, font, sidebarOpen, setSidebarOpen, display } = preferences;
+  const root = useRef<HTMLDivElement>(null);
   const [attentionCount, setAttentionCount] = useState<number | null>(null);
   const badge = useMemo(() => ({ attentionCount, setAttentionCount }), [attentionCount]);
   const systemDark = useSyncExternalStore(subscribeToSystemTheme, () => window.matchMedia(darkScheme).matches, () => false);
   const family = DASHBOARD_FONTS.find((option) => option.value === font)?.family;
-  function setSidebarOpen(value: boolean) {
-    setOpen(value);
-    localStorage.setItem(SIDEBAR_KEY, String(value));
-  }
-  const preferences: DashboardPreferences = {
-    theme,
-    setTheme: (value) => { setTheme(value); localStorage.setItem(THEME_KEY, value); },
-    font,
-    setFont: (value) => { setFont(value); localStorage.setItem(FONT_KEY, value); },
-    sidebarOpen: open,
-    setSidebarOpen,
-    display,
-    setDisplay: (change) => {
-      const next = { ...display, ...change };
-      setDisplay(next);
-      saveDisplayPreferences(next);
-    },
-  };
+
+  // globals.css reads the theme from any shell in the document, and a page left behind stays there, hidden.
+  // Its effects are cleaned up while it is hidden, so only the shell on screen carries the attributes.
+  useLayoutEffect(() => {
+    const element = root.current;
+    if (!element) return;
+    element.dataset.workspaceTheme = getPreferences().theme;
+    element.dataset.dashboardUi = "";
+    return () => {
+      delete element.dataset.workspaceTheme;
+      delete element.dataset.dashboardUi;
+    };
+  }, []);
 
   return (
     <DashboardPreferencesContext.Provider value={preferences}>
     <AccountProvider>
     <MotionConfig reducedMotion="user">
       {/* Set on <html> so dialogs and menus rendered in portals use the same font. Unmounts with the dashboard. */}
-      {family && <style dangerouslySetInnerHTML={{ __html: `html:has([data-dashboard-ui]){--font-geist-sans:${family}}` }} />}
+      {family && <style dangerouslySetInnerHTML={{ __html: `html:has([data-dashboard-ui][data-dashboard-font="${font}"]){--font-geist-sans:${family}}` }} />}
       <AdminNavBadgeContext.Provider value={badge}>
         <Sidebar.Provider
-          open={open}
+          ref={root}
+          open={sidebarOpen}
           onOpenChange={setSidebarOpen}
           data-workspace-theme={theme}
           data-dashboard-ui=""
+          data-dashboard-font={font}
           data-large-text={display.largeText ? "" : undefined}
           className="min-h-svh bg-background text-(length:--workspace-text) leading-5 text-foreground"
         >

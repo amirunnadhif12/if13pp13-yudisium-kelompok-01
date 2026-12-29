@@ -201,14 +201,14 @@ export async function studentRevisionCases(db: Database, config: AuthConfig, cli
       ["perpustakaan", "resubmitted"], ["perpustakaan", "rejected"], ["perpustakaan", "resubmitted"], ["akademik", "approved"], ["perpustakaan", "rejected"],
     ]);
     assert.ok(final.activities.every((activity) => Object.keys(activity).sort().join() === "createdAt,eventType,id,unit"));
-    const extra = Array.from({ length: 3 }, (_, index) => ({
+    const extra = Array.from({ length: 50 }, (_, index) => ({
       id: `us13-extra-${index}`, applicationId, unit: "keuangan" as const, eventType: "approved" as const, decisionStatus: "disetujui" as const,
       actorName: "Petugas", actorRole: "verifikator" as const, createdAt: new Date(Date.now() + (index + 1) * 60_000),
     }));
     await db.insert(events).values(extra);
     const latest = (await current(owner)).activities;
-    assert.equal(latest.length, 5);
-    assert.deepEqual(latest.slice(0, 3).map(({ id }) => id), ["us13-extra-2", "us13-extra-1", "us13-extra-0"]);
+    assert.equal(latest.length, 50);
+    assert.deepEqual(latest.slice(0, 3).map(({ id }) => id), ["us13-extra-49", "us13-extra-48", "us13-extra-47"]);
 
     // The peer never sent an application. Their draft counts only while the period is not open.
     const peerOverview = async () => (await (await call("studentApplicationOverview", "GET", "/api/students/me/application", 200, peer.session)).json()).data as StudentApplicationOverview;

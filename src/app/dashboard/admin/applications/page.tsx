@@ -5,7 +5,7 @@ import { AdminPage } from "@/components/dashboard/admin-workspace";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export const metadata: Metadata = {
-  title: "Pemantauan Pengajuan | SIYudisium UISI",
+  title: "Pengajuan | SIYudisium UISI",
 };
 
 export default function AdminApplicationsPage() {
