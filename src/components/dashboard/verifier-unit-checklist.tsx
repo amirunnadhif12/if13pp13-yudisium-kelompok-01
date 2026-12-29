@@ -1,7 +1,7 @@
 "use client";
 
 import { Collapsible } from "@animate-ui/react/primitives/base-ui/collapsible";
-import { ArrowLeft, ArrowRight, CheckCircle2, Check, AlertCircle, RotateCcw, Eye, FileText } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, Check, AlertCircle, RotateCcw, Eye, FileText, History } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -194,7 +194,15 @@ function ChecklistDetail({ unitLabel, query, filters, denied, onBack, onSaved, o
                 </div>
                 <p className="max-w-[68ch] whitespace-pre-line text-sm/5 text-muted-foreground wrap-anywhere">{item.instructions}</p>
                 {item.review.status === "ditolak" && item.review.reason && <Callout variant="error" title="Alasan Revisi"><p className="whitespace-pre-wrap">{item.review.reason}</p></Callout>}
-                {file ? <p className="min-w-0 text-xs/5 tabular-nums wrap-anywhere">{file.fileName} <span aria-hidden className="mx-2 inline-block h-1 w-1 rounded-full bg-current/40 align-middle" /> {mimeLabel[file.mimeType]} <span aria-hidden className="mx-2 inline-block h-1 w-1 rounded-full bg-current/40 align-middle" /> {number.format(file.sizeBytes / 1024)} KB</p> : <p className="flex items-center gap-2 text-xs text-muted-foreground"><FileText className="size-4" aria-hidden /> Belum diunggah</p>}
+                {file ? <div className="flex flex-wrap items-center gap-2">
+                  <p className="min-w-0 text-xs/5 tabular-nums wrap-anywhere">{file.fileName} <span aria-hidden className="mx-2 inline-block h-1 w-1 rounded-full bg-current/40 align-middle" /> {mimeLabel[file.mimeType]} <span aria-hidden className="mx-2 inline-block h-1 w-1 rounded-full bg-current/40 align-middle" /> {number.format(file.sizeBytes / 1024)} KB</p>
+                  {item.previousVersions.length > 0 && <Badge variant="outline" className="gap-1 border-transparent bg-secondary text-xs text-foreground tabular-nums"><History className="size-3" aria-hidden /> v{file.version} · {item.previousVersions.length} versi lama</Badge>}
+                </div> : <p className="flex items-center gap-2 text-xs text-muted-foreground"><FileText className="size-4" aria-hidden /> Belum diunggah</p>}
+                {file && item.previousVersions.length > 0 && item.previousVersions[0].rejectionReason && item.review.status !== "ditolak" && (
+                  <Callout variant="warning" title={`Alasan penolakan sebelumnya (v${item.previousVersions[0].version})`}>
+                    <p className="whitespace-pre-wrap text-xs leading-5">{item.previousVersions[0].rejectionReason}</p>
+                  </Callout>
+                )}
                 <div className="flex flex-wrap items-center gap-2">
                   {file && <Button variant="outline" size="sm" className="min-h-11 md:min-h-8" aria-label={`Pratinjau ${file.fileName}`} onClick={(event) => { markViewed(`${application.applicationId}:${file.id}`); setPreview({ document: file, trigger: event.currentTarget }); }}><Eye aria-hidden /> Pratinjau</Button>}
                   {file && data.capabilities.lockReason !== "completed" && <span aria-hidden className="hidden h-5 w-px bg-border sm:block" />}

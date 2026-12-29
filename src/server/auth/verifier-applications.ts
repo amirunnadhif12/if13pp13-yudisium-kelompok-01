@@ -77,9 +77,14 @@ export const verifierApplicationDetailResponse = z.strictObject({
   student,
   checklist: z.array(z.strictObject({
     name: z.string(), instructions: z.string(), requirementIndex: count, review: reviewSchema, document: z.strictObject({
-      id: z.string(), fileName: z.string(), mimeType: z.enum(STUDENT_DOCUMENT_ALLOWED_MIME_TYPES), sizeBytes: count,
-      previewUrl: z.string(), downloadUrl: z.string(),
+      id: z.string(), version: count.min(1), fileName: z.string(), mimeType: z.enum(STUDENT_DOCUMENT_ALLOWED_MIME_TYPES), sizeBytes: count,
+      uploadedAt: timestamp, previewUrl: z.string(), downloadUrl: z.string(),
     }).nullable(),
+    previousVersions: z.array(z.strictObject({
+      id: z.string(), version: count.min(1), fileName: z.string(), mimeType: z.enum(STUDENT_DOCUMENT_ALLOWED_MIME_TYPES), sizeBytes: count,
+      uploadedAt: timestamp, supersededAt: timestamp, rejectionReason: z.string().nullable(), rejectedAt: timestamp.nullable(),
+      previewUrl: z.string(), downloadUrl: z.string(),
+    })),
   })),
   itemReviewSummary: summarySchema,
   hasUncommittedReviewChanges: z.boolean(),
@@ -195,12 +200,39 @@ export function createVerifierApplicationRoutes(db: Database, config: AuthConfig
       const { scope } = await authorize(request);
       const { applicationId } = queryInput(request, verifierApplicationDetailQuery);
       const { row, items } = await readVerifierChecklist(db, scope, applicationId, true);
-      const history = await db.select({
-        id: events.id, eventType: events.eventType, decisionStatus: events.decisionStatus,
-        reason: events.reason, actorName: events.actorName, createdAt: events.createdAt,
-      }).from(events).where(and(eq(events.applicationId, applicationId), eq(events.unit, scope.unit)))
-        .orderBy(desc(events.createdAt), desc(events.id));
-      const itemRows = await db.select({ requirementIndex: itemReviews.requirementIndex, status: itemReviews.status, reason: itemReviews.reason, reviewedAt: itemReviews.reviewedAt, reviewedByName: users.name }).from(itemReviews).leftJoin(users, eq(users.id, itemReviews.reviewedBy)).where(and(eq(itemReviews.applicationId, applicationId), eq(itemReviews.unit, scope.unit)));
+      const [history, itemRows, versionRows] = await Promise.all([
+        db.select({
+          id: events.id, eventType: events.eventType, decisionStatus: events.decisionStatus,
+          reason: events.reason, actorName: events.actorName, createdAt: events.createdAt,
+        }).from(events).where(and(eq(events.applicationId, applicationId), eq(events.unit, scope.unit)))
+          .orderBy(desc(events.createdAt), desc(events.id)),
+        db.select({ requirementIndex: itemReviews.requirementIndex, status: itemReviews.status, reason: itemReviews.reason, reviewedAt: itemReviews.reviewedAt, reviewedByName: users.name }).from(itemReviews).leftJoin(users, eq(users.id, itemReviews.reviewedBy)).where(and(eq(itemReviews.applicationId, applicationId), eq(itemReviews.unit, scope.unit))),
+        db.select({
+          id: documents.id, requirementIndex: documents.requirementIndex, version: documents.version,
+          fileName: documents.fileName, mimeType: documents.mimeType, sizeBytes: documents.sizeBytes,
+          uploadedAt: documents.uploadedAt, supersededAt: documents.supersededAt,
+          rejectionReason: documents.rejectionReason, rejectedAt: documents.rejectedAt,
+        }).from(documents).where(and(eq(documents.applicationId, applicationId), eq(documents.unit, scope.unit)))
+          .orderBy(documents.requirementIndex, desc(documents.version)),
+      ]);
+      const currentMeta = new Map<string, { version: number; uploadedAt: string }>();
+      const previousByIndex = new Map<number, z.infer<typeof verifierApplicationDetailResponse>["checklist"][number]["previousVersions"]>();
+      for (const versionRow of versionRows) {
+        if (!versionRow.supersededAt) {
+          currentMeta.set(versionRow.id, { version: versionRow.version, uploadedAt: versionRow.uploadedAt.toISOString() });
+          continue;
+        }
+        const previewUrl = `/api/documents/${encodeURIComponent(versionRow.id)}`;
+        const list = previousByIndex.get(versionRow.requirementIndex) ?? [];
+        list.push({
+          id: versionRow.id, version: versionRow.version, fileName: versionRow.fileName,
+          mimeType: versionRow.mimeType, sizeBytes: versionRow.sizeBytes,
+          uploadedAt: versionRow.uploadedAt.toISOString(), supersededAt: versionRow.supersededAt.toISOString(),
+          rejectionReason: versionRow.rejectionReason, rejectedAt: versionRow.rejectedAt?.toISOString() ?? null,
+          previewUrl, downloadUrl: `${previewUrl}?download=1`,
+        });
+        previousByIndex.set(versionRow.requirementIndex, list);
+      }
       const state = reviewState(items.length, row.status, row.decidedAt, row.completedAt, itemRows);
       return ok({
         application: {
@@ -210,10 +242,20 @@ export function createVerifierApplicationRoutes(db: Database, config: AuthConfig
         },
         student: { name: row.student, avatarUrl: userAvatarUrl(row.studentId, row.avatarUpdatedAt), nim: row.nim, studyProgramCode: row.program },
         checklist: items.map((original, requirementIndex) => {
-          const item = { ...original, requirementIndex, review: state.checklistReviews[requirementIndex] };
+          const previousVersions = previousByIndex.get(requirementIndex) ?? [];
+          const item = { ...original, requirementIndex, review: state.checklistReviews[requirementIndex], previousVersions };
           if (!item.document) return item;
           const previewUrl = `/api/documents/${encodeURIComponent(item.document.id)}`;
-          return { ...item, document: { ...item.document, previewUrl, downloadUrl: `${previewUrl}?download=1` } };
+          const meta = currentMeta.get(item.document.id);
+          return {
+            ...item,
+            document: {
+              ...item.document,
+              version: meta?.version ?? 1,
+              uploadedAt: meta?.uploadedAt ?? row.submittedAt.toISOString(),
+              previewUrl, downloadUrl: `${previewUrl}?download=1`,
+            },
+          };
         }),
         decisionHistory: history.map((entry) => ({ ...entry, createdAt: entry.createdAt.toISOString() })),
         itemReviewSummary: state.itemReviewSummary, hasUncommittedReviewChanges: state.hasUncommittedReviewChanges, capabilities: state.capabilities,
