@@ -1,5 +1,5 @@
 # Label dan folder yang memicunya. Warna dan deskripsinya ada di workflows/label-pr.yml.
-area/frontend:
+frontend:
   - changed-files:
       - any-glob-to-any-file:
           - src/components/**
@@ -8,33 +8,33 @@ area/frontend:
           - src/app/**/*.css
           - public/**
 
-area/backend:
+backend:
   - changed-files:
       - any-glob-to-any-file:
           - src/server/**
           - src/app/api/**
 
-area/database:
+database:
   - changed-files:
       - any-glob-to-any-file:
           - drizzle/**
           - src/server/db/schema.ts
 
-area/tests:
+tests:
   - changed-files:
       - any-glob-to-any-file: tests/**
 
-area/docs:
+documentation:
   - changed-files:
       - any-glob-to-any-file:
           - docs/**
           - "*.md"
 
-area/ci:
+ci:
   - changed-files:
       - any-glob-to-any-file: .github/**
 
-area/deps:
+dependencies:
   - changed-files:
       - any-glob-to-any-file:
           - package.json

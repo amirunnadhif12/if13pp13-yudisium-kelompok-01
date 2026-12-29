@@ -28,17 +28,17 @@ jobs:
     steps:
       - name: Siapkan label
         run: |
+          # Label documentation sudah disediakan GitHub, jadi tidak dibuat di sini.
           label() { gh label create "$1" --repo "$REPO" --color "$2" --description "$3" --force; }
-          label area/frontend 1d76db "Tampilan dan komponen"
-          label area/backend 1d76db "API dan logika server"
-          label area/database 1d76db "Skema dan migrasi database"
-          label area/tests 1d76db "Tes otomatis"
-          label area/docs 1d76db "Dokumentasi"
-          label area/ci 1d76db "GitHub Actions dan Dependabot"
-          label area/deps 1d76db "Paket npm"
-          label size/S 6e7781 "Kurang dari 200 baris berubah, tanpa file otomatis"
-          label size/M 6e7781 "200-999 baris berubah, tanpa file otomatis"
-          label size/L 6e7781 "1.000 baris berubah atau lebih, tanpa file otomatis"
+          label frontend 1d76db "UI and components"
+          label backend 1d76db "API and server logic"
+          label database 1d76db "Database schema and migrations"
+          label tests 1d76db "Automated tests"
+          label ci 1d76db "GitHub Actions and Dependabot"
+          label dependencies 1d76db "npm packages"
+          label size/S 6e7781 "Fewer than 200 changed lines, excluding generated files"
+          label size/M 6e7781 "200-999 changed lines, excluding generated files"
+          label size/L 6e7781 "1,000 or more changed lines, excluding generated files"
       - name: Label menurut folder
         uses: actions/labeler@v7
         with:
