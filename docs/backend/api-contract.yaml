@@ -1482,6 +1482,9 @@ paths:
                               properties:
                                 id:
                                   type: string
+                                version:
+                                  type: integer
+                                  minimum: 1
                                 fileName:
                                   type: string
                                 mimeType:
@@ -1493,24 +1496,83 @@ paths:
                                 sizeBytes:
                                   type: integer
                                   minimum: 0
+                                uploadedAt:
+                                  type: string
+                                  format: date-time
                                 previewUrl:
                                   type: string
                                 downloadUrl:
                                   type: string
                               required:
                                 - id
+                                - version
                                 - fileName
                                 - mimeType
                                 - sizeBytes
+                                - uploadedAt
                                 - previewUrl
                                 - downloadUrl
                               additionalProperties: false
+                            previousVersions:
+                              type: array
+                              items:
+                                type: object
+                                properties:
+                                  id:
+                                    type: string
+                                  version:
+                                    type: integer
+                                    minimum: 1
+                                  fileName:
+                                    type: string
+                                  mimeType:
+                                    type: string
+                                    enum:
+                                      - application/pdf
+                                      - image/jpeg
+                                      - image/png
+                                  sizeBytes:
+                                    type: integer
+                                    minimum: 0
+                                  uploadedAt:
+                                    type: string
+                                    format: date-time
+                                  supersededAt:
+                                    type: string
+                                    format: date-time
+                                  rejectionReason:
+                                    type:
+                                      - string
+                                      - "null"
+                                  rejectedAt:
+                                    type:
+                                      - string
+                                      - "null"
+                                    format: date-time
+                                  previewUrl:
+                                    type: string
+                                  downloadUrl:
+                                    type: string
+                                required:
+                                  - id
+                                  - version
+                                  - fileName
+                                  - mimeType
+                                  - sizeBytes
+                                  - uploadedAt
+                                  - supersededAt
+                                  - rejectionReason
+                                  - rejectedAt
+                                  - previewUrl
+                                  - downloadUrl
+                                additionalProperties: false
                           required:
                             - name
                             - instructions
                             - requirementIndex
                             - review
                             - document
+                            - previousVersions
                           additionalProperties: false
                       itemReviewSummary:
                         $ref: "#/components/schemas/RequirementItemSummary"

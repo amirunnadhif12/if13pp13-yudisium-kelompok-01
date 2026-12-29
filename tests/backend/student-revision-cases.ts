@@ -159,16 +159,27 @@ export async function studentRevisionCases(db: Database, config: AuthConfig, cli
       return response.text();
     };
     assert.match(await open(owner, original.get("perpustakaan:0")!), /asli perpustakaan:0/);
+    assert.match(await open(library, original.get("perpustakaan:0")!), /asli perpustakaan:0/);
     assert.match(await open(library, first.id), /baru 0/);
+    await open(academic, original.get("perpustakaan:0")!, 403);
+    await open(academic, first.id, 403);
     await open(peer, first.id, 403);
     assert.ok(history.every(({ id }) => memory.files.has(documentKey(id))), "Old and new versions are all in Storage");
     assert.equal((await db.select({ id: contents.documentId }).from(contents).where(inArray(contents.documentId, history.map(({ id }) => id)))).length, 0);
     assert.equal((await db.select({ id: drafts.id }).from(drafts).where(eq(drafts.studentId, await ownerId()))).length, 0);
 
-    // The verifier sees the new files only.
+    // The verifier sees the new file as main document and previous versions in order (US-09).
     const detailPath = "/api/verifiers/applications/detail";
     const detail = (await (await call("verifierApplicationDetail", "GET", `${detailPath}?applicationId=${applicationId}`, 200, library.session, undefined, {}, detailPath)).json()).data;
-    assert.deepEqual(detail.checklist.map((entry: { document: { id: string }; review: { status: string } }) => [entry.document.id, entry.review.status]), [[first.id, "menunggu"], [second.id, "menunggu"]]);
+    assert.deepEqual(detail.checklist.map((entry: { document: { id: string; version: number }; review: { status: string }; previousVersions: { id: string; version: number }[] }) => [entry.document.id, entry.document.version, entry.review.status, entry.previousVersions.map((v) => [v.id, v.version])]), [
+      [first.id, 2, "menunggu", [[original.get("perpustakaan:0"), 1]]],
+      [second.id, 2, "menunggu", [[original.get("perpustakaan:1"), 1]]],
+    ]);
+    assert.ok(detail.checklist[0].previousVersions[0].rejectionReason);
+    assert.equal(detail.checklist[0].previousVersions[0].previewUrl, `/api/documents/${original.get("perpustakaan:0")}`);
+    const academicDetail = (await (await call("verifierApplicationDetail", "GET", `${detailPath}?applicationId=${applicationId}`, 200, academic.session, undefined, {}, detailPath)).json()).data;
+    assert.equal(academicDetail.checklist[0].document.version, 1);
+    assert.deepEqual(academicDetail.checklist[0].previousVersions, []);
     const queue = (await (await call("verifierApplications", "GET", `/api/verifiers/applications?periodId=${periodId}`, 200, library.session, undefined, {}, "/api/verifiers/applications")).json()).data;
     assert.equal(queue.items.find((row: { applicationId: string }) => row.applicationId === applicationId).uploadedFilesCount, 2);
 
@@ -195,6 +206,19 @@ export async function studentRevisionCases(db: Database, config: AuthConfig, cli
     const final = await current(owner);
     assert.deepEqual(final.documents.map(({ id, version }) => [id, version]), [[first.id, 2], [third.id, 3], [original.get("akademik:0"), 1]]);
     assert.equal(final.units.find((review) => review.unit === "perpustakaan")!.revisionCount, 2);
+    const multiDetail = (await (await call("verifierApplicationDetail", "GET", `${detailPath}?applicationId=${applicationId}`, 200, library.session, undefined, {}, detailPath)).json()).data;
+    assert.equal(multiDetail.checklist[1].document.id, third.id);
+    assert.equal(multiDetail.checklist[1].document.version, 3);
+    assert.deepEqual(
+      multiDetail.checklist[1].previousVersions.map((v: { id: string; version: number; rejectionReason: string | null }) => [v.id, v.version, v.rejectionReason]),
+      [
+        [second.id, 2, "Halaman kedua hilang."],
+        [original.get("perpustakaan:1"), 1, multiDetail.checklist[1].previousVersions[1].rejectionReason],
+      ],
+    );
+    assert.ok(multiDetail.checklist[1].previousVersions[1].rejectionReason);
+    assert.match(await open(library, second.id), /baru 1/);
+    await open(academic, second.id, 403);
 
     // Beranda gets the latest history without the verifier's identity, and only the student's own.
     assert.deepEqual(final.activities.map(({ unit, eventType }) => [unit, eventType]), [

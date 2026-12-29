@@ -1,0 +1,41 @@
+# Menempelkan label menurut folder yang diubah. Tidak pernah menahan merge.
+name: Label PR
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write # untuk membuat label yang belum ada
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  label:
+    name: Tempel label
+    # PR dari Dependabot dan fork hanya mendapat izin baca, jadi dilewati.
+    if: github.event.pull_request.user.login != 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Siapkan label
+        run: |
+          # Label documentation sudah disediakan GitHub, jadi tidak dibuat di sini.
+          label() { gh label create "$1" --repo "$REPO" --color "$2" --description "$3" --force; }
+          label frontend 1d76db "UI and components"
+          label backend 1d76db "API and server logic"
+          label database 1d76db "Database schema and migrations"
+          label tests 1d76db "Automated tests"
+          label ci 1d76db "GitHub Actions and Dependabot"
+          label dependencies 1d76db "npm packages"
+      - name: Label menurut folder
+        uses: actions/labeler@v7
+        with:
+          sync-labels: true
