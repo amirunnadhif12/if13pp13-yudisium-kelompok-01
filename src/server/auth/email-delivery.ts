@@ -1,9 +1,53 @@
 import nodemailer from "nodemailer";
+import { VERIFIER_UNIT_LABELS, type VerifierUnit } from "../../lib/auth-types";
 
 export type SendVerificationCode = (email: string, code: string) => Promise<void>;
 export type SendPasswordReset = (email: string, url: URL, minutes: number) => Promise<void>;
 
+/** A unit's rejection, or `completed` once all six units have approved. */
+export type VerificationResult =
+  | { kind: "rejected"; unit: VerifierUnit; reason: string; periodName: string; url: URL }
+  | { kind: "completed"; periodName: string; url: URL };
+export type SendVerificationResult = (email: string, result: VerificationResult) => Promise<void>;
+
 type MailMessage = { subject: string; text: string; html: string };
+
+function escapeHtml(value: string) {
+  return value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
+function linkButton(url: URL, label: string) {
+  return `<a href="${escapeHtml(url.href)}" style="display:inline-block;padding:12px 18px;background-color:#B52237;color:#FFFFFF;border-radius:6px;font-weight:bold;text-decoration:none">${label}</a>`;
+}
+
+export function resultMessage(result: VerificationResult): MailMessage {
+  const ignore = "Email ini dikirim otomatis oleh SIYudisium. Anda tidak perlu membalasnya.";
+  if (result.kind === "completed") {
+    const heading = "Semua berkas disetujui";
+    const instruction = `Keenam unit sudah menyetujui berkas pengajuan Anda untuk ${result.periodName}.`;
+    const next = "Persetujuan berkas belum berarti Anda dinyatakan lulus. Pantau informasi berikutnya di SIYudisium.";
+    return {
+      subject: "Semua berkas yudisium Anda disetujui",
+      text: [heading, instruction, `Lihat pengajuan: ${result.url.href}`, next, ignore].join("\n\n"),
+      html: emailLayout(heading, escapeHtml(instruction), linkButton(result.url, "Lihat pengajuan"), next, ignore),
+    };
+  }
+
+  const unit = VERIFIER_UNIT_LABELS[result.unit];
+  const heading = "Berkas perlu diperbaiki";
+  const instruction = `Unit ${unit} menolak berkas pengajuan Anda untuk ${result.periodName}.`;
+  const next = "Ganti berkas yang ditolak, lalu kirim ulang sebelum periode ditutup.";
+  const action = `<div style="margin:0 0 20px;padding:12px 16px;background-color:#F7F5F1;border-left:4px solid #B52237">
+    <p style="margin:0 0 4px;font-size:14px;font-weight:bold">Alasan</p>
+    <p style="margin:0;font-size:16px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere">${escapeHtml(result.reason)}</p>
+  </div>
+  ${linkButton(result.url, "Perbaiki berkas")}`;
+  return {
+    subject: `Berkas unit ${unit} perlu diperbaiki`,
+    text: [heading, instruction, `Alasan:\n${result.reason}`, `Perbaiki berkas: ${result.url.href}`, next, ignore].join("\n\n"),
+    html: emailLayout(heading, escapeHtml(instruction), action, next, ignore),
+  };
+}
 
 function verificationMessage(code: string) {
   if (!/^[0-9]{6}$/.test(code)) throw new Error("Invalid verification code format");
@@ -65,14 +109,18 @@ export function createPasswordResetSender(env: NodeJS.ProcessEnv): SendPasswordR
     const instruction = "Buka tautan di bawah untuk membuat kata sandi baru bagi akun SIYudisium Anda.";
     const expiry = `Tautan berlaku selama ${minutes} menit dan hanya dapat digunakan sekali.`;
     const ignore = "Jika Anda tidak meminta pengaturan ulang kata sandi, abaikan email ini.";
-    const href = url.href.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-    const action = `<a href="${href}" style="display:inline-block;padding:12px 18px;background-color:#B52237;color:#FFFFFF;border-radius:6px;font-weight:bold;text-decoration:none">${heading}</a>`;
+    const action = linkButton(url, heading);
     return send(email, {
       subject: "Atur ulang kata sandi SIYudisium",
       text: [heading, instruction, url.href, expiry, ignore].join("\n\n"),
       html: emailLayout(heading, instruction, action, expiry, ignore),
     });
   });
+}
+
+export function createVerificationResultSender(env: NodeJS.ProcessEnv): SendVerificationResult | undefined {
+  const send = createSmtpSender(env);
+  return send && ((email, result) => send(email, resultMessage(result)));
 }
 
 function createSmtpSender(env: NodeJS.ProcessEnv) {

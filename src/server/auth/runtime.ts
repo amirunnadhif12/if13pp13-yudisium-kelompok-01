@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { after } from "next/server";
 import { connectDatabase } from "../db";
 import { readAuthConfig } from "./config";
-import { createPasswordResetSender, createVerificationSender } from "./email-delivery";
+import { createPasswordResetSender, createVerificationResultSender, createVerificationSender } from "./email-delivery";
 import { createGoogleProvider } from "./google-provider";
 import { errorResponse } from "./http";
 import {
@@ -28,7 +28,8 @@ function ensureServices() {
     const resetSender = createPasswordResetSender(process.env);
     routes = createAuthRoutes(db, config, provider, createVerificationSender(process.env),
       resetSender && { sender: resetSender, schedule: after });
-    metaRoutes = createAuthMetaRoutes(db, config);
+    const resultSender = createVerificationResultSender(process.env);
+    metaRoutes = createAuthMetaRoutes(db, config, resultSender && { sender: resultSender, schedule: after });
   }
   return { routes, metaRoutes };
 }

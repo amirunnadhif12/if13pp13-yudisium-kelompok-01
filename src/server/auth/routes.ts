@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { APIError } from "better-auth/api";
 import { uniqueConstraint, type Database } from "../db";
 import { authAccounts, users } from "../db/schema";
+import type { ResultEmailDelivery } from "../yudisium/result-email";
 import type { AuthConfig } from "./config";
 import { createAccountSettingsRoutes } from "./account-settings";
 import { createAdminApplicationRoutes } from "./admin-applications";
@@ -161,7 +162,7 @@ export function createAuthRoutes(db: Database, config: AuthConfig, provider?: Go
 
 export type AuthRoutes = ReturnType<typeof createAuthRoutes>;
 
-export function createAuthMetaRoutes(db: Database, config: AuthConfig) {
+export function createAuthMetaRoutes(db: Database, config: AuthConfig, resultDelivery?: ResultEmailDelivery) {
   const auth = createSessionService(db, config);
   return {
     ...createAccountSettingsRoutes(db, config, auth),
@@ -170,7 +171,7 @@ export function createAuthMetaRoutes(db: Database, config: AuthConfig) {
     adminDashboard: createAdminDashboardRoute(db, auth),
     ...createYudisiumPeriodRoutes(db, config, auth),
     ...createYudisiumRequirementRoutes(db, config, auth),
-    ...createVerifierApplicationRoutes(db, config, auth),
+    ...createVerifierApplicationRoutes(db, config, auth, resultDelivery),
     ...createStudentApplicationRoutes(db, config, auth),
     googleLinkStatus: endpoint(async (request) => {
       const { principal } = await requireSession(auth, request.headers);

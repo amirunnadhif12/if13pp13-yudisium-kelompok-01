@@ -1,4 +1,4 @@
-import type { VerifierUnit } from "@/lib/auth-types";
+import type { VerifierUnit } from "./auth-types";
 
 export const STUDENT_HOME_PATH = "/dashboard/mahasiswa";
 export const STUDENT_REVISION_PATH = "/dashboard/mahasiswa/perbaikan";

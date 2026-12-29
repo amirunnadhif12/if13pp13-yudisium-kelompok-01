@@ -10,7 +10,7 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { Callout, DashboardAlert, VerifierNote } from "@/components/dashboard/dashboard-alert";
 import { usePageFileDrag } from "@/components/dashboard/file-drop";
 import { BulkUpload, RequirementUploadRow } from "@/components/dashboard/requirement-uploads";
-import { revisionUnitId, STUDENT_HOME_PATH } from "@/components/dashboard/student-paths";
+import { revisionUnitId, STUDENT_HOME_PATH } from "@/lib/student-paths";
 import { SubmitConfirmDialog } from "@/components/dashboard/submit-confirm-dialog";
 import { useDraftUploads } from "@/components/dashboard/use-draft-uploads";
 import { useStudentOverview } from "@/components/dashboard/use-student-overview";
