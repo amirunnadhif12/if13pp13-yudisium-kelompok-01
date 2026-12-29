@@ -8,6 +8,7 @@ import { SORT_DIRECTIONS, VERIFIER_QUEUE_SORT_FIELDS } from "../../lib/table-sor
 import type { Database } from "../db";
 import { applicationRequirementReviews as itemReviews, applicationDocuments as documents, applicationUnitReviews as reviews, applicationVerificationEvents as events, userProfiles, users, yudisiumApplications as applications, yudisiumPeriods as periods } from "../db/schema";
 import { isYudisiumPeriodOpen } from "../yudisium/period-status";
+import { scheduleResultEmail, type ResultEmailDelivery } from "../yudisium/result-email";
 import { recordVerifierDecision } from "../yudisium/verification-history";
 import type { AuthConfig } from "./config";
 import { endpoint, HttpError, ok, readInput } from "./http";
@@ -109,7 +110,7 @@ function queryInput<T>(request: Request, schema: z.ZodType<T>) {
   return parsed.data;
 }
 
-export function createVerifierApplicationRoutes(db: Database, config: AuthConfig, auth: SessionService) {
+export function createVerifierApplicationRoutes(db: Database, config: AuthConfig, auth: SessionService, resultDelivery?: ResultEmailDelivery) {
   async function authorize(request: Request) {
     const { principal } = await requireSession(auth, request.headers, "verifikator");
     const unit = z.enum(verifierUnits).safeParse(principal.verifierUnit);
@@ -281,7 +282,7 @@ export function createVerifierApplicationRoutes(db: Database, config: AuthConfig
       });
     }, false, true),
 
-    verifierApplicationDecision: endpoint(async (request) => {
+    verifierApplicationDecision: endpoint(async (request, requestId) => {
       const { scope, verifierId } = await authorize(request);
       const input = await readInput(request, config.origin, verifierDecisionInput);
       const [target] = await db.select({ reviewId: reviews.id, program: users.studyProgramCode })
@@ -291,6 +292,11 @@ export function createVerifierApplicationRoutes(db: Database, config: AuthConfig
       if (!target) throw new HttpError("ADMIN_APPLICATION_NOT_FOUND");
       if (!target.reviewId || (scope.studyProgramCode && target.program !== scope.studyProgramCode)) throw new HttpError("FORBIDDEN");
       const { event, progress, completedAt } = await recordVerifierDecision(db, { ...input, unit: scope.unit, verifierId });
+      if (completedAt || input.decision === "ditolak") {
+        scheduleResultEmail(db, resultDelivery, config.origin, requestId, {
+          applicationId: event.applicationId, unit: scope.unit, reason: event.reason, completed: completedAt !== null,
+        });
+      }
       return ok({
         applicationId: event.applicationId, unit: event.unit, decision: input.decision, reason: event.reason,
         decidedAt: event.createdAt, eventId: event.id, completedAt, overallCompleted: completedAt !== null,

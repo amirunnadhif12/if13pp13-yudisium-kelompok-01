@@ -1754,7 +1754,7 @@ paths:
               schema: { type: object, required: [error], properties: { error: { type: object, required: [code, message], properties: { code: { type: string }, message: { type: string }, fieldErrors: { type: object } } } } }
   /api/verifiers/applications/decision:
     post:
-      description: Alasan penolakan opsional jika ada item ditolak dan dirangkai otomatis; wajib untuk unit tanpa persyaratan. Ringkasan lebih dari 500 karakter menghasilkan 422. Syarat item yang belum terpenuhi menghasilkan 409.
+      description: Alasan penolakan opsional jika ada item ditolak dan dirangkai otomatis; wajib untuk unit tanpa persyaratan. Ringkasan lebih dari 500 karakter menghasilkan 422. Syarat item yang belum terpenuhi menghasilkan 409. Setelah keputusan tersimpan, mahasiswa menerima email bila unit menolak atau keenam unit sudah menyetujui. Kegagalan email tidak membatalkan keputusan.
       operationId: recordVerifierApplicationDecision
       tags:
         - Pengajuan Verifikator

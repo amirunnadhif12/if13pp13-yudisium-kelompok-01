@@ -23,7 +23,7 @@ Siapkan PostgreSQL khusus development. Simpan pengaturan berikut di `.env.local`
 | `DATABASE_URL` | Connection string PostgreSQL development atau lingkungan yang disetujui. |
 | `AUTH_ORIGIN` | Origin persis tanpa garis miring penutup, misalnya `http://localhost:3000`. Untuk akses nonlokal, gunakan HTTPS. |
 | `AUTH_SECRET` | Rahasia acak minimal 32 byte. Semua instance dalam satu lingkungan menggunakan nilai yang sama. Pergantian nilai menginvalidasi cookie, kode verifikasi, dan transaksi Google yang sedang berjalan. |
-| `AUTH_SMTP_URL` | Koneksi SMTP untuk pendaftaran publik. Gunakan `smtps://USER:PASS@HOST:465` atau `smtp://USER:PASS@HOST:587` dengan STARTTLS untuk host nonlokal. Encode karakter khusus pada kredensial sebagai komponen URL. |
+| `AUTH_SMTP_URL` | Koneksi SMTP untuk pendaftaran publik, reset kata sandi, dan email hasil pemeriksaan. Gunakan `smtps://USER:PASS@HOST:465` atau `smtp://USER:PASS@HOST:587` dengan STARTTLS untuk host nonlokal. Encode karakter khusus pada kredensial sebagai komponen URL. |
 | `AUTH_SMTP_FROM` | Alamat pengirim yang diizinkan penyedia SMTP. Untuk uji lokal, gunakan alamat pengirim dan kotak masuk uji yang dikelola tim. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Isi keduanya setelah menyiapkan OAuth client jenis Web application. Jika keduanya kosong, operasi mulai Google menghasilkan `503` dan kredensial lokal tetap tersedia. |
 | `AUTH_CLIENT_IP_HEADER` | Opsional. Atur hanya jika reverse proxy menghapus nilai kiriman klien lalu memasukkan satu alamat IP tepercaya. |

@@ -7,7 +7,7 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccount } from "./account-settings-data";
 import { DashboardShell } from "./dashboard-shell";
-import { STUDENT_REVISION_PATH } from "./student-paths";
+import { STUDENT_REVISION_PATH } from "@/lib/student-paths";
 
 /** Lives in the layout, so the sidebar and its count stay in place between the student pages. */
 export function PortalShell({ children }: { children: ReactNode }) {

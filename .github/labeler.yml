@@ -1,0 +1,41 @@
+# Label dan folder yang memicunya. Warna dan deskripsinya ada di workflows/label-pr.yml.
+frontend:
+  - changed-files:
+      - any-glob-to-any-file:
+          - src/components/**
+          - src/hooks/**
+          - src/app/**/*.tsx
+          - src/app/**/*.css
+          - public/**
+
+backend:
+  - changed-files:
+      - any-glob-to-any-file:
+          - src/server/**
+          - src/app/api/**
+
+database:
+  - changed-files:
+      - any-glob-to-any-file:
+          - drizzle/**
+          - src/server/db/schema.ts
+
+tests:
+  - changed-files:
+      - any-glob-to-any-file: tests/**
+
+documentation:
+  - changed-files:
+      - any-glob-to-any-file:
+          - docs/**
+          - "*.md"
+
+ci:
+  - changed-files:
+      - any-glob-to-any-file: .github/**
+
+dependencies:
+  - changed-files:
+      - any-glob-to-any-file:
+          - package.json
+          - package-lock.json
