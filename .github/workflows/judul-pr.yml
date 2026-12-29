@@ -1,0 +1,30 @@
+# Judul PR menjadi pesan commit di main, jadi formatnya harus sama.
+name: Judul PR
+
+on:
+  pull_request:
+    types: [opened, reopened, edited, synchronize]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  judul:
+    name: Format judul PR
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Periksa judul
+        env:
+          JUDUL: ${{ github.event.pull_request.title }}
+        run: |
+          pola='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._/-]+\))?!?: [^ ].*$'
+          if [[ "$JUDUL" =~ $pola ]]; then
+            echo "Judul sudah sesuai."
+          else
+            echo "::error::Judul PR harus berformat jenis(bagian): ringkasan. Contoh: feat(us13): tambah Beranda Mahasiswa. Jenis yang bisa dipakai: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert."
+            exit 1
+          fi

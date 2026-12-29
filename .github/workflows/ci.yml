@@ -1,0 +1,77 @@
+# Memeriksa setiap pull request. Tidak memakai kunci rahasia dan tidak menyentuh Supabase.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Push baru ke PR yang sama membatalkan pemeriksaan lama yang masih berjalan.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kode:
+    name: Tipe, lint, dan build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - name: Pasang paket
+        run: npm ci
+      - name: Periksa tipe
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint -- src tests scripts
+      - name: Build
+        run: npm run build
+
+  backend:
+    name: Migrasi dan tes backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      # Database kosong yang dihapus setelah pemeriksaan selesai.
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: yudisium_test
+          POSTGRES_PASSWORD: hanya-untuk-ci
+          POSTGRES_DB: yudisium_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U yudisium_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - name: Pasang paket
+        run: npm ci
+      - name: Periksa schema.ts sudah punya migrasi
+        run: |
+          npx drizzle-kit check
+          npm run db:generate < /dev/null
+          if [ -n "$(git status --porcelain -- drizzle)" ]; then
+            git status --short -- drizzle
+            echo "::error::schema.ts berubah tanpa migrasi. Jalankan npm run db:generate, lalu commit isi folder drizzle."
+            exit 1
+          fi
+      # Tes ini juga menjalankan semua migrasi dari database kosong.
+      - name: Tes backend
+        run: npm run test:backend
+        env:
+          YUDISIUM_TEST_DATABASE_URL: postgresql://yudisium_test:hanya-untuk-ci@localhost:5432/yudisium_test

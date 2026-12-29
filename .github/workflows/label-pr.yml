@@ -1,0 +1,48 @@
+# Menempelkan label menurut folder yang diubah dan ukuran perubahannya. Tidak pernah menahan merge.
+name: Label PR
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write # untuk membuat label yang belum ada
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  label:
+    name: Tempel label
+    # PR dari Dependabot dan fork hanya mendapat izin baca, jadi dilewati.
+    if: github.event.pull_request.user.login != 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Label menurut folder
+        uses: actions/labeler@v7
+        with:
+          sync-labels: true
+      - name: Label menurut ukuran
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # File yang dibuat otomatis tidak dihitung.
+          total=$(gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" \
+            --jq '.[] | select(.filename | test("^(package-lock\\.json|drizzle/meta/.*)$") | not) | .changes' \
+            | awk '{ jumlah += $1 } END { print jumlah + 0 }')
+          if [ "$total" -lt 200 ]; then ukuran=kecil; warna=2da44e
+          elif [ "$total" -lt 1000 ]; then ukuran=sedang; warna=bf8700
+          else ukuran=besar; warna=cf222e; fi
+          echo "$total baris berubah: $ukuran"
+
+          gh label create "ukuran: $ukuran" --repo "$REPO" --color "$warna" --force
+          for lama in kecil sedang besar; do
+            [ "$lama" = "$ukuran" ] || gh api -X DELETE "repos/$REPO/issues/$PR/labels/ukuran:%20$lama" --silent 2>/dev/null || true
+          done
+          gh api -X POST "repos/$REPO/issues/$PR/labels" -f "labels[]=ukuran: $ukuran" --silent
