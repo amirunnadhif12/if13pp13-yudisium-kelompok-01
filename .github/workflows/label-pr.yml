@@ -1,4 +1,4 @@
-# Menempelkan label menurut folder yang diubah dan ukuran perubahannya. Tidak pernah menahan merge.
+# Menempelkan label menurut folder yang diubah. Tidak pernah menahan merge.
 name: Label PR
 
 on:
@@ -24,7 +24,6 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
-      PR: ${{ github.event.pull_request.number }}
     steps:
       - name: Siapkan label
         run: |
@@ -36,25 +35,7 @@ jobs:
           label tests 1d76db "Automated tests"
           label ci 1d76db "GitHub Actions and Dependabot"
           label dependencies 1d76db "npm packages"
-          label size/S 6e7781 "Fewer than 200 changed lines, excluding generated files"
-          label size/M 6e7781 "200-999 changed lines, excluding generated files"
-          label size/L 6e7781 "1,000 or more changed lines, excluding generated files"
       - name: Label menurut folder
         uses: actions/labeler@v7
         with:
           sync-labels: true
-      - name: Label menurut ukuran
-        run: |
-          # File yang dibuat otomatis tidak dihitung.
-          total=$(gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" \
-            --jq '.[] | select(.filename | test("^(package-lock\\.json|drizzle/meta/.*)$") | not) | .changes' \
-            | awk '{ jumlah += $1 } END { print jumlah + 0 }')
-          if [ "$total" -lt 200 ]; then ukuran=S
-          elif [ "$total" -lt 1000 ]; then ukuran=M
-          else ukuran=L; fi
-          echo "$total baris berubah: size/$ukuran"
-
-          for lama in S M L; do
-            [ "$lama" = "$ukuran" ] || gh api -X DELETE "repos/$REPO/issues/$PR/labels/size%2F$lama" --silent 2>/dev/null || true
-          done
-          gh api -X POST "repos/$REPO/issues/$PR/labels" -f "labels[]=size/$ukuran" --silent
