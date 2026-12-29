@@ -8,8 +8,10 @@ import { createSessionService } from "../../src/server/auth/session";
 import type { Database } from "../../src/server/db";
 import { applicationDocuments, applicationDraftDocuments, applicationRequirementReviews as itemReviews, applicationVerificationEvents as events, applicationUnitReviews as reviews, users, yudisiumApplications as applications, yudisiumPeriods as periods } from "../../src/server/db/schema";
 import { recordStudentResubmission } from "../../src/server/yudisium/verification-history";
+import { documentKey } from "../../src/server/storage";
 import { assertContract } from "./api-contract";
 import { cookies, origin, staff, students, userByEmail } from "./fixture";
+import { memory } from "./memory-store";
 
 export async function verifierApplicationCases(db: Database, config: AuthConfig) {
   const emails: { email: string; result: VerificationResult }[] = [];
@@ -159,8 +161,36 @@ export async function verifierApplicationCases(db: Database, config: AuthConfig)
     const afterMidnight = (await detail(200, perpus)).data;
     assert.equal(afterMidnight.application.waitingDays, 0);
     const file = afterMidnight.checklist[0].document;
+    assert.equal(file.version, 1);
+    assert.deepEqual(afterMidnight.checklist[0].previousVersions, []);
     assert.equal(file.previewUrl, "/api/documents/" + pending + "-perpustakaan-file");
     assert.equal(file.downloadUrl, file.previewUrl + "?download=1");
+    // Kaprodi from another study program cannot access old versions of another student's document (US-09).
+    const oldDocId = other + "-kaprodi-old";
+    await db.insert(applicationDocuments).values({
+      id: oldDocId, applicationId: other, unit: "kaprodi", requirementIndex: 0, requirementName: requirement.name,
+      fileName: "lama.pdf", mimeType: "application/pdf", sizeBytes: 12, version: 1,
+      supersededAt: new Date(), rejectionReason: "Scan buram", rejectedAt: new Date(),
+    });
+    await memory.store.put(documentKey(oldDocId), Buffer.from("%PDF-1.7 old", "utf8"), "application/pdf");
+    try {
+      await db.update(users).set({ verifierStudyProgramCode: "IF" }).where(assignment);
+      const crossProdiDoc = await routes.applicationDocument(new Request(origin + "/api/documents/" + oldDocId, {
+        headers: { Cookie: kaprodi.session.join("; ") },
+      }));
+      assert.equal(crossProdiDoc.status, 403);
+      await db.update(users).set({ verifierStudyProgramCode: "SI" }).where(assignment);
+      const sameProdiDoc = await routes.applicationDocument(new Request(origin + "/api/documents/" + oldDocId, {
+        headers: { Cookie: kaprodi.session.join("; ") },
+      }));
+      assert.equal(sameProdiDoc.status, 200);
+      assert.equal(await sameProdiDoc.text(), "%PDF-1.7 old");
+    } finally {
+      // Back to the program set above, not the original one: the cases below still open IF applications as Kaprodi.
+      await db.update(users).set({ verifierStudyProgramCode: "IF" }).where(assignment);
+      await db.delete(applicationDocuments).where(eq(applicationDocuments.id, oldDocId));
+      await memory.store.remove([documentKey(oldDocId)]);
+    }
 
     const initialDetail = (await detail(200, perpus)).data;
     assert.equal(initialDetail.checklist[0].requirementIndex, 0);
