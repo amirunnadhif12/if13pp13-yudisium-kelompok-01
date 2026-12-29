@@ -1,15 +1,13 @@
 "use client";
 
-import { ArrowRight, CalendarClock, CircleCheck, CircleX, FileCheck, FileX, RotateCw, Send, Timer, type LucideIcon } from "lucide-react";
+import { ArrowRight, CalendarClock, RotateCw } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
-import { ApplicationStatusBadge } from "@/components/admin/application-status";
-import { Badge } from "@/components/ui/badge";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { UnitReviewState } from "@/lib/admin-applications";
-import { VERIFIER_UNITS, VERIFIER_UNIT_LABELS } from "@/lib/auth-types";
-import { formatWib } from "@/lib/format-wib";
+import { APPLICATION_UNIT_STATUS_LABELS, type UnitReviewState } from "@/lib/admin-applications";
+import { VERIFIER_UNITS } from "@/lib/auth-types";
+import { formatWib, formatWibDate } from "@/lib/format-wib";
 import {
   countPendingRevisions,
   type StudentApplicationOverview,
@@ -21,287 +19,204 @@ import {
   daysLeft,
   deadlineText,
   draftProgress,
+  fileChecklist,
   fullDaysBetween,
   recentActivities,
   studentNextStep,
-  type StudentHomeActivity,
+  studentRejections,
+  studentStages,
+  urgentDeadline,
   type StudentNextStep,
 } from "@/lib/student-home";
-import { revisionUnitId, STUDENT_APPLICATION_PATH, STUDENT_REVISION_PATH } from "@/lib/student-paths";
+import { STUDENT_APPLICATION_PATH, STUDENT_REVISION_PATH } from "@/lib/student-paths";
 import { cn } from "@/lib/utils";
+import { ActivityTimeline } from "./student-activity-timeline";
 import { Callout, DashboardAlert } from "./dashboard-alert";
-import { CountUp, MagneticAction } from "./micro-motion";
+import { MagneticAction } from "./micro-motion";
+import { DeadlineCountdown } from "./student-deadline-countdown";
+import { FileChecklist } from "./student-file-checklist";
+import { RejectionReasons } from "./student-rejection-reasons";
+import { StageTracker } from "./student-stage-tracker";
+import { UnitProgress, type UnitProgressItem } from "./student-unit-progress";
 import { useStudentOverview } from "./use-student-overview";
 import { WorkspaceButton, workspaceButtonClass } from "./workspace-controls";
 
 const card = "rounded-xl border bg-surface shadow-card";
-const panel = `min-w-0 overflow-hidden ${card}`;
-const row = "flex min-h-11 items-center justify-between gap-3 px-4 py-3 sm:px-6";
-const heading = "text-[length:var(--workspace-section)] leading-6 font-semibold";
-const formatNumber = (value: number) => value.toLocaleString("id-ID");
-const list = new Intl.ListFormat("id-ID", { type: "conjunction" });
 
-const unitNames = (units: readonly Pick<UnitReviewState, "unit" | "status">[]) =>
-  list.format(units.filter(({ status }) => status === "ditolak").map(({ unit }) => VERIFIER_UNIT_LABELS[unit]));
-
+/** Titles use capitals for each main word. Sentences and buttons only start with one. */
 interface StepCopy {
   title: string;
   text: string;
-  meta?: string;
   /** Outline means the student has nothing to do, so the button does not ask for attention. */
   action?: { label: string; href: string; quiet?: boolean };
 }
 
-function stepCopy(step: StudentNextStep, now: number): StepCopy {
+function stepCopy(step: StudentNextStep): StepCopy {
   switch (step.kind) {
     case "perbaiki": {
       const { application } = step;
       const count = countPendingRevisions([application]);
       const ready = application.rejectedRequirements.filter(({ draft }) => draft).length;
       return {
-        title: `${count} perbaikan perlu dikirim`,
-        text: `${unitNames(application.units)} menolak berkas Anda. ${ready > 0 && ready === count
-          ? "Semua berkas pengganti sudah tersimpan, tinggal dikirim ulang."
-          : "Ganti berkasnya, lalu kirim ulang sebelum periode ditutup."}`,
-        meta: `${application.periodName} · ${deadlineText(application.periodEndsAt, now)}`,
+        title: `Kirim ${count} Perbaikan`,
+        text: ready > 0 && ready === count
+          ? "Semua berkas pengganti sudah tersimpan. Tinggal dikirim ulang."
+          : "Ganti berkas yang ditolak, lalu kirim ulang sebelum periode ditutup.",
         action: { label: "Perbaiki berkas", href: STUDENT_REVISION_PATH },
       };
     }
     case "menunggu":
       return {
-        title: "Berkas Anda sedang diperiksa",
-        text: "Anda tidak perlu melakukan apa pun sekarang. Kami mengirim email jika ada unit yang menolak, atau setelah semua unit menyetujui.",
-        meta: `${step.application.periodName} · ${deadlineText(step.application.periodEndsAt, now)}`,
+        title: "Berkas Sedang Diperiksa",
+        text: "Anda tidak perlu melakukan apa pun. Hasilnya kami kirim lewat email.",
         action: { label: "Lihat pengajuan", href: STUDENT_APPLICATION_PATH, quiet: true },
       };
     case "selesai":
       return {
-        title: "Semua unit sudah menyetujui",
-        text: "Pemeriksaan berkas selesai. Ini belum berarti lulus, karena kelulusan ditetapkan dalam sidang yudisium.",
-        meta: `${step.application.periodName} · ${deadlineText(step.application.periodEndsAt, now)}`,
+        title: "Semua Unit Sudah Menyetujui",
+        text: "Pemeriksaan berkas selesai. Kelulusan ditetapkan dalam sidang yudisium.",
         action: { label: "Lihat pengajuan", href: STUDENT_APPLICATION_PATH, quiet: true },
       };
     case "perbaikan-ditutup":
       return {
-        title: "Periode ditutup sebelum perbaikan selesai",
-        text: `Penolakan dari ${unitNames(step.application.units)} belum diperbaiki, dan berkasnya tidak bisa diganti lagi. Hubungi Admin SIYudisium bila Anda masih perlu memperbaikinya.`,
-        meta: step.application.periodName,
-        action: { label: "Lihat alasan penolakan", href: STUDENT_REVISION_PATH },
+        title: "Periode Ditutup sebelum Perbaikan Selesai",
+        text: "Berkas tidak bisa diganti lagi. Hubungi Admin SIYudisium bila Anda masih perlu memperbaikinya.",
+        action: { label: "Lihat berkas ditolak", href: STUDENT_REVISION_PATH },
       };
     case "tanpa-periode":
       return step.upcoming
-        ? {
-          title: "Periode berikutnya sudah dijadwalkan",
-          text: `${step.upcoming.name} dibuka pada ${formatWib(step.upcoming.startsAt)}. Tombol untuk mengajukan muncul di sini setelah periode dibuka.`,
-        }
-        : { title: "Belum ada periode yang dibuka", text: "Tombol untuk mengajukan muncul di sini setelah Admin membuka periode yudisium." };
+        ? { title: step.upcoming.name, text: `Dibuka pada ${formatWib(step.upcoming.startsAt)}. Tombol untuk mengajukan akan muncul di sini.` }
+        : { title: "Belum Ada Periode yang Dibuka", text: "Tombol untuk mengajukan akan muncul di sini setelah Admin membuka periode yudisium." };
     default: {
       const { kind, period, stored, total } = step;
-      const href = `${STUDENT_APPLICATION_PATH}?periode=${encodeURIComponent(period.id)}`;
-      const meta = `${period.name} · ${deadlineText(period.endsAt, now)}`;
+      const href = applicationHref(period.id);
       if (kind === "kirim") return {
-        title: "Berkas lengkap, tetapi belum dikirim",
-        text: `Semua ${total} berkas sudah tersimpan sebagai draf. Unit baru bisa memeriksanya setelah Anda mengirim pengajuan.`,
-        meta, action: { label: "Periksa dan kirim", href },
+        title: "Berkas Lengkap, tetapi Belum Dikirim",
+        text: "Unit baru bisa memeriksa setelah Anda mengirim pengajuan.",
+        action: { label: "Periksa dan kirim", href },
       };
       if (kind === "lanjutkan") return {
-        title: "Lanjutkan pengajuan Anda",
-        text: `${stored} dari ${total} berkas sudah tersimpan. Unggah ${total - stored} berkas lagi, lalu kirim pengajuan.`,
-        meta, action: { label: "Lanjutkan", href },
+        title: "Lanjutkan Pengajuan",
+        text: `Unggah ${total - stored} berkas lagi, lalu kirim pengajuan.`,
+        action: { label: "Lanjutkan", href },
       };
       return {
-        title: "Mulai pengajuan yudisium",
+        title: "Mulai Pengajuan Yudisium",
         text: total > 0
-          ? `Siapkan ${total} berkas persyaratan. Setiap berkas langsung tersimpan sebagai draf, jadi Anda bisa melanjutkannya nanti.`
+          ? `Siapkan ${total} berkas. Setiap berkas langsung tersimpan, jadi bisa dilanjutkan nanti.`
           : "Periode ini tidak meminta berkas. Anda bisa langsung mengirim pengajuan.",
-        meta, action: { label: "Mulai pengajuan", href },
+        action: { label: "Mulai pengajuan", href },
       };
     }
   }
 }
 
+const applicationHref = (periodId: string) => `${STUDENT_APPLICATION_PATH}?periode=${encodeURIComponent(periodId)}`;
+
+/** Period and closing time. The exact date replaces the days when the countdown is on, so the two never disagree. */
+function periodLine(step: StudentNextStep, now: number, urgent: boolean): string | null {
+  if (step.kind === "tanpa-periode") {
+    if (!step.upcoming) return null;
+    const days = daysLeft(step.upcoming.startsAt, now) ?? 0;
+    return days <= 0 ? "Dibuka hari ini" : days === 1 ? "Dibuka besok" : `Dibuka ${days} hari lagi`;
+  }
+  const [name, endsAt] = "period" in step ? [step.period.name, step.period.endsAt] : [step.application.periodName, step.application.periodEndsAt];
+  return `${name} · ${urgent ? `Ditutup ${formatWib(endsAt)}` : deadlineText(endsAt, now)}`;
+}
+
+function stageDetails(step: StudentNextStep): string[] {
+  if (step.kind === "tanpa-periode") return [];
+  if ("period" in step) return [`${step.stored} dari ${step.total} berkas`, "", "", ""];
+  const { submittedAt, completedAt, progress, documents } = step.application;
+  return [documents.length > 0 ? `${documents.length} berkas` : "", formatWibDate(submittedAt), `${progress.approvedCount} dari ${progress.totalUnits} unit`, completedAt ? formatWibDate(completedAt) : ""];
+}
+
+/** The opening day of the next period, like a page from a desk calendar. */
+function CalendarTile({ date }: { date: string }) {
+  const [day, month, year] = formatWibDate(date).split(" ");
+  return (
+    <motion.div aria-hidden initial={{ opacity: 0, rotateX: -60 }} animate={{ opacity: 1, rotateX: 0 }}
+      transition={{ type: "spring", visualDuration: 0.4, bounce: 0.3, delay: 0.1 }} style={{ transformPerspective: 400, transformOrigin: "top" }}
+      className="w-20 shrink-0 overflow-hidden rounded-md border text-center">
+      <p className="bg-primary py-1 text-xs leading-4 font-medium text-primary-foreground">{month} {year}</p>
+      <p className="py-2 text-3xl leading-9 font-bold tabular-nums">{day}</p>
+    </motion.div>
+  );
+}
+
 function NextStepCard({ step, now, onReload }: { step: StudentNextStep; now: number; onReload: () => void }) {
-  const { title, text, meta, action } = stepCopy(step, now);
+  const { title, text, action } = stepCopy(step);
+  const endsAt = urgentDeadline(step, now);
+  const meta = periodLine(step, now, endsAt !== null);
+  const stages = studentStages(step);
   return (
-    <section aria-labelledby="langkah-berikutnya" data-step={step.kind}
-      className={`flex flex-col gap-4 p-4 sm:p-6 md:flex-row md:items-center md:justify-between md:gap-8 ${card}`}>
-      <div className="min-w-0 space-y-1">
-        <h2 id="langkah-berikutnya" className="text-lg leading-7 font-semibold text-balance">{title}</h2>
-        <p className="max-w-prose text-sm leading-5">{text}</p>
-        {meta && (
-          <p className="flex items-start gap-2 pt-1 text-sm leading-5 text-muted-foreground">
-            <CalendarClock aria-hidden className="h-5 w-4 shrink-0" />
-            <span className="min-w-0 wrap-anywhere">{meta}</span>
-          </p>
-        )}
-      </div>
-      {!action ? (
-        <WorkspaceButton variant="outline" onClick={onReload} className="shrink-0 max-md:w-full">
-          <RotateCw aria-hidden />Periksa lagi
-        </WorkspaceButton>
-      ) : action.quiet ? (
-        <Link href={action.href} className={workspaceButtonClass({ variant: "outline", className: "shrink-0 max-md:w-full" })}>
-          {action.label}<ArrowRight aria-hidden />
-        </Link>
-      ) : (
-        <MagneticAction className="shrink-0">
-          <Link href={action.href} className={workspaceButtonClass({ className: "max-md:w-full" })}>
-            {action.label}<ArrowRight aria-hidden />
-          </Link>
-        </MagneticAction>
-      )}
-    </section>
-  );
-}
-
-interface Stat { label: string; Icon: LucideIcon; value: number | string; of?: number; context: string }
-
-function deadlineStat(endsAt: string | null, now: number): Stat {
-  const days = daysLeft(endsAt, now);
-  return {
-    label: "Sisa Hari", Icon: CalendarClock,
-    value: days ?? "–",
-    context: endsAt ? Date.parse(endsAt) <= now ? "Periode sudah ditutup" : `Sampai ${formatWib(endsAt)}` : "Tanpa batas waktu",
-  };
-}
-
-function applicationStats(application: StudentSubmittedApplication, now: number): Stat[] {
-  const { approvedCount, pendingCount, rejectedCount, totalUnits } = application.progress;
-  const { completedAt } = application;
-  const reviewDays = completedAt ? fullDaysBetween(application.submittedAt, Date.parse(completedAt)) : 0;
-  return [
-    {
-      label: "Unit Menyetujui", Icon: CircleCheck, value: approvedCount, of: totalUnits,
-      context: pendingCount > 0 ? `${pendingCount} unit masih memeriksa` : completedAt ? `Selesai ${formatWib(completedAt)}` : "Semua unit sudah memberi keputusan",
-    },
-    {
-      label: "Unit Menolak", Icon: CircleX, value: rejectedCount,
-      context: rejectedCount > 0 ? "Perlu perbaikan" : "Tidak ada yang perlu diperbaiki",
-    },
-    completedAt
-      ? { label: "Lama Pemeriksaan", Icon: Timer, value: reviewDays > 0 ? `${formatNumber(reviewDays)} hari` : "Kurang dari sehari", context: "Dari pengajuan sampai semua setuju" }
-      : deadlineStat(application.periodEndsAt, now),
-  ];
-}
-
-function draftStats(period: StudentOpenPeriod, now: number): Stat[] {
-  const { stored, total } = draftProgress(period);
-  return [
-    { label: "Berkas Tersimpan", Icon: FileCheck, value: stored, of: total, context: "Sebagai draf, belum dikirim" },
-    { label: "Berkas Kurang", Icon: FileX, value: total - stored, context: stored === total ? "Semua sudah lengkap" : "Perlu diunggah sebelum dikirim" },
-    deadlineStat(period.endsAt, now),
-  ];
-}
-
-function Stats({ stats }: { stats: Stat[] }) {
-  return (
-    <dl className="grid grid-cols-2 gap-4 md:grid-cols-3">
-      {stats.map(({ label, Icon, value, of, context }) => (
-        <div key={label} className={`flex min-w-0 flex-col justify-between gap-2 p-4 last:max-md:col-span-2 sm:p-6 ${card}`}>
-          <dt className="flex items-start justify-between gap-2 text-sm font-medium">
-            {label}<Icon aria-hidden className="h-5 w-4 shrink-0 text-muted-foreground" />
-          </dt>
-          <dd className="space-y-1">
-            <span className="block text-2xl leading-8 font-bold tracking-tight tabular-nums">
-              {typeof value === "number" ? <CountUp value={value} format={formatNumber} /> : value}
-              {of !== undefined && <span className="text-base font-medium text-muted-foreground"> dari {of}</span>}
-            </span>
-            <span className="block text-xs leading-4 text-muted-foreground tabular-nums">{context}</span>
-          </dd>
+    <section aria-labelledby="langkah-berikutnya" data-step={step.kind} data-urgent={endsAt ? "" : undefined} className={cn("space-y-8 p-4 sm:p-6", card)}>
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between lg:gap-8">
+        {step.kind === "tanpa-periode" && step.upcoming && <CalendarTile date={step.upcoming.startsAt} />}
+        <div className="min-w-0 space-y-1 lg:flex-1">
+          <h2 id="langkah-berikutnya" className="text-xl leading-7 font-semibold tracking-tight text-balance">{title}</h2>
+          <p className="max-w-prose text-sm leading-5">{text}</p>
+          {meta && (
+            <p className="flex items-start gap-2 pt-1 text-sm leading-5 text-muted-foreground">
+              <CalendarClock aria-hidden className="h-5 w-4 shrink-0" />
+              <span className="min-w-0 wrap-anywhere tabular-nums">{meta}</span>
+            </p>
+          )}
         </div>
-      ))}
-    </dl>
+        <div className="flex shrink-0 flex-col gap-3 lg:items-end">
+          {endsAt && <DeadlineCountdown key={endsAt} endsAt={endsAt} onExpire={onReload} />}
+          {!action ? (
+            <WorkspaceButton variant="outline" onClick={onReload} className="max-md:w-full md:w-fit">
+              <RotateCw aria-hidden />Periksa lagi
+            </WorkspaceButton>
+          ) : action.quiet ? (
+            <Link href={action.href} className={workspaceButtonClass({ variant: "outline", className: "max-md:w-full md:w-fit" })}>
+              {action.label}<ArrowRight aria-hidden />
+            </Link>
+          ) : (
+            <MagneticAction className="max-md:w-full md:w-fit">
+              <Link href={action.href} className={workspaceButtonClass({ className: "max-md:w-full" })}>
+                {action.label}<ArrowRight aria-hidden />
+              </Link>
+            </MagneticAction>
+          )}
+        </div>
+      </div>
+      {stages && <StageTracker states={stages} details={stageDetails(step)} />}
+    </section>
   );
 }
 
-function unitDetail(review: UnitReviewState, submittedAt: string, now: number) {
-  if (review.status !== "menunggu") return review.decidedAt ? formatWib(review.decidedAt) : "";
+function reviewDetail(review: UnitReviewState, submittedAt: string, now: number) {
+  if (review.status !== "menunggu") return review.decidedAt ? formatWibDate(review.decidedAt) : "";
   const days = fullDaysBetween(review.resubmittedAt ?? submittedAt, now);
-  const wait = days > 0 ? `menunggu ${days} hari` : "menunggu kurang dari sehari";
-  return review.revisionCount > 0 ? `Perbaikan ke-${review.revisionCount}, ${wait}` : wait[0].toUpperCase() + wait.slice(1);
+  const wait = days > 0 ? `Sudah ${days} hari` : "Kurang dari sehari";
+  return review.revisionCount > 0 ? `Perbaikan ke-${review.revisionCount} · ${wait}` : wait;
 }
 
-function UnitStatuses({ application, now }: { application: StudentSubmittedApplication; now: number }) {
-  return (
-    <section className={panel} aria-labelledby="status-unit">
-      <h2 id="status-unit" className={`px-4 pt-5 pb-3 sm:px-6 ${heading}`}>Status Enam Unit</h2>
-      <ul role="list" className="pb-2">
-        {application.units.map((review) => (
-          <li key={review.unit} className={row}>
-            <div className="min-w-0 wrap-anywhere">
-              <p className="text-sm leading-5 font-medium">{VERIFIER_UNIT_LABELS[review.unit]}</p>
-              <p className="text-xs leading-4 text-muted-foreground tabular-nums">{unitDetail(review, application.submittedAt, now)}</p>
-              {review.status === "ditolak" && (
-                <Link href={`${STUDENT_REVISION_PATH}#${revisionUnitId(application.id, review.unit)}`}
-                  aria-label={`Lihat alasan penolakan ${VERIFIER_UNIT_LABELS[review.unit]}`}
-                  className="control-focus inline-flex min-h-6 items-center rounded-sm text-xs font-medium underline underline-offset-4 pointer-coarse:min-h-11">
-                  Lihat alasan
-                </Link>
-              )}
-            </div>
-            <span className="shrink-0"><ApplicationStatusBadge status={review.status} unit /></span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
+const statusOrder = { disetujui: 0, ditolak: 1, menunggu: 2 };
+
+function ReviewProgress({ application, now, className }: { application: StudentSubmittedApplication; now: number; className?: string }) {
+  const items = [...application.units].sort((left, right) => statusOrder[left.status] - statusOrder[right.status])
+    .map((review): UnitProgressItem => ({
+      unit: review.unit, status: review.status, statusLabel: APPLICATION_UNIT_STATUS_LABELS[review.status],
+      detail: reviewDetail(review, application.submittedAt, now), hint: APPLICATION_UNIT_STATUS_LABELS[review.status],
+      weight: 1, fill: review.status === "menunggu" ? 0 : 1,
+    }));
+  const { approvedCount, totalUnits } = application.progress;
+  return <UnitProgress title="Progres Pemeriksaan" value={approvedCount} total={totalUnits} caption="unit menyetujui" items={items} className={className} />;
 }
 
-const activityLook: Record<StudentHomeActivity["type"], { Icon: LucideIcon; tone: string; text: (unit: string) => string }> = {
-  approved: { Icon: CircleCheck, tone: "bg-verified-surface text-verified-text", text: (unit) => `${unit} menyetujui berkas Anda` },
-  rejected: { Icon: CircleX, tone: "bg-rejected-surface text-rejected-text", text: (unit) => `${unit} menolak berkas Anda` },
-  resubmitted: { Icon: RotateCw, tone: "bg-revision-surface text-revision-text", text: (unit) => `Anda mengirim perbaikan ke ${unit}` },
-  submitted: { Icon: Send, tone: "bg-secondary text-foreground", text: () => "Anda mengirim pengajuan" },
-};
-
-function Activities({ application }: { application: StudentSubmittedApplication }) {
-  return (
-    <section className={panel} aria-labelledby="aktivitas">
-      <h2 id="aktivitas" className={`px-4 pt-5 pb-3 sm:px-6 ${heading}`}>Aktivitas Terakhir</h2>
-      <ol role="list" className="pb-2">
-        {recentActivities(application).map(({ id, type, unit, createdAt }) => {
-          const { Icon, tone, text } = activityLook[type];
-          return (
-            <li key={id} className={`${row} justify-start`}>
-              <span aria-hidden className={cn("grid size-8 shrink-0 place-items-center rounded-full", tone)}><Icon className="size-4" /></span>
-              <div className="min-w-0 wrap-anywhere">
-                <p className="text-sm leading-5 font-medium">{text(unit ? VERIFIER_UNIT_LABELS[unit] : "")}</p>
-                <time dateTime={createdAt} className="block text-xs leading-4 text-muted-foreground tabular-nums">{formatWib(createdAt)}</time>
-              </div>
-            </li>
-          );
-        })}
-      </ol>
-    </section>
-  );
-}
-
-function UnitFiles({ period }: { period: StudentOpenPeriod }) {
-  return (
-    <section className={panel} aria-labelledby="berkas-unit">
-      <h2 id="berkas-unit" className={`px-4 pt-5 pb-3 sm:px-6 ${heading}`}>Berkas per Unit</h2>
-      <ul role="list" className="grid pb-2 md:grid-cols-2">
-        {VERIFIER_UNITS.map((unit) => {
-          const { stored, total } = draftProgress(period, unit);
-          const complete = stored === total;
-          return (
-            <li key={unit} className={row}>
-              <div className="min-w-0 wrap-anywhere">
-                <p className="text-sm leading-5 font-medium">{VERIFIER_UNIT_LABELS[unit]}</p>
-                <p className="text-xs leading-4 text-muted-foreground tabular-nums">{total > 0 ? `${stored} dari ${total} berkas tersimpan` : "Tidak meminta berkas"}</p>
-              </div>
-              {total > 0 && (
-                <Badge variant="outline" className={cn("h-auto shrink-0 rounded-sm px-2 py-1 text-xs leading-4",
-                  complete ? "border-verified-text/20 bg-verified-surface text-verified-text" : "bg-waiting-surface text-waiting-text")}>
-                  {complete ? "Lengkap" : "Belum lengkap"}
-                </Badge>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
+function DraftProgress({ period, className }: { period: StudentOpenPeriod; className?: string }) {
+  const items = VERIFIER_UNITS.flatMap((unit): UnitProgressItem[] => {
+    const { stored, total } = draftProgress(period, unit);
+    if (total === 0) return [];
+    const complete = stored === total;
+    return [{ unit, status: complete ? "disetujui" : "menunggu", statusLabel: complete ? "Lengkap" : "Belum Lengkap",
+      detail: `${stored} dari ${total} berkas`, hint: `${stored} dari ${total} berkas`, weight: total, fill: stored / total }];
+  });
+  const { stored, total } = draftProgress(period);
+  return <UnitProgress title="Kelengkapan Berkas" value={stored} total={total} caption="berkas tersimpan" items={items} className={className} />;
 }
 
 function ClosedDraftNote({ drafts }: { drafts: StudentClosedDrafts[] }) {
@@ -314,46 +229,54 @@ function ClosedDraftNote({ drafts }: { drafts: StudentClosedDrafts[] }) {
   );
 }
 
+const columns = "grid gap-4 *:min-w-0 lg:grid-cols-7";
+
 /** Sections rise in one after the other. The dashboard's MotionConfig drops the movement for reduced motion. */
-function Section({ order, children }: { order: number; children: ReactNode }) {
+function Section({ order, children, className }: { order: number; children: ReactNode; className?: string }) {
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.25, delay: order * 0.04, ease: [0.22, 1, 0.36, 1] }} className="min-w-0">
+      transition={{ duration: 0.25, delay: order * 0.04, ease: [0.22, 1, 0.36, 1] }} className={cn("min-w-0", className)}>
       {children}
     </motion.div>
   );
 }
 
 function HomeContent({ overview, onReload }: { overview: StudentApplicationOverview; onReload: () => void }) {
-  // Set once per visit, and again when the student comes back to this tab.
+  // Set once per visit, and again when the student comes back to this tab or the deadline passes.
   const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const refresh = () => {
-      if (document.visibilityState !== "visible") return;
-      setNow(Date.now());
-      onReload();
-    };
-    document.addEventListener("visibilitychange", refresh);
-    return () => document.removeEventListener("visibilitychange", refresh);
+  const refresh = useCallback(() => {
+    setNow(Date.now());
+    onReload();
   }, [onReload]);
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [refresh]);
 
   const step = studentNextStep(overview);
+  const wide = "lg:col-span-4", narrow = "lg:col-span-3";
   return (
     <div className="space-y-4">
-      <Section order={0}><NextStepCard step={step} now={now} onReload={onReload} /></Section>
-      {"application" in step ? <>
-        <Section order={1}><Stats stats={applicationStats(step.application, now)} /></Section>
-        <Section order={2}>
-          <div className="grid items-start gap-4 lg:grid-cols-2">
-            <UnitStatuses application={step.application} now={now} />
-            <Activities application={step.application} />
-          </div>
+      <Section order={0}><NextStepCard step={step} now={now} onReload={refresh} /></Section>
+      {(step.kind === "perbaiki" || step.kind === "perbaikan-ditutup") ? <>
+        <Section order={1} className={columns}>
+          <RejectionReasons applicationId={step.application.id} canRevise={step.application.canRevise} items={studentRejections(step.application)} className={wide} />
+          <ReviewProgress application={step.application} now={now} className={narrow} />
         </Section>
+        <Section order={2}><ActivityTimeline activities={recentActivities(step.application)} now={now} /></Section>
+      </> : "application" in step ? <>
+        <Section order={1}><ReviewProgress application={step.application} now={now} /></Section>
+        <Section order={2}><ActivityTimeline activities={recentActivities(step.application)} now={now} /></Section>
       </> : <>
-        {"period" in step && step.total > 0 && <>
-          <Section order={1}><Stats stats={draftStats(step.period, now)} /></Section>
-          <Section order={2}><UnitFiles period={step.period} /></Section>
-        </>}
+        {"period" in step && step.total > 0 && (
+          <Section order={1} className={columns}>
+            <FileChecklist files={fileChecklist(step.period)} href={applicationHref(step.period.id)} className={wide} />
+            <DraftProgress period={step.period} className={narrow} />
+          </Section>
+        )}
         <ClosedDraftNote drafts={overview.closedDrafts} />
       </>}
     </div>
@@ -367,13 +290,10 @@ export function StudentHome() {
     return (
       <div className="space-y-4" role="status" aria-busy="true">
         <span className="sr-only">Memuat ringkasan pengajuan…</span>
-        <Skeleton className="h-32 rounded-xl bg-card" />
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
-          {[0, 1, 2].map((index) => <Skeleton key={index} className="h-32 rounded-xl bg-card last:max-md:col-span-2" />)}
-        </div>
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Skeleton className="h-96 rounded-xl bg-card" />
-          <Skeleton className="h-96 rounded-xl bg-card" />
+        <Skeleton className="h-60 rounded-xl bg-card" />
+        <div className={columns}>
+          <Skeleton className="h-96 rounded-xl bg-card lg:col-span-4" />
+          <Skeleton className="h-96 rounded-xl bg-card lg:col-span-3" />
         </div>
       </div>
     );

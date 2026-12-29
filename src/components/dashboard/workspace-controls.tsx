@@ -3,8 +3,9 @@
 import { Combobox } from "@animate-ui/react/primitives/base-ui/combobox";
 import { Tooltip } from "@animate-ui/react/primitives/base-ui/tooltip";
 import { RippleButton, RippleButtonRipples } from "@animate-ui/react/primitives/buttons/ripple";
-import { Check, ChevronDown } from "lucide-react";
+import { ArrowRight, Check, ChevronDown } from "lucide-react";
 import { useReducedMotion } from "motion/react";
+import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { Layers } from "@/components/animate-ui/icons/layers";
 import { Users } from "@/components/animate-ui/icons/users";
@@ -40,13 +41,22 @@ export function WorkspaceButton({ variant, small, className, children, pending, 
   );
 }
 
-export function WorkspaceTooltip({ label, trigger }: { label: string; trigger: ReactElement }) {
+/** Ends a shortened list and opens the page with all of it. `aria-label` names that page and starts with the visible text. */
+export function WorkspaceLink({ className, children, ...props }: ComponentProps<typeof Link> & { "aria-label": string }) {
+  return (
+    <Link {...props} className={cn("group/link control-focus inline-flex min-h-11 items-center gap-1 rounded-sm text-sm leading-5 font-medium text-primary underline decoration-input underline-offset-4 transition-colors duration-150 hover:decoration-current md:min-h-6", className)}>
+      {children}<ArrowRight aria-hidden className="size-4 transition-transform duration-200 motion-safe:group-hover/link:translate-x-1" />
+    </Link>
+  );
+}
+
+export function WorkspaceTooltip({ label, trigger, delay = 350 }: { label: ReactNode; trigger: ReactElement; delay?: number }) {
   const reduced = useReducedMotion();
   const tooltipId = useId();
   const [open, setOpen] = useState(false);
   return (
     <Tooltip.Root open={open} onOpenChange={setOpen}>
-      <Tooltip.Trigger delay={350} render={trigger} aria-describedby={open ? tooltipId : undefined} />
+      <Tooltip.Trigger delay={delay} render={trigger} aria-describedby={open ? tooltipId : undefined} />
       <Tooltip.Portal>
         <Tooltip.Positioner side="top" sideOffset={6} className="z-60">
           <Tooltip.Popup id={tooltipId} role="tooltip" transition={{ duration: reduced ? 0 : 0.14 }}

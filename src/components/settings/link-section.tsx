@@ -97,7 +97,7 @@ export function LinkSection() {
   const linked = googleLinkStatus?.googleLinked === true;
 
   return (
-    <SettingsSection title="Tautkan akun" description="Hubungkan akun lain agar bisa dipakai untuk masuk.">
+    <SettingsSection title="Tautkan Akun" description="Hubungkan akun lain agar bisa dipakai untuk masuk.">
       {banner && !linked && <DashboardAlert variant={banner.variant} title={banner.title}>{banner.description}</DashboardAlert>}
       {linked && params.get("status") === "linked" && <DashboardAlert variant="success">Akun Google berhasil ditautkan.</DashboardAlert>}
       <div className="rounded-lg border">

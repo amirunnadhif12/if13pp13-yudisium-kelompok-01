@@ -17,7 +17,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
   return (
     <DashboardShell path={path} role="Mahasiswa" title={pages.find(({ href }) => href === path)?.label ?? "Portal Mahasiswa"}>
       <PageTransition pageKey={path}>
-        <main className="min-w-0 space-y-6 px-4 py-6">{children}</main>
+        <main className="min-w-0 space-y-6">{children}</main>
       </PageTransition>
     </DashboardShell>
   );

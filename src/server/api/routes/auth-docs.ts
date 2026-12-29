@@ -263,7 +263,7 @@ const studentSubmittedApplication = z.strictObject({
   units: z.array(adminApplicationUnitReview),
   documents: z.array(studentApplicationDocument),
   rejectedRequirements: z.array(studentRejectedRequirement),
-  activities: z.array(studentApplicationActivity).max(5),
+  activities: z.array(studentApplicationActivity).max(50),
 }).openapi("StudentSubmittedApplication");
 const studentApplicationOverview = z.strictObject({
   isOpen: z.boolean(),

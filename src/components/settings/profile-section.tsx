@@ -72,7 +72,7 @@ function PhotoSetting() {
   }
 
   return (
-    <SettingsGroup title="Foto profil" description="JPG, PNG, atau WebP hingga 10 MB. Foto dipotong menjadi persegi dan hanya tampil di akun Anda.">
+    <SettingsGroup title="Foto Profil" description="JPG, PNG, atau WebP hingga 10 MB. Foto dipotong menjadi persegi dan hanya tampil di akun Anda.">
       <div className="flex flex-wrap items-center gap-4">
         <UserAvatar className="size-20 rounded-full text-xl" />
         <div className="flex flex-wrap gap-2">

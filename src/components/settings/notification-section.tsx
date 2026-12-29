@@ -35,22 +35,22 @@ export function NotificationSection() {
   return (
     <SettingsSection title="Notifikasi" description="Pemberitahuan yang Anda terima dari SIYudisium.">
       {user.role === "admin" && (
-        <SettingsGroup title="Di dashboard">
+        <SettingsGroup title="Di Portal">
           <SwitchRow label="Angka pada menu Pengajuan" description="Jumlah pengajuan yang menunggu atau perlu revisi. Tersimpan di browser ini."
             checked={display.attentionBadge} onChange={(attentionBadge) => setDisplay({ attentionBadge })} />
         </SettingsGroup>
       )}
-      <SettingsGroup title="Email keamanan">
-        <SwitchRow label="Verifikasi dan reset kata sandi" description="Selalu aktif karena diperlukan untuk masuk ke akun." checked disabled />
+      <SettingsGroup title="Email Keamanan">
+        <SwitchRow label="Verifikasi dan pengaturan ulang kata sandi" description="Selalu aktif karena diperlukan untuk masuk ke akun." checked disabled />
       </SettingsGroup>
       {sent[user.role] && (
-        <SettingsGroup title="Email hasil pemeriksaan" description="Selalu aktif agar Anda tidak melewatkan perbaikan.">
+        <SettingsGroup title="Email Hasil Pemeriksaan" description="Selalu aktif agar Anda tidak melewatkan perbaikan.">
           <div className="grid gap-3">
             {sent[user.role]?.map((item) => <SwitchRow key={item.label} {...item} checked disabled />)}
           </div>
         </SettingsGroup>
       )}
-      <SettingsGroup title="Email yudisium lainnya" description="Belum tersedia. Untuk sementara, pantau status langsung di dashboard." badge={<ComingSoonBadge />}>
+      <SettingsGroup title="Email Yudisium Lainnya" description="Belum tersedia. Untuk sementara, pantau status langsung di portal." badge={<ComingSoonBadge />}>
         <div className="grid gap-3">
           {planned[user.role].map((item) => <SwitchRow key={item.label} {...item} checked={false} disabled />)}
         </div>

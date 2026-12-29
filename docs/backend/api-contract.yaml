@@ -3935,8 +3935,8 @@ components:
           items: { $ref: '#/components/schemas/StudentRejectedRequirement' }
         activities:
           type: array
-          maxItems: 5
-          description: Lima aktivitas terakhir, terbaru lebih dulu.
+          maxItems: 50
+          description: Paling banyak 50 aktivitas terakhir, terbaru lebih dulu.
           items: { $ref: '#/components/schemas/StudentApplicationActivity' }
     StudentApplicationOverview:
       type: object

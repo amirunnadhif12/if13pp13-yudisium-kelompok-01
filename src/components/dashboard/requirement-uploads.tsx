@@ -1,10 +1,11 @@
 "use client";
 
-import { CircleAlert, CircleCheck, Eye, RotateCw, Trash2, Undo2, Upload, X } from "lucide-react";
+import { CircleAlert, CircleCheck, Eye, Files, RotateCw, Trash2, Upload, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useId, useRef, useState, type ReactNode } from "react";
 import { documentTypeLabel, DocumentThumbnail } from "@/components/dashboard/document-thumbnail";
 import { useFileDrop, type DraggedFiles } from "@/components/dashboard/file-drop";
+import { UndoRemoval, type PendingRemoval } from "@/components/dashboard/undo-removal";
 import { WorkspaceButton as Button, WorkspaceCombobox } from "@/components/dashboard/workspace-controls";
 import { VERIFIER_UNIT_LABELS } from "@/lib/auth-types";
 import { formatSecondsLeft, suggestSlots, type UploadTask } from "@/lib/draft-uploader";
@@ -75,8 +76,8 @@ export function RequirementUploadRow({ slot, task, draft, draftFile, dragging, m
   dragging: boolean;
   missing: boolean;
   disabled: boolean;
-  /** Just deleted here. It can still be brought back for a few seconds. */
-  removed: StudentDraftDocument | undefined;
+  /** Leaves in a few seconds. Until then it can be brought back. */
+  removed: PendingRemoval | undefined;
   removeError: string | undefined;
   /** Why the previous file was rejected. Shown above the upload so both are read together. */
   rejection?: ReactNode;
@@ -156,16 +157,12 @@ export function RequirementUploadRow({ slot, task, draft, draftFile, dragging, m
           </div>
         </motion.div>
       ) : (
-        <motion.div key="empty" {...swap} className={cn("flex min-h-16 flex-wrap items-center gap-x-3 gap-y-2 rounded-sm border border-dashed px-3 py-2", dragging && "border-transparent", missing && "border-rejected-text")}>
+        <motion.div key="empty" {...swap} className={cn("flex min-h-16 flex-wrap items-center gap-x-3 gap-y-2 rounded-sm border border-dashed border-[color:var(--drop-border)] px-3 py-2", dragging && "border-transparent", missing && "border-rejected-text")}>
           <Button small variant="secondary" disabled={disabled} aria-label={`Pilih berkas ${slot.name}`} onClick={pick}><Upload aria-hidden />Pilih berkas</Button>
           <span className={cn("text-sm text-muted-foreground", !dragging && "pointer-coarse:hidden")}>
             {dragging ? "Seret ke sini untuk mengunggah" : "atau seret berkas ke sini"}
           </span>
-          {removed && <span className="flex min-w-0 items-center gap-2 sm:ml-auto">
-            <span role="status" className="min-w-0 text-sm text-muted-foreground wrap-anywhere">{removed.fileName} dihapus.</span>
-            {/* The delete button has just gone, so keyboard focus moves to its opposite. */}
-            <Button small variant="outline" autoFocus disabled={disabled} aria-label={`Urungkan penghapusan ${removed.fileName}`} onClick={() => onUndo(slot.key)}><Undo2 aria-hidden />Urungkan</Button>
-          </span>}
+          {removed && <UndoRemoval key={removed.until} removal={removed} disabled={disabled} onUndo={() => onUndo(slot.key)} />}
           {missing && <span className="flex w-full items-center gap-2 text-sm text-rejected-text"><CircleAlert className="size-4 shrink-0" aria-hidden />{missingText}</span>}
         </motion.div>
       )}</AnimatePresence>}
@@ -206,6 +203,9 @@ export function BulkUpload({ slots, unplaced, dragging, disabled, filledKeys, on
   const chosen = unplaced.map((item) => item.slotKey).filter(Boolean);
   const duplicate = (key: string) => key !== "" && chosen.filter((item) => item === key).length > 1;
   const ready = chosen.length > 0 && !chosen.some(duplicate);
+  const empty = slots.filter((slot) => !filledKeys.has(slot.key)).length;
+  // Stands out only while it saves work: several requirements are empty and no picked files are waiting below.
+  const inviting = empty > 1 && unplaced.length === 0;
   const options = slots.map((slot) => ({
     value: slot.key, label: slot.name,
     detail: `${VERIFIER_UNIT_LABELS[slot.unit]}${filledKeys.has(slot.key) ? " · sudah ada berkas" : ""}`,
@@ -213,23 +213,35 @@ export function BulkUpload({ slots, unplaced, dragging, disabled, filledKeys, on
 
   return (
     <div className="space-y-3">
-      <div {...dropProps} className={cn("flex min-h-24 flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-4 text-center", dropSurface(dragging && !disabled, hover))}>
-        <p className={cn("text-sm font-medium", hover?.unsupported && "text-rejected-text")} aria-live="polite">
-          {hover?.unsupported ? UNSUPPORTED
-            : hover ? hover.count > 0 ? `Lepas ${hover.count} berkas di sini` : "Lepas berkas di sini"
-              : dragging ? "Seret ke sini untuk beberapa berkas, atau langsung ke persyaratannya"
-                : "Punya beberapa berkas? Unggah sekaligus."}
-        </p>
+      <div {...dropProps} data-inviting={inviting || undefined}
+        className={cn("flex flex-col gap-4 rounded-lg border border-dashed p-4 sm:flex-row sm:items-center",
+          inviting ? "border-callout-info/70 bg-callout-info/10" : "border-[color:var(--drop-border)]", dropSurface(dragging && !disabled, hover))}>
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          <span aria-hidden className={cn("grid size-10 shrink-0 place-items-center rounded-md", inviting ? "bg-callout-info text-surface" : "bg-secondary text-muted-foreground")}>
+            <Files className="size-5" />
+          </span>
+          <div className="min-w-0 space-y-1">
+            <p className={cn("font-semibold", hover?.unsupported && "text-rejected-text")} aria-live="polite">
+              {hover?.unsupported ? UNSUPPORTED
+                : hover ? hover.count > 0 ? `Lepas ${hover.count} berkas di sini` : "Lepas berkas di sini"
+                  : dragging ? "Seret ke sini untuk beberapa berkas, atau langsung ke persyaratannya"
+                    : "Unggah Beberapa Berkas Sekaligus"}
+            </p>
+            <p className="text-sm text-pretty text-muted-foreground">
+              Pilih <span className="pointer-coarse:hidden">atau seret </span>semuanya<span className="pointer-coarse:hidden"> ke sini</span>.{" "}
+              {inviting ? `Kami cocokkan dengan ${empty} persyaratan yang kosong, lalu Anda periksa sebelum diunggah.`
+                : "Anda bisa memeriksa pasangannya sebelum diunggah."}
+            </p>
+          </div>
+        </div>
         <input ref={inputRef} type="file" multiple accept={STUDENT_DOCUMENT_ACCEPT} disabled={disabled} tabIndex={-1} aria-label="Pilih beberapa berkas" className="sr-only"
           onChange={(event) => {
             const files = Array.from(event.target.files ?? []);
             event.target.value = "";
             if (files.length > 0) onFiles(files);
           }} />
-        <div className={cn("flex flex-wrap items-center justify-center gap-2 text-sm text-muted-foreground", hover && "invisible")}>
-          <Button small variant="outline" disabled={disabled} onClick={() => inputRef.current?.click()}><Upload aria-hidden />Pilih beberapa berkas</Button>
-          <span className="pointer-coarse:hidden">atau seret ke sini</span>
-        </div>
+        <Button variant={inviting ? "default" : "outline"} disabled={disabled} className={cn("shrink-0", hover && "invisible")}
+          onClick={() => inputRef.current?.click()}><Upload aria-hidden />Pilih beberapa berkas</Button>
       </div>
 
       {unplaced.length > 0 && (

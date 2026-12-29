@@ -27,7 +27,7 @@ const schemes: Record<Theme, ("light" | "dark")[]> = { light: ["light"], dark: [
 export function AppearanceSection() {
   const { theme, setTheme, font, setFont } = useDashboardPreferences();
   return (
-    <SettingsSection title="Tampilan" description="Tema dan font dashboard. Pilihan langsung berlaku dan tersimpan di browser ini.">
+    <SettingsSection title="Tampilan" description="Tema dan font portal. Pilihan langsung berlaku dan tersimpan di browser ini.">
       <SettingsGroup title="Tema">
         <div role="radiogroup" aria-label="Tema" className="grid grid-cols-2 gap-4 sm:grid-cols-3">
           {THEME_OPTIONS.map(({ value, label }) => (
@@ -58,13 +58,13 @@ export function DisplaySection() {
   const { sidebarOpen, setSidebarOpen, display, setDisplay } = useDashboardPreferences();
   const menus = ADMIN_NAV_GROUPS.flatMap((group) => group.items).filter(({ href }) => href !== "/dashboard/admin");
   return (
-    <SettingsSection title="Layar" description="Tata letak dashboard. Pilihan langsung berlaku dan tersimpan di browser ini.">
+    <SettingsSection title="Layar" description="Tata letak portal. Pilihan langsung berlaku dan tersimpan di browser ini.">
       <div className="grid gap-3">
-        <SwitchRow label="Sidebar terbuka" description="Tampilkan nama menu. Matikan untuk menyisakan ikon saja di layar lebar." checked={sidebarOpen} onChange={setSidebarOpen} />
+        <SwitchRow label="Menu samping terbuka" description="Tampilkan nama menu. Matikan untuk menyisakan ikon saja di layar lebar." checked={sidebarOpen} onChange={setSidebarOpen} />
         <SwitchRow label="Teks lebih besar" description="Perbesar teks di seluruh dashboard." checked={display.largeText} onChange={(largeText) => setDisplay({ largeText })} />
       </div>
       {user?.role === "admin" && (
-        <SettingsGroup title="Menu sidebar" description="Pilih menu yang tampil. Menu lain tetap dapat dibuka lewat pencarian Ctrl+K.">
+        <SettingsGroup title="Menu Samping" description="Pilih menu yang tampil. Menu lain tetap dapat dibuka lewat pencarian Ctrl+K.">
           <div className="grid gap-1">
             {menus.map(({ href, label }) => {
               const visible = !display.hiddenMenus.includes(href);

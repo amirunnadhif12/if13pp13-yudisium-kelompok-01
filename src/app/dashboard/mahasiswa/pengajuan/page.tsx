@@ -4,7 +4,7 @@ import { StudentIdentity } from "@/components/dashboard/portal-shell";
 import { StudentApplicationWorkspace } from "@/components/dashboard/student-application-workspace";
 import { StudentYudisiumAvailability } from "@/components/dashboard/student-yudisium-availability";
 
-export const metadata: Metadata = { title: "Pengajuan — SIYudisium UISI" };
+export const metadata: Metadata = { title: "Pengajuan | SIYudisium UISI" };
 
 export default function PengajuanPage() {
   return (

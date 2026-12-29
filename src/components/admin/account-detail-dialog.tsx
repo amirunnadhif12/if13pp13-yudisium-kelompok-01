@@ -82,15 +82,15 @@ export function AccountDetailDialog({ user, cache, returnFocus, onClose, onAcces
   const error = result && "error" in result ? result : undefined;
   const account = detail ?? user;
   const values = [
-    ["Role", ADMIN_USER_ROLE_LABELS[account.role]],
+    ["Peran", ADMIN_USER_ROLE_LABELS[account.role]],
     ["Unit", account.verifierUnit ? VERIFIER_UNIT_LABELS[account.verifierUnit] : "Tidak ada"],
     ["Verifikasi email", account.emailVerified ? "Terverifikasi" : "Belum terverifikasi"],
     ["Akses akun", account.frozen ? "Dinonaktifkan" : "Aktif"],
     ["Profil akademik", account.profileComplete === null ? "Tidak berlaku" : account.profileComplete ? "Lengkap" : "Belum lengkap"],
     ...(account.verifierStudyProgramCode ? [["Program Studi Kaprodi", mapStudyProgramCodes([account.verifierStudyProgramCode])[0].name]] : []),
-    ["Linked Accounts", user.linkedProviders.map((provider) => provider === "google" ? "Google" : "Email dan kata sandi").join(", ") || "Tidak ada"],
-    ["Last Sign In", user.lastSignInAt ? historyTime.format(new Date(user.lastSignInAt)) + " WIB" : "Never"],
-    ["Created At", historyTime.format(new Date(user.createdAt)) + " WIB"],
+    ["Akun tertaut", user.linkedProviders.map((provider) => provider === "google" ? "Google" : "Email dan kata sandi").join(", ") || "Tidak ada"],
+    ["Terakhir masuk", user.lastSignInAt ? historyTime.format(new Date(user.lastSignInAt)) + " WIB" : "Belum pernah"],
+    ["Dibuat", historyTime.format(new Date(user.createdAt)) + " WIB"],
   ];
 
   return (
@@ -101,7 +101,7 @@ export function AccountDetailDialog({ user, cache, returnFocus, onClose, onAcces
           className="outline-none fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto [scrollbar-gutter:stable] rounded-lg border bg-popover shadow-overlay p-5 text-foreground filter-none! transform-none!">
           <header className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <Dialog.Title className="text-(length:--workspace-section) leading-6 font-semibold">Detail akun</Dialog.Title>
+              <Dialog.Title className="text-(length:--workspace-section) leading-6 font-semibold">Detail Akun</Dialog.Title>
               <Dialog.Description className="mt-1 wrap-anywhere text-sm text-muted-foreground">
                 {error?.hideSnapshot ? "Informasi akun tidak tersedia." : account.name}
               </Dialog.Description>
@@ -114,7 +114,7 @@ export function AccountDetailDialog({ user, cache, returnFocus, onClose, onAcces
               {values.map(([label, value]) => <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="wrap-anywhere">{value}</dd></div>)}
             </dl>
             <section className="border-t pt-4" aria-labelledby="account-access-history" aria-busy={!result}>
-              <h3 id="account-access-history" className="text-sm font-semibold">Riwayat perubahan akses</h3>
+              <h3 id="account-access-history" className="text-sm font-semibold">Riwayat Perubahan Akses</h3>
               <div className="mt-2 h-36">
                 {!result && <div className="grid gap-3">
                   <span className="sr-only" role="status">Memuat riwayat akses…</span>

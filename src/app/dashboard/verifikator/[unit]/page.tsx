@@ -12,7 +12,7 @@ import { isValidVerifierUnit, resolveSafeNextPath, type CurrentUser } from "@/li
 import { runAuthRoute } from "@/server/auth/runtime";
 
 export const metadata: Metadata = {
-  title: "Portal Verifikator — SIYudisium UISI",
+  title: "Portal Verifikator | SIYudisium UISI",
 };
 
 async function VerifikatorUnitContent({

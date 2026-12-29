@@ -11,7 +11,7 @@ import {
 import { YUDISIUM_TIME_ZONE } from "./yudisium-periods";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-export const STUDENT_ACTIVITY_LIMIT = 5;
+export const STUDENT_ACTIVITY_LIMIT = 50;
 
 /** The one thing the student should do next. Beranda shows exactly one of these. */
 export type StudentNextStep =
@@ -67,9 +67,95 @@ export function daysLeft(endsAt: string | null, now: number): number | null {
 
 export function deadlineText(endsAt: string | null, now: number): string {
   const days = daysLeft(endsAt, now);
-  if (!endsAt || days === null) return "tanpa batas waktu";
-  if (Date.parse(endsAt) <= now) return "sudah ditutup";
-  return days === 0 ? "ditutup hari ini" : days === 1 ? "ditutup besok" : `ditutup ${days} hari lagi`;
+  if (!endsAt || days === null) return "Tanpa batas waktu";
+  if (Date.parse(endsAt) <= now) return "Sudah ditutup";
+  return days === 0 ? "Ditutup hari ini" : days === 1 ? "Ditutup besok" : `Ditutup ${days} hari lagi`;
+}
+
+export type StudentStageState = "done" | "current" | "rejected" | "upcoming";
+
+/** Unggah, kirim, pemeriksaan, semua setuju. Null when there is nothing to apply for. */
+export function studentStages(step: StudentNextStep): StudentStageState[] | null {
+  switch (step.kind) {
+    case "tanpa-periode": return null;
+    case "mulai":
+    case "lanjutkan":
+      if (step.total > 0) return ["current", "upcoming", "upcoming", "upcoming"];
+      return ["done", "current", "upcoming", "upcoming"];
+    case "kirim": return ["done", "current", "upcoming", "upcoming"];
+    case "menunggu": return ["done", "done", "current", "upcoming"];
+    case "selesai": return ["done", "done", "done", "done"];
+    default: return ["done", "done", "rejected", "upcoming"];
+  }
+}
+
+export interface StudentFileState {
+  key: string;
+  unit: VerifierUnit;
+  name: string;
+  stored: boolean;
+}
+
+/** Every file the period asks for, with the missing ones first. */
+export function fileChecklist(period: Pick<StudentOpenPeriod, "requirements" | "drafts">): StudentFileState[] {
+  const stored = new Set(period.drafts.map((draft) => requirementFieldKey(draft.unit, draft.requirementIndex)));
+  return flattenPeriodRequirements(period.requirements)
+    .map(({ key, unit, name }) => ({ key, unit, name, stored: stored.has(key) }))
+    .sort((left, right) => Number(left.stored) - Number(right.stored));
+}
+
+/** "Hari ini", "Kemarin", or "5 hari lalu", on the WIB calendar. */
+export function relativeDay(at: string, now: number): string {
+  const days = Math.max(0, wibDay(now) - wibDay(Date.parse(at)));
+  return days === 0 ? "Hari ini" : days === 1 ? "Kemarin" : `${days.toLocaleString("id-ID")} hari lalu`;
+}
+
+export const DEADLINE_WARNING_DAYS = 3;
+
+/** The deadline, when it is close and the student still has something to send. Null when they only have to wait. */
+export function urgentDeadline(step: StudentNextStep, now: number): string | null {
+  const endsAt = "period" in step ? step.period.endsAt : step.kind === "perbaiki" ? step.application.periodEndsAt : null;
+  const days = daysLeft(endsAt, now);
+  return endsAt && days !== null && days <= DEADLINE_WARNING_DAYS && Date.parse(endsAt) > now ? endsAt : null;
+}
+
+export function timeLeft(endsAt: string, now: number) {
+  const total = Math.max(0, Math.floor((Date.parse(endsAt) - now) / 1000));
+  return {
+    days: Math.floor(total / 86_400),
+    hours: Math.floor(total / 3600) % 24,
+    minutes: Math.floor(total / 60) % 60,
+    seconds: total % 60,
+  };
+}
+
+/** For a day or more. Below that the clock itself is shown. */
+export function timeLeftLabel({ days, hours }: { days: number; hours: number }): string {
+  return hours > 0 ? `Sisa ${days} hari ${hours} jam` : `Sisa ${days} hari`;
+}
+
+export interface StudentRejection {
+  key: string;
+  unit: VerifierUnit;
+  /** Null when the unit rejected without pointing at a file. */
+  requirementName: string | null;
+  reason: string | null;
+  /** The replacement is uploaded and only has to be sent. */
+  ready: boolean;
+}
+
+/** Every reason the student has to read, with the ones that still need a new file first. */
+export function studentRejections({ units, rejectedRequirements, requirementsSnapshot }: Pick<
+  StudentSubmittedApplication, "units" | "rejectedRequirements" | "requirementsSnapshot"
+>): StudentRejection[] {
+  return units.filter(({ status }) => status === "ditolak").flatMap(({ unit, note }): StudentRejection[] => {
+    const files = rejectedRequirements.filter((item) => item.unit === unit);
+    if (files.length === 0) return [{ key: unit, unit, requirementName: null, reason: note, ready: false }];
+    return files.map(({ requirementIndex, reason, draft }) => ({
+      key: requirementFieldKey(unit, requirementIndex), unit, reason, ready: draft !== null,
+      requirementName: requirementsSnapshot[unit]?.[requirementIndex]?.name ?? null,
+    }));
+  }).sort((left, right) => Number(left.ready) - Number(right.ready));
 }
 
 /** Full days, counted the same way as in the verifier's queue. */

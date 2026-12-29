@@ -72,7 +72,7 @@ function AccountMenu({ user, onAction, mobile = false }: { user: AdminUserListIt
 function AccountDate({ value, mobile = false }: { value: string | null; mobile?: boolean }) {
   return value
     ? <time className={mobile ? "tabular-nums" : "tabular-nums whitespace-nowrap"} dateTime={value} title="Waktu Indonesia Barat">{accountDate.format(new Date(value))}</time>
-    : mobile ? <span className="text-muted-foreground">Belum pernah</span> : <span lang="en" className="text-muted-foreground">Never</span>;
+    : <span className="text-muted-foreground">Belum pernah</span>;
 }
 
 function AccountIdentity({ user, mobile = false }: { user: AdminUserListItem; mobile?: boolean }) {
@@ -140,11 +140,11 @@ function accountColumns(onAction: (action: AccountAction) => void): ColumnDef<Ad
       cell: ({ row }) => <AccountIdentity user={row.original} />,
     },
     {
-      accessorKey: "linkedProviders", header: "Linked Accounts", size: 142, minSize: 132,
+      accessorKey: "linkedProviders", header: "Akun tertaut", size: 142, minSize: 132,
       cell: ({ row }) => <LinkedAccounts user={row.original} />,
     },
     {
-      accessorKey: "role", header: "Role", size: 114, minSize: 96,
+      accessorKey: "role", header: "Peran", size: 114, minSize: 96,
       cell: ({ row }) => <Badge variant="outline" className="h-auto rounded-sm px-2 py-1 text-xs leading-4">{ADMIN_USER_ROLE_LABELS[row.original.role]}</Badge>,
     },
     {
@@ -152,11 +152,11 @@ function accountColumns(onAction: (action: AccountAction) => void): ColumnDef<Ad
       cell: ({ row }) => <OverflowText>{accountUnit(row.original, "Tidak ada")}</OverflowText>,
     },
     {
-      accessorKey: "lastSignInAt", header: "Last Sign In", size: 139, minSize: 136,
+      accessorKey: "lastSignInAt", header: "Terakhir masuk", size: 139, minSize: 136,
       cell: ({ row }) => <AccountDate value={row.original.lastSignInAt} />,
     },
     {
-      accessorKey: "createdAt", header: "Created At", size: 139, minSize: 136,
+      accessorKey: "createdAt", header: "Dibuat", size: 139, minSize: 136,
       cell: ({ row }) => <AccountDate value={row.original.createdAt} />,
     },
     {
@@ -436,7 +436,7 @@ function AdminUsersTable({ actorId }: { actorId: string }) {
       {pending && !data && <p role="status" className="sr-only">Memuat daftar akun…</p>}
       {data && (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p role="status" lang="en" className="text-xs text-muted-foreground">Showing {data.users.length} of {data.total} users</p>
+          <p role="status" className="text-xs text-muted-foreground">Menampilkan {data.users.length} dari {data.total} akun</p>
           {data.total > ADMIN_USERS_PAGE_SIZE && <Pagination aria-label="Halaman daftar akun" className="flex flex-wrap items-center gap-1 max-md:[--workspace-small-control:2.5rem]">
             <WorkspaceButton small variant="ghost" aria-label="Halaman sebelumnya" disabled={pending || data.page === 1} onClick={() => setPage(data.page - 1)}><ChevronLeft /></WorkspaceButton>
             {activePages.map((number, index) => <span key={number} className="flex items-center gap-1">

@@ -14,6 +14,7 @@ paths:
 - `components/auth/route-guard.tsx`: `GuestOnlyGuard` dan `ProtectedRouteGuard`. Guard hanya untuk navigasi, izin sebenarnya ada di API.
 - Tujuan setelah login berasal dari `nextPath`.
 - `cacheComponents` aktif: data request di Server Component perlu `<Suspense>` dan `connection()`. Contoh: `app/dashboard/verifikator/[unit]/page.tsx`.
+- Karena `cacheComponents`, halaman yang ditinggalkan tetap ada di DOM, tersembunyi, dengan efek yang sudah dibersihkan. Jangan simpan preferensi browser di `useState` sebuah shell: pakai `useStoredPreferences` di `dashboard-preferences.ts`. Atribut yang dibaca `html:has(...)` harus dilepas saat halaman tersembunyi (lihat `DashboardShell`).
 
 | Portal | Shell | Komponen utama |
 |---|---|---|
