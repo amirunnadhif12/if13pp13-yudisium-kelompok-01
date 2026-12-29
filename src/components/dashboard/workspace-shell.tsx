@@ -10,7 +10,9 @@ import {
   ChevronDown,
   ClipboardList,
   FilePenLine,
+  FileText,
   GraduationCap,
+  House,
   LayoutDashboard,
   Link2,
   ListChecks,
@@ -62,7 +64,7 @@ import {
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Spinner } from "@/components/ui/spinner";
 import { ToastSlot, useToast } from "@/components/ui/toast";
-import { STUDENT_HOME_PATH, STUDENT_REVISION_PATH } from "@/lib/student-paths";
+import { STUDENT_APPLICATION_PATH, STUDENT_HOME_PATH, STUDENT_REVISION_PATH } from "@/lib/student-paths";
 import { WorkspaceButton, WorkspaceTooltip } from "./workspace-controls";
 
 export type Theme = "light" | "dark" | "system";
@@ -104,7 +106,8 @@ const numberFormat = new Intl.NumberFormat("id-ID");
 export const STUDENT_NAV_GROUPS: NavGroup[] = [
   {
     items: [
-      { href: STUDENT_HOME_PATH, label: "Portal Mahasiswa", Icon: GraduationCap },
+      { href: STUDENT_HOME_PATH, label: "Beranda", Icon: House },
+      { href: STUDENT_APPLICATION_PATH, label: "Pengajuan", Icon: FileText },
       { href: STUDENT_REVISION_PATH, label: "Perbaikan Berkas", Icon: FilePenLine, badgeKey: "revisions" },
     ],
   },

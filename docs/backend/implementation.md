@@ -307,10 +307,23 @@ Migrasi `drizzle/0008_student_application_documents.sql` menambahkan dua tabel b
 
 ### Endpoint, validasi, dan RBAC
 
-- `GET /api/students/me/application`: khusus Mahasiswa profil lengkap (`401` anonim, `403` non-Mahasiswa atau belum onboarding). Mengembalikan periode terbuka (`openPeriods`), penanda `alreadySubmitted`, progres 6 unit, dan metadata berkas pengajuan.
+- `GET /api/students/me/application`: khusus Mahasiswa profil lengkap (`401` anonim, `403` non-Mahasiswa atau belum onboarding). Mengembalikan periode terbuka (`openPeriods`), penanda `alreadySubmitted`, progres 6 unit, dan metadata berkas pengajuan. Untuk Beranda, respons juga berisi `upcomingPeriod` (periode terjadwal terdekat), `closedDrafts` (draf di periode yang tidak terbuka), dan `activities` per pengajuan (lima keputusan atau pengiriman ulang terakhir, tanpa identitas Verifikator).
 - `POST /api/students/me/application`: menerima `multipart/form-data` berisi `periodId`. Berkas diambil dari draf, dan field `file:<unit>:<index>` bersifat opsional untuk menggantikan draf pada item yang sama. Handler memeriksa CSRF `Origin`, kelengkapan item terhadap `requirementsSnapshot` periode aktif, batas 2 MB, serta *magic bytes* berkas. Menolak periode tutup (`409 YUDISIUM_PERIOD_CLOSED`) dan pengajuan ganda pada periode sama (`409 YUDISIUM_APPLICATION_EXISTS`).
 - `GET /api/documents/[documentId]`: mengembalikan berkas biner dengan `Cache-Control: no-store` dan `X-Content-Type-Options: nosniff` menggunakan guard `canAccessDocument` (hanya pemilik Mahasiswa, Verifikator unit/Prodi terkait, atau Admin; `403` untuk pihak lain).
-- UI Portal Mahasiswa (`src/components/dashboard/student-application-workspace.tsx` pada `src/app/dashboard/mahasiswa/page.tsx`) menyajikan formulir unggah berkas per 6 unit, status periode tutup, dialog konfirmasi kirim, serta ringkasan status 6 unit dan tautan berkas tersimpan.
+- UI Portal Mahasiswa (`src/components/dashboard/student-application-workspace.tsx` pada `src/app/dashboard/mahasiswa/pengajuan/page.tsx`) menyajikan formulir unggah berkas per 6 unit, status periode tutup, dialog konfirmasi kirim, serta ringkasan status 6 unit dan tautan berkas tersimpan.
+
+### Beranda Mahasiswa
+
+`/dashboard/mahasiswa` menampilkan satu langkah berikutnya. Penentunya `studentNextStep` di `src/lib/student-home.ts`, dan kondisi pertama yang cocok dipakai:
+
+1. `perbaiki`: ada penolakan dan periodenya terbuka.
+2. `menunggu`: masih ada unit yang memeriksa, tanpa penolakan.
+3. `selesai`: enam unit menyetujui. Mahasiswa tidak diarahkan ke periode baru.
+4. `kirim`, `lanjutkan`, atau `mulai`: ada periode terbuka yang belum diajukan. Periode dengan draf terbanyak didahulukan, lalu tenggat terdekat.
+5. `perbaikan-ditutup`: ada penolakan, tetapi periodenya sudah ditutup.
+6. `tanpa-periode`: tidak ada yang bisa dilakukan. Jadwal berikutnya tampil bila ada.
+
+Status keseluruhan tetap berasal dari `deriveApplicationProgress`, sama dengan halaman Pengajuan dan portal Admin. Sisa hari mengikuti tanggal WIB, sedangkan lama menunggu dihitung dalam hari penuh seperti antrean Verifikator. Data dimuat ulang saat Mahasiswa kembali ke tab.
 
 ### Draf berkas
 

@@ -20,6 +20,7 @@ const pdf = (label: string) => new Uint8Array(Buffer.from(`%PDF-1.7\n${label}\n`
 export async function studentRevisionCases(db: Database, config: AuthConfig, client: Client) {
   const routes = createAuthMetaRoutes(db, config);
   const periodId = "us08-period";
+  const upcomingIds = ["us13-far", "us13-near", "us13-inactive"];
   const emails = ["us08-owner@example.test", "us08-peer@example.test"];
 
   async function call(handler: keyof typeof routes, method: string, path: string, status: number, session?: string[], body?: BodyInit, headers: Record<string, string> = {}, contract = path) {
@@ -195,6 +196,38 @@ export async function studentRevisionCases(db: Database, config: AuthConfig, cli
     assert.deepEqual(final.documents.map(({ id, version }) => [id, version]), [[first.id, 2], [third.id, 3], [original.get("akademik:0"), 1]]);
     assert.equal(final.units.find((review) => review.unit === "perpustakaan")!.revisionCount, 2);
 
+    // Beranda gets the latest history without the verifier's identity, and only the student's own.
+    assert.deepEqual(final.activities.map(({ unit, eventType }) => [unit, eventType]), [
+      ["perpustakaan", "resubmitted"], ["perpustakaan", "rejected"], ["perpustakaan", "resubmitted"], ["akademik", "approved"], ["perpustakaan", "rejected"],
+    ]);
+    assert.ok(final.activities.every((activity) => Object.keys(activity).sort().join() === "createdAt,eventType,id,unit"));
+    const extra = Array.from({ length: 3 }, (_, index) => ({
+      id: `us13-extra-${index}`, applicationId, unit: "keuangan" as const, eventType: "approved" as const, decisionStatus: "disetujui" as const,
+      actorName: "Petugas", actorRole: "verifikator" as const, createdAt: new Date(Date.now() + (index + 1) * 60_000),
+    }));
+    await db.insert(events).values(extra);
+    const latest = (await current(owner)).activities;
+    assert.equal(latest.length, 5);
+    assert.deepEqual(latest.slice(0, 3).map(({ id }) => id), ["us13-extra-2", "us13-extra-1", "us13-extra-0"]);
+
+    // The peer never sent an application. Their draft counts only while the period is not open.
+    const peerOverview = async () => (await (await call("studentApplicationOverview", "GET", "/api/students/me/application", 200, peer.session)).json()).data as StudentApplicationOverview;
+    assert.deepEqual((await peerOverview()).applications, []);
+    assert.equal((await peerOverview()).closedDrafts.some((entry) => entry.periodId === periodId), false);
+    const [far, near] = [40, 20].map((days) => new Date(Date.now() + days * 86_400_000));
+    await db.insert(periods).values([
+      { id: upcomingIds[0], code: "US13-JAUH", name: "US-13 Jauh", isActive: true, startsAt: far },
+      { id: upcomingIds[1], code: "US13-DEKAT", name: "US-13 Dekat", isActive: true, startsAt: near },
+      { id: upcomingIds[2], code: "US13-MATI", name: "US-13 Tidak aktif", isActive: false, startsAt: new Date(Date.now() + 86_400_000) },
+    ]);
+    await db.update(periods).set({ isActive: false }).where(eq(periods.id, periodId));
+    const closed = await peerOverview();
+    assert.deepEqual(closed.closedDrafts.find((entry) => entry.periodId === periodId), { periodId, periodName: "US-08 QA", fileCount: 1 });
+    assert.deepEqual(closed.upcomingPeriod, { id: upcomingIds[1], code: "US13-DEKAT", name: "US-13 Dekat", startsAt: near.toISOString(), endsAt: null });
+    await db.update(periods).set({ isActive: true }).where(eq(periods.id, periodId));
+    const reopened = await peerOverview();
+    assert.equal(reopened.openPeriods.find((entry) => entry.id === periodId)?.drafts.length, 1, "The old draft can be continued");
+
     // The database itself refuses a second current file.
     await assert.rejects(db.insert(documents).values({
       id: "us08-duplicate", applicationId, unit: "perpustakaan", requirementIndex: 0, requirementName: "x", fileName: "x.pdf",
@@ -202,7 +235,7 @@ export async function studentRevisionCases(db: Database, config: AuthConfig, cli
     }));
   } finally {
     await db.delete(applications).where(eq(applications.periodId, periodId));
-    await db.delete(periods).where(eq(periods.id, periodId));
+    await db.delete(periods).where(inArray(periods.id, [periodId, ...upcomingIds]));
   }
 
   async function ownerId() {

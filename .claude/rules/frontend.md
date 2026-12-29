@@ -18,7 +18,7 @@ paths:
 | Portal | Shell | Komponen utama |
 |---|---|---|
 | Admin | `dashboard/admin-workspace.tsx` → `dashboard-shell.tsx` | `admin/admin-dashboard.tsx`, `applications-table.tsx`, `users-table.tsx`, `yudisium-periods.tsx`, `yudisium-requirements.tsx` |
-| Mahasiswa | `dashboard/portal-shell.tsx` (di layout) | `dashboard/student-application-workspace.tsx`, `student-revision-workspace.tsx` (menu Perbaikan), hook bersama `use-draft-uploads.ts` dan `use-student-overview.ts`, `requirement-uploads.tsx` (antrean unggah di `src/lib/draft-uploader.ts`), `student-yudisium-availability.tsx` |
+| Mahasiswa | `dashboard/portal-shell.tsx` (di layout) | `dashboard/student-home.tsx` (Beranda, langkahnya dari `studentNextStep` di `src/lib/student-home.ts`), `student-application-workspace.tsx` (menu Pengajuan), `student-revision-workspace.tsx` (menu Perbaikan), hook bersama `use-draft-uploads.ts` dan `use-student-overview.ts`, `requirement-uploads.tsx` (antrean unggah di `src/lib/draft-uploader.ts`), `student-yudisium-availability.tsx` |
 | Verifikator | `dashboard-shell.tsx` | `dashboard/verifier-unit-checklist.tsx`, `verifier-queue.tsx`, `verifier-decision-dialog.tsx`, `verifier-document-preview.tsx` |
 | Semua peran | `dashboard-shell.tsx` | `settings/settings-workspace.tsx` di `/dashboard/settings?bagian=…`. Data akun lewat `useAccount()`, preferensi browser lewat `useDashboardPreferences()` |
 

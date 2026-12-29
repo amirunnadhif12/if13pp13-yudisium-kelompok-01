@@ -1,6 +1,7 @@
 import {
   deriveApplicationProgress,
   type ApplicationProgressSummary,
+  type ApplicationVerificationEventType,
   type UnitReviewState,
 } from "./admin-applications";
 import { VERIFIER_UNITS, type VerifierUnit } from "./auth-types";
@@ -71,6 +72,24 @@ export interface StudentOpenPeriod {
   drafts: StudentDraftDocument[];
 }
 
+/** The next period with an opening date that has not come yet. */
+export type StudentUpcomingPeriod = Pick<StudentOpenPeriod, "id" | "code" | "name" | "endsAt"> & { startsAt: string };
+
+/** Files uploaded for a period that is not open and that were never sent. */
+export interface StudentClosedDrafts {
+  periodId: string;
+  periodName: string;
+  fileCount: number;
+}
+
+/** A decision or a resend. Who decided and their email stay out. */
+export interface StudentApplicationActivity {
+  id: string;
+  unit: VerifierUnit;
+  eventType: ApplicationVerificationEventType;
+  createdAt: string;
+}
+
 export interface StudentSubmittedApplication {
   id: string;
   periodId: string;
@@ -86,11 +105,15 @@ export interface StudentSubmittedApplication {
   units: UnitReviewState[];
   documents: StudentApplicationDocument[];
   rejectedRequirements: StudentRejectedRequirement[];
+  /** The latest five, newest first. */
+  activities: StudentApplicationActivity[];
 }
 
 export interface StudentApplicationOverview {
   isOpen: boolean;
   openPeriods: StudentOpenPeriod[];
+  upcomingPeriod: StudentUpcomingPeriod | null;
+  closedDrafts: StudentClosedDrafts[];
   applications: StudentSubmittedApplication[];
 }
 

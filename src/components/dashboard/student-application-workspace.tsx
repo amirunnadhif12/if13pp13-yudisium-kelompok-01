@@ -67,7 +67,8 @@ function SubmissionFormCard({
     () => openPeriods.filter((period) => !period.alreadySubmitted),
     [openPeriods]
   );
-  const [selectedPeriodId, setSelectedPeriodId] = useState("");
+  // Beranda links to the period it named. This card only renders in the browser, after loading.
+  const [selectedPeriodId, setSelectedPeriodId] = useState(() => new URLSearchParams(location.search).get("periode") ?? "");
   const activePeriod =
     eligiblePeriods.find((item) => item.id === selectedPeriodId) ??
     eligiblePeriods[0];
