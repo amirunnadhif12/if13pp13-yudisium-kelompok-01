@@ -1,5 +1,5 @@
-# Label dan folder yang memicunya. Dipakai oleh workflows/label-pr.yml.
-frontend:
+# Label dan folder yang memicunya. Warna dan deskripsinya ada di workflows/label-pr.yml.
+area/frontend:
   - changed-files:
       - any-glob-to-any-file:
           - src/components/**
@@ -8,33 +8,33 @@ frontend:
           - src/app/**/*.css
           - public/**
 
-backend:
+area/backend:
   - changed-files:
       - any-glob-to-any-file:
           - src/server/**
           - src/app/api/**
 
-database:
+area/database:
   - changed-files:
       - any-glob-to-any-file:
           - drizzle/**
           - src/server/db/schema.ts
 
-pengujian:
+area/tests:
   - changed-files:
       - any-glob-to-any-file: tests/**
 
-documentation:
+area/docs:
   - changed-files:
       - any-glob-to-any-file:
           - docs/**
           - "*.md"
 
-ci:
+area/ci:
   - changed-files:
       - any-glob-to-any-file: .github/**
 
-paket:
+area/deps:
   - changed-files:
       - any-glob-to-any-file:
           - package.json

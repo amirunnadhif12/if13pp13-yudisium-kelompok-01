@@ -27,6 +27,9 @@ jobs:
           cache: npm
       - name: Pasang paket
         run: npm ci
+      # Tipe rute seperti LayoutProps dibuat Next.js dan tidak ada di checkout yang bersih.
+      - name: Buat tipe rute
+        run: npx next typegen
       - name: Periksa tipe
         run: npm run typecheck
       - name: Lint

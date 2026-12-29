@@ -21,28 +21,40 @@ jobs:
     if: github.event.pull_request.user.login != 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
     steps:
+      - name: Siapkan label
+        run: |
+          label() { gh label create "$1" --repo "$REPO" --color "$2" --description "$3" --force; }
+          label area/frontend 1d76db "Tampilan dan komponen"
+          label area/backend 1d76db "API dan logika server"
+          label area/database 1d76db "Skema dan migrasi database"
+          label area/tests 1d76db "Tes otomatis"
+          label area/docs 1d76db "Dokumentasi"
+          label area/ci 1d76db "GitHub Actions dan Dependabot"
+          label area/deps 1d76db "Paket npm"
+          label size/S 6e7781 "Kurang dari 200 baris berubah, tanpa file otomatis"
+          label size/M 6e7781 "200-999 baris berubah, tanpa file otomatis"
+          label size/L 6e7781 "1.000 baris berubah atau lebih, tanpa file otomatis"
       - name: Label menurut folder
         uses: actions/labeler@v7
         with:
           sync-labels: true
       - name: Label menurut ukuran
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
         run: |
           # File yang dibuat otomatis tidak dihitung.
           total=$(gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" \
             --jq '.[] | select(.filename | test("^(package-lock\\.json|drizzle/meta/.*)$") | not) | .changes' \
             | awk '{ jumlah += $1 } END { print jumlah + 0 }')
-          if [ "$total" -lt 200 ]; then ukuran=kecil; warna=2da44e
-          elif [ "$total" -lt 1000 ]; then ukuran=sedang; warna=bf8700
-          else ukuran=besar; warna=cf222e; fi
-          echo "$total baris berubah: $ukuran"
+          if [ "$total" -lt 200 ]; then ukuran=S
+          elif [ "$total" -lt 1000 ]; then ukuran=M
+          else ukuran=L; fi
+          echo "$total baris berubah: size/$ukuran"
 
-          gh label create "ukuran: $ukuran" --repo "$REPO" --color "$warna" --force
-          for lama in kecil sedang besar; do
-            [ "$lama" = "$ukuran" ] || gh api -X DELETE "repos/$REPO/issues/$PR/labels/ukuran:%20$lama" --silent 2>/dev/null || true
+          for lama in S M L; do
+            [ "$lama" = "$ukuran" ] || gh api -X DELETE "repos/$REPO/issues/$PR/labels/size%2F$lama" --silent 2>/dev/null || true
           done
-          gh api -X POST "repos/$REPO/issues/$PR/labels" -f "labels[]=ukuran: $ukuran" --silent
+          gh api -X POST "repos/$REPO/issues/$PR/labels" -f "labels[]=size/$ukuran" --silent
