@@ -62,7 +62,7 @@ import {
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Spinner } from "@/components/ui/spinner";
 import { ToastSlot, useToast } from "@/components/ui/toast";
-import { STUDENT_HOME_PATH, STUDENT_REVISION_PATH } from "./student-paths";
+import { STUDENT_HOME_PATH, STUDENT_REVISION_PATH } from "@/lib/student-paths";
 import { WorkspaceButton, WorkspaceTooltip } from "./workspace-controls";
 
 export type Theme = "light" | "dark" | "system";

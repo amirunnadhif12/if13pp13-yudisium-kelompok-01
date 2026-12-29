@@ -48,6 +48,7 @@ paths:
 - `yudisium_applications.requirementsSnapshot` menyalin persyaratan periode saat pengajuan dikirim. Pakai snapshot, bukan persyaratan periode terkini. Item dirujuk lewat `requirementIndex`.
 - `application_unit_reviews`: keputusan unit. `application_requirement_reviews`: penilaian per item, tidak otomatis mengubah keputusan unit.
 - Keputusan harus lewat `recordVerifierDecision` (`verification-history.ts`). Setuju butuh semua item disetujui, tolak butuh minimal satu item ditolak dan alasan. Pengajuan yang selesai terkunci.
+- Email hasil pemeriksaan: `scheduleResultEmail` (`src/server/yudisium/result-email.ts`), dijadwalkan dengan `after()` setelah transaksi. Hanya untuk penolakan unit dan persetujuan keenam. Domain cadangan seperti `.test` dilewati.
 - `application_verification_events` append-only: tambah baris, jangan ubah.
 - Status keseluruhan dihitung `deriveApplicationProgress` di `src/lib/admin-applications.ts`.
 - Isi berkas dan foto profil ada di bucket privat Supabase, lewat `src/server/storage`. Database hanya menyimpan metadata. Kunci: `berkas/{id}` dan `foto-profil/{userId}/{waktu}`. PDF/JPG/PNG, maksimal 2 MB.

@@ -22,7 +22,7 @@ import {
   BulkUpload,
   RequirementUploadRow,
 } from "@/components/dashboard/requirement-uploads";
-import { STUDENT_REVISION_PATH, revisionUnitId } from "@/components/dashboard/student-paths";
+import { STUDENT_REVISION_PATH, revisionUnitId } from "@/lib/student-paths";
 import { formatWib } from "@/lib/format-wib";
 import { SubmitConfirmDialog } from "@/components/dashboard/submit-confirm-dialog";
 import { useDraftUploads } from "@/components/dashboard/use-draft-uploads";

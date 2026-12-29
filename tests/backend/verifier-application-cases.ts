@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { and, eq, inArray, sql } from "drizzle-orm";
+import type { VerificationResult } from "../../src/server/auth/email-delivery";
 import type { AuthConfig } from "../../src/server/auth/config";
 import { verifierUnits } from "../../src/server/auth/policy";
 import { createAuthMetaRoutes } from "../../src/server/auth/routes";
@@ -11,7 +12,20 @@ import { assertContract } from "./api-contract";
 import { cookies, origin, staff, students, userByEmail } from "./fixture";
 
 export async function verifierApplicationCases(db: Database, config: AuthConfig) {
-  const routes = createAuthMetaRoutes(db, config);
+  const emails: { email: string; result: VerificationResult }[] = [];
+  const deliveries: Promise<void>[] = [];
+  const bounces = "qa-bounce@student.uisi.ac.id";
+  const routes = createAuthMetaRoutes(db, config, {
+    sender: async (email, result) => {
+      if (email === bounces) throw new Error("Test SMTP unavailable");
+      emails.push({ email, result });
+    },
+    schedule: (task) => { deliveries.push(task()); },
+  });
+  const sentTo = async (email: string) => {
+    await Promise.all(deliveries);
+    return emails.filter((item) => item.email === email).map((item) => item.result);
+  };
   const auth = createSessionService(db, config);
   async function session(email: string) {
     const user = await userByEmail(db, email);
@@ -59,7 +73,7 @@ export async function verifierApplicationCases(db: Database, config: AuthConfig)
   try {
     await db.insert(periods).values({ id: period, code: "US07-QA", name: "US-07 QA", isActive: true, startsAt: new Date() });
     await db.insert(users).values(studentIds.map((id, index) => ({
-      id, email: id + "@example.test", name: ["QA %_", "QA Revisi", "QA Lulus", "QA Prodi Lain", "QA Tanpa Unit"][index],
+      id, email: id === pending + "-student" ? "qa-pending@student.uisi.ac.id" : id === approved + "-student" ? bounces : id + "@example.test", name: ["QA %_", "QA Revisi", "QA Lulus", "QA Prodi Lain", "QA Tanpa Unit"][index],
       role: "mahasiswa" as const, nim: String(3891000100 + index), studyProgramCode: index === 3 ? "SI" : "IF",
     })));
     const requirement = { name: "Surat QA", instructions: "Berkas pengujian" };
@@ -172,11 +186,14 @@ export async function verifierApplicationCases(db: Database, config: AuthConfig)
     await decide(409, perpus, pending, "disetujui");
     await decide(409, perpus, pending, "ditolak");
     await reviewItem(200, perpus, pending, "disetujui");
+    assert.deepEqual(await sentTo("qa-pending@student.uisi.ac.id"), [], "Reviewing one requirement never sends an email");
 
     await reviewItem(200, perpus, approved, "ditolak", "  Tidak jelas  ");
     assert.equal((await detail(200, perpus, approved)).data.hasUncommittedReviewChanges, true);
     const corrected = (await decide(200, perpus, approved, "ditolak")).data;
     assert.equal(corrected.reason, "Surat QA: Tidak jelas");
+    await Promise.all(deliveries);
+    assert.equal(deliveries.length, 1);
     assert.equal((await detail(200, perpus, approved)).data.hasUncommittedReviewChanges, false);
     await reviewItem(200, perpus, approved, "ditolak", "Revisi lain");
     assert.equal((await detail(200, perpus, approved)).data.hasUncommittedReviewChanges, false);
@@ -218,6 +235,7 @@ export async function verifierApplicationCases(db: Database, config: AuthConfig)
       assert.equal(approval.unitProgress.approvedUnitsCount, index + 2);
       assert.equal(approval.completedAt, null);
     }
+    assert.deepEqual(await sentTo("qa-pending@student.uisi.ac.id"), [], "An approval before the sixth sends no email");
     const last = byUnit.get(verifierUnits.at(-1)!)!;
     const finalReject = (await decide(200, last, pending, "ditolak", "  Berkas kurang jelas  ")).data;
     assert.equal(finalReject.reason, "Berkas kurang jelas");
@@ -236,12 +254,22 @@ export async function verifierApplicationCases(db: Database, config: AuthConfig)
     const dashboard = () => adminGet("adminDashboard", "/api/admin/dashboard", { periodId: period });
     const before = await dashboard();
     assert.equal(before.statistics.ditolak, 2);
+    const [rejection, ...others] = await sentTo("qa-pending@student.uisi.ac.id");
+    assert.equal(others.length, 0);
+    assert.ok(rejection.kind === "rejected");
+    assert.equal(rejection.unit, verifierUnits.at(-1));
+    assert.equal(rejection.reason, "Berkas kurang jelas");
+    assert.equal(rejection.periodName, "US-07 QA");
+    assert.equal(rejection.url.href, origin + "/dashboard/mahasiswa/perbaikan#perbaikan-" + pending + "-" + verifierUnits.at(-1));
     const finalApprove = (await decide(200, last, pending, "disetujui")).data;
     assert.equal(finalApprove.overallCompleted, true);
     assert.deepEqual(finalApprove.unitProgress, { approvedUnitsCount: 6, totalUnits: 6 });
     assert.equal(finalApprove.completedAt, finalApprove.decidedAt);
     await decide(409, last, pending, "disetujui");
     await decide(409, last, pending, "ditolak", "Koreksi setelah selesai");
+    const received = await sentTo("qa-pending@student.uisi.ac.id");
+    assert.deepEqual(received.map((result) => result.kind), ["rejected", "completed"]);
+    assert.equal(received[1].url.href, origin + "/dashboard/mahasiswa");
     const locked = (await detail(200, last)).data;
     assert.equal(locked.application.completedAt, finalApprove.completedAt);
     assert.deepEqual(locked.capabilities, { canApprove: false, canReject: false, lockReason: "completed", approveBlockReason: null, rejectBlockReason: null });
@@ -262,6 +290,8 @@ export async function verifierApplicationCases(db: Database, config: AuthConfig)
     await reviewItem(200, perpus, resubmitId, "disetujui");
     await reviewItem(200, perpus, resubmitId, "ditolak", "Perbaiki", 1);
     await decide(200, perpus, resubmitId, "ditolak");
+    await Promise.all(deliveries);
+    assert.ok(emails.every(({ email }) => email === "qa-pending@student.uisi.ac.id"), "Reserved test addresses are skipped");
     const previousItems = await db.select().from(itemReviews).where(eq(itemReviews.applicationId, resubmitId));
     const approvedItem = previousItems.find((item) => item.requirementIndex === 0)!;
     await db.insert(applicationDraftDocuments).values({

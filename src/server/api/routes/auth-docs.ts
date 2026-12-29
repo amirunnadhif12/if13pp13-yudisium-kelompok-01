@@ -643,7 +643,7 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
   registry.registerPath(createRoute({
     method: "post", path: "/verifiers/applications/decision", operationId: "recordVerifierApplicationDecision",
     tags: ["Pengajuan Verifikator"], summary: "Setujui atau tolak pengajuan untuk unit penugasan",
-    description: "Alasan penolakan opsional bila terdapat persyaratan ditolak dan otomatis dirangkai (maksimal 500 karakter); wajib untuk unit tanpa persyaratan. Ringkasan melebihi 500 karakter menghasilkan 422. Keputusan identik, pengajuan selesai, atau persyaratan yang belum memenuhi syarat menghasilkan 409.",
+    description: "Alasan penolakan opsional bila terdapat persyaratan ditolak dan otomatis dirangkai (maksimal 500 karakter); wajib untuk unit tanpa persyaratan. Ringkasan melebihi 500 karakter menghasilkan 422. Keputusan identik, pengajuan selesai, atau persyaratan yang belum memenuhi syarat menghasilkan 409. Setelah keputusan tersimpan, mahasiswa menerima email bila unit menolak atau keenam unit sudah menyetujui. Kegagalan email tidak membatalkan keputusan.",
     parameters: [originParameter], security: [session], request: request(verifierDecisionInput),
     responses: {
       ...verifierReadErrors,
