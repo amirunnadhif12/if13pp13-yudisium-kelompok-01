@@ -1,0 +1,36 @@
+# Pembaruan rutin, sebulan sekali. Perbaikan celah keamanan diaktifkan terpisah di Settings dan tidak menunggu jadwal ini.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+      time: "08:00"
+      timezone: Asia/Jakarta
+    open-pull-requests-limit: 3
+    # Judulnya menjadi "chore(deps): …", sesuai format judul PR tim.
+    commit-message:
+      prefix: chore
+      include: scope
+    # Semua pembaruan kecil masuk satu PR.
+    groups:
+      pembaruan-kecil:
+        applies-to: version-updates
+        update-types: [minor, patch]
+    # Versi besar sering mengubah cara pakai, jadi dinaikkan manual setelah proyek selesai.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+      time: "08:00"
+      timezone: Asia/Jakarta
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      github-actions:
+        patterns: ["*"]
