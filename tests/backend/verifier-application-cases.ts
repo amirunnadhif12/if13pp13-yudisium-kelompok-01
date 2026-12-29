@@ -5,7 +5,7 @@ import { verifierUnits } from "../../src/server/auth/policy";
 import { createAuthMetaRoutes } from "../../src/server/auth/routes";
 import { createSessionService } from "../../src/server/auth/session";
 import type { Database } from "../../src/server/db";
-import { applicationDocuments, applicationRequirementReviews as itemReviews, applicationVerificationEvents as events, applicationUnitReviews as reviews, users, yudisiumApplications as applications, yudisiumPeriods as periods } from "../../src/server/db/schema";
+import { applicationDocuments, applicationDraftDocuments, applicationRequirementReviews as itemReviews, applicationVerificationEvents as events, applicationUnitReviews as reviews, users, yudisiumApplications as applications, yudisiumPeriods as periods } from "../../src/server/db/schema";
 import { recordStudentResubmission } from "../../src/server/yudisium/verification-history";
 import { assertContract } from "./api-contract";
 import { cookies, origin, staff, students, userByEmail } from "./fixture";
@@ -264,6 +264,10 @@ export async function verifierApplicationCases(db: Database, config: AuthConfig)
     await decide(200, perpus, resubmitId, "ditolak");
     const previousItems = await db.select().from(itemReviews).where(eq(itemReviews.applicationId, resubmitId));
     const approvedItem = previousItems.find((item) => item.requirementIndex === 0)!;
+    await db.insert(applicationDraftDocuments).values({
+      id: resubmitId + "-draft", studentId: hybridStudents[0], periodId: period, unit: "perpustakaan", requirementIndex: 1,
+      requirementName: "Surat kedua", fileName: "baru.pdf", mimeType: "application/pdf", sizeBytes: 12, content: Buffer.from("%PDF-1.7 baru".slice(0, 12)),
+    });
     await recordStudentResubmission(db, { applicationId: resubmitId, unit: "perpustakaan", studentId: hybridStudents[0] });
     const afterResubmit = await db.select().from(itemReviews).where(eq(itemReviews.applicationId, resubmitId));
     const kept = afterResubmit.find((item) => item.requirementIndex === 0)!;

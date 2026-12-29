@@ -2,7 +2,7 @@
 
 import { CircleAlert, CircleCheck, Eye, RotateCw, Trash2, Undo2, Upload, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useId, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState, type ReactNode } from "react";
 import { documentTypeLabel, DocumentThumbnail } from "@/components/dashboard/document-thumbnail";
 import { useFileDrop, type DraggedFiles } from "@/components/dashboard/file-drop";
 import { WorkspaceButton as Button, WorkspaceCombobox } from "@/components/dashboard/workspace-controls";
@@ -67,7 +67,7 @@ const swap = {
   transition: { duration: 0.18, ease: [0.22, 1, 0.36, 1] },
 } as const;
 
-export function RequirementUploadRow({ slot, task, draft, draftFile, dragging, missing, disabled, removed, removeError, onFiles, onRetry, onCancel, onRemove, onUndo, onPreview }: {
+export function RequirementUploadRow({ slot, task, draft, draftFile, dragging, missing, disabled, removed, removeError, rejection, missingText = "Berkas ini belum diunggah.", onFiles, onRetry, onCancel, onRemove, onUndo, onPreview }: {
   slot: RequirementSlot;
   task: UploadTask | undefined;
   draft: StudentDraftDocument | undefined;
@@ -78,6 +78,9 @@ export function RequirementUploadRow({ slot, task, draft, draftFile, dragging, m
   /** Just deleted here. It can still be brought back for a few seconds. */
   removed: StudentDraftDocument | undefined;
   removeError: string | undefined;
+  /** Why the previous file was rejected. Shown above the upload so both are read together. */
+  rejection?: ReactNode;
+  missingText?: string;
   onFiles: (key: string, files: File[]) => void;
   onRetry: (key: string) => void;
   onCancel: (key: string) => void;
@@ -102,6 +105,7 @@ export function RequirementUploadRow({ slot, task, draft, draftFile, dragging, m
         <label htmlFor={inputId} className="block text-sm leading-5 font-medium wrap-anywhere">{slot.name}</label>
         <p className="text-sm leading-5 whitespace-pre-line text-muted-foreground wrap-anywhere">{slot.instructions}</p>
       </div>
+      {rejection}
       <input ref={inputRef} id={inputId} type="file" accept={STUDENT_DOCUMENT_ACCEPT} disabled={disabled} tabIndex={-1} className="sr-only"
         onChange={(event) => {
           const files = Array.from(event.target.files ?? []);
@@ -162,7 +166,7 @@ export function RequirementUploadRow({ slot, task, draft, draftFile, dragging, m
             {/* The delete button has just gone, so keyboard focus moves to its opposite. */}
             <Button small variant="outline" autoFocus disabled={disabled} aria-label={`Urungkan penghapusan ${removed.fileName}`} onClick={() => onUndo(slot.key)}><Undo2 aria-hidden />Urungkan</Button>
           </span>}
-          {missing && <span className="flex w-full items-center gap-2 text-sm text-rejected-text"><CircleAlert className="size-4 shrink-0" aria-hidden />Berkas ini belum diunggah.</span>}
+          {missing && <span className="flex w-full items-center gap-2 text-sm text-rejected-text"><CircleAlert className="size-4 shrink-0" aria-hidden />{missingText}</span>}
         </motion.div>
       )}</AnimatePresence>}
 

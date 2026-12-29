@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
+import { userAvatarUrl } from "../../lib/account-settings";
 import { APPLICATION_UNIT_STATUSES, APPLICATION_VERIFICATION_EVENT_TYPES } from "../../lib/admin-applications";
 import { STUDENT_DOCUMENT_ALLOWED_MIME_TYPES } from "../../lib/student-applications";
 import { SORT_DIRECTIONS, VERIFIER_QUEUE_SORT_FIELDS } from "../../lib/table-sort";
 import type { Database } from "../db";
-import { applicationRequirementReviews as itemReviews, applicationDocuments as documents, applicationUnitReviews as reviews, applicationVerificationEvents as events, users, yudisiumApplications as applications, yudisiumPeriods as periods } from "../db/schema";
+import { applicationRequirementReviews as itemReviews, applicationDocuments as documents, applicationUnitReviews as reviews, applicationVerificationEvents as events, userProfiles, users, yudisiumApplications as applications, yudisiumPeriods as periods } from "../db/schema";
 import { isYudisiumPeriodOpen } from "../yudisium/period-status";
 import { recordVerifierDecision } from "../yudisium/verification-history";
 import type { AuthConfig } from "./config";
@@ -56,7 +57,7 @@ function reviewState(total: number, unitStatus: z.infer<typeof status>, _decided
   return { checklistReviews, itemReviewSummary: summary, hasUncommittedReviewChanges, capabilities: { canApprove: !completedAt && unitStatus !== "disetujui" && !approveBlockReason, canReject: !completedAt && unitStatus !== "ditolak" && !rejectBlockReason, lockReason: completedAt ? "completed" as const : null, approveBlockReason, rejectBlockReason } };
 }
 
-const student = z.strictObject({ name: z.string(), nim: z.string().nullable(), studyProgramCode: z.string().nullable() });
+const student = z.strictObject({ name: z.string(), avatarUrl: z.string().nullable(), nim: z.string().nullable(), studyProgramCode: z.string().nullable() });
 export const verifierApplicationsResponse = z.strictObject({
   scope: z.strictObject({ unit: z.enum(verifierUnits), studyProgramCode: z.string().optional() }),
   summary: z.strictObject({ total: count, menunggu: count, disetujui: count, ditolak: count }),
@@ -155,7 +156,7 @@ export function createVerifierApplicationRoutes(db: Database, config: AuthConfig
       const sortFields = {
         student: sql`lower(${users.name})`,
         period: sql`lower(${periods.name})`,
-        files: sql`(select count(*) from ${documents} where ${documents.applicationId} = ${applications.id} and ${documents.unit} = ${scope.unit})::numeric / nullif(${requiredFiles}, 0)`,
+        files: sql`(select count(*) from ${documents} where ${documents.applicationId} = ${applications.id} and ${documents.unit} = ${scope.unit} and ${documents.supersededAt} is null)::numeric / nullif(${requiredFiles}, 0)`,
         status: sql`array_position(array['menunggu', 'disetujui', 'ditolak'], ${reviews.status})`,
         waitingDays: verifierWaitingDays,
       };
@@ -164,23 +165,25 @@ export function createVerifierApplicationRoutes(db: Database, config: AuthConfig
         : sql`case when ${reviews.status} = 'menunggu' then 0 else 1 end`;
       const rows = await db.select({
         applicationId: applications.id, submittedAt: applications.submittedAt,
-        student: { name: users.name, nim: users.nim, studyProgramCode: users.studyProgramCode },
+        student: { id: users.id, name: users.name, nim: users.nim, studyProgramCode: users.studyProgramCode },
+        avatarUpdatedAt: userProfiles.avatarUpdatedAt,
         period: { id: periods.id, name: periods.name },
         status: reviews.status, waitingDays: verifierWaitingDays,
         requiredFilesCount: requiredFiles,
       }).from(applications).innerJoin(users, eq(users.id, applications.studentId))
         .innerJoin(reviews, unitReview).innerJoin(periods, eq(periods.id, applications.periodId))
+        .leftJoin(userProfiles, eq(userProfiles.userId, users.id))
         .where(and(base, filters))
         .orderBy(order, applications.submittedAt, applications.id)
         .limit(pageSize).offset((page - 1) * pageSize);
 
       const files = rows.length ? await db.select({
         applicationId: documents.applicationId, count: sql<number>`count(*)`.mapWith(Number),
-      }).from(documents).where(and(eq(documents.unit, scope.unit), inArray(documents.applicationId, rows.map((row) => row.applicationId))))
+      }).from(documents).where(and(eq(documents.unit, scope.unit), isNull(documents.supersededAt), inArray(documents.applicationId, rows.map((row) => row.applicationId))))
         .groupBy(documents.applicationId) : [];
       const uploaded = new Map(files.map((file) => [file.applicationId, file.count]));
-      const items = rows.map((row) => ({
-        ...row, submittedAt: row.submittedAt.toISOString(),
+      const items = rows.map(({ avatarUpdatedAt, student: { id, ...identity }, ...row }) => ({
+        ...row, student: { ...identity, avatarUrl: userAvatarUrl(id, avatarUpdatedAt) }, submittedAt: row.submittedAt.toISOString(),
         uploadedFilesCount: uploaded.get(row.applicationId) ?? 0,
         verified: row.status !== "menunggu",
         actionStatus: row.status === "menunggu" ? "belum_diverifikasi" : "sudah_diverifikasi",
@@ -205,7 +208,7 @@ export function createVerifierApplicationRoutes(db: Database, config: AuthConfig
           unitStatus: row.status, waitingDays: row.calendarWaitingDays, decidedAt: row.decidedAt?.toISOString() ?? null,
           decidedByName: row.reviewerName, note: row.note,
         },
-        student: { name: row.student, nim: row.nim, studyProgramCode: row.program },
+        student: { name: row.student, avatarUrl: userAvatarUrl(row.studentId, row.avatarUpdatedAt), nim: row.nim, studyProgramCode: row.program },
         checklist: items.map((original, requirementIndex) => {
           const item = { ...original, requirementIndex, review: state.checklistReviews[requirementIndex] };
           if (!item.document) return item;

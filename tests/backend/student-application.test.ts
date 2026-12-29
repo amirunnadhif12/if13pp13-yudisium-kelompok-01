@@ -193,6 +193,8 @@ test("student application & document OpenAPI contracts validate overview, submis
     periodId: "period-1",
     periodCode: "2026-GASAL",
     periodName: "Yudisium Gasal 2026/2027",
+    periodEndsAt: null,
+    canRevise: true,
     submittedAt: "2026-12-20T12:00:00.000Z",
     completedAt: null,
     requirementsSnapshot: {
@@ -218,8 +220,10 @@ test("student application & document OpenAPI contracts validate overview, submis
         mimeType: "application/pdf",
         sizeBytes: 1234,
         uploadedAt: "2026-12-20T12:00:00.000Z",
+        version: 1,
       },
     ],
+    rejectedRequirements: [],
   };
 
   await assertContract(

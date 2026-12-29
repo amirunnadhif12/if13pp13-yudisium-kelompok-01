@@ -2,7 +2,7 @@
 
 import { Dialog } from "@animate-ui/react/primitives/base-ui/dialog";
 import { Menu } from "@base-ui/react/menu";
-import { ClipboardList, EllipsisVertical, Info, Plus, Undo2, X } from "lucide-react";
+import { ClipboardList, EllipsisVertical, Plus, Undo2, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Calendar } from "@/components/animate-ui/icons/calendar";
@@ -13,7 +13,6 @@ import { ROW_MOVE_MS } from "@/components/dashboard/micro-motion";
 import { SortField, SortHead } from "@/components/dashboard/table-sort";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { WorkspaceButton, WorkspaceCombobox, WorkspaceField } from "@/components/dashboard/workspace-controls";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Empty, EmptyDescription, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
@@ -305,10 +304,7 @@ export function YudisiumRequirements() {
         </Badge>}
         {canAdd && list.length > 0 && addButton()}
       </div>
-      {current.data.locked && <Alert role="status" className="bg-muted/40">
-        <Info aria-hidden className="mt-1 text-muted-foreground" />
-        <AlertDescription>Persyaratan periode ini tidak dapat diubah.</AlertDescription>
-      </Alert>}
+      {current.data.locked && <DashboardAlert variant="info">Persyaratan periode ini tidak dapat diubah.</DashboardAlert>}
       {saved && <DashboardAlert variant="success">Daftar persyaratan disimpan.</DashboardAlert>}
       {removed && <DashboardAlert variant="success">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">

@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   normalizeDocumentFileName,
   STUDENT_DOCUMENT_MAX_BYTES,
+  type StudentRevisionReceipt,
 } from "../../lib/student-applications";
 import type { Database } from "../db";
 import {
@@ -13,9 +14,10 @@ import {
   submitStudentApplicationWithDocuments,
   type UploadedRequirementFile,
 } from "../yudisium/student-submission";
+import { recordStudentResubmission } from "../yudisium/verification-history";
 import type { AuthConfig } from "./config";
 import { audit, endpoint, HttpError, ok, readInput, responseHeaders } from "./http";
-import { canSubmitApplication } from "./policy";
+import { canSubmitApplication, verifierUnits } from "./policy";
 import { limitRequest } from "./rate-limit";
 import { requireSession } from "./require-session";
 import type { SessionService } from "./session";
@@ -27,6 +29,10 @@ const MAX_SINGLE_UPLOAD_BUFFER_BYTES = 10 * 1024 * 1024;
 const MAX_DRAFT_BODY_BYTES = STUDENT_DOCUMENT_MAX_BYTES + 16 * 1024;
 const DOCUMENT_PATH_PREFIX = "/api/documents/";
 const DRAFT_PATH_PREFIX = "/api/students/me/drafts/";
+export const studentRevisionInput = z.strictObject({
+  applicationId: z.string().trim().min(1).max(128).refine((value) => !value.includes("\0")),
+  unit: z.enum(verifierUnits),
+});
 export const documentQuery = z.strictObject({ download: z.literal("1").optional() });
 
 function extractDocumentId(request: Request, prefix = DOCUMENT_PATH_PREFIX): string {
@@ -233,6 +239,21 @@ export function createStudentApplicationRoutes(
 
       audit("STUDENT_APPLICATION_SUBMITTED", requestId, principal.id);
       return ok(submitted, 201);
+    }),
+
+    submitStudentRevision: endpoint(async (request, requestId) => {
+      const input = await readInput(request, config.origin, studentRevisionInput);
+      const { principal } = await requireSession(auth, request.headers, "mahasiswa");
+      if (!canSubmitApplication(principal, principal.id)) throw new HttpError("FORBIDDEN");
+      await limitRequest(db, config, request.headers, "student-revision", principal.id, 30);
+      const event = await recordStudentResubmission(db, { ...input, studentId: principal.id });
+      audit("STUDENT_REVISION_SUBMITTED", requestId, principal.id);
+      return ok({
+        applicationId: event.applicationId,
+        unit: event.unit,
+        status: "menunggu",
+        resubmittedAt: event.createdAt,
+      } satisfies StudentRevisionReceipt, 201);
     }),
 
     applicationDocument: endpoint(async (request) => {

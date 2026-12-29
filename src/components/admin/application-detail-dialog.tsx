@@ -4,7 +4,8 @@ import { Dialog } from "@animate-ui/react/primitives/base-ui/dialog";
 import { X } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
-import { DashboardAlert } from "@/components/dashboard/dashboard-alert";
+import { DashboardAlert, VerifierNote } from "@/components/dashboard/dashboard-alert";
+import { PersonAvatar } from "@/components/dashboard/person-avatar";
 import { WorkspaceButton as Button } from "@/components/dashboard/workspace-controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { AdminApplicationDetail, AdminApplicationListItem, UnitReviewState } from "@/lib/admin-applications";
@@ -32,12 +33,7 @@ function UnitReviewCard({ review }: { review: UnitReviewState }) {
         <ApplicationStatusBadge status={review.status} unit />
       </header>
       {review.status === "menunggu" && <p className="text-sm leading-5 text-muted-foreground">Menunggu pemeriksaan.</p>}
-      {review.note && (
-        <div className={`space-y-1 rounded-sm px-2 py-2 text-sm leading-5 wrap-anywhere ${review.status === "ditolak" ? "bg-rejected-surface text-rejected-text" : "bg-secondary text-muted-foreground"}`}>
-          <p className="text-xs font-semibold">Catatan verifikator</p>
-          <p className="whitespace-pre-wrap">{review.note}</p>
-        </div>
-      )}
+      {review.note && <VerifierNote status={review.status}>{review.note}</VerifierNote>}
       {(review.decidedAt || review.reviewerName) && (
         <div className="text-sm leading-5 wrap-anywhere text-muted-foreground">
           {review.decidedAt && <p>Keputusan: <ReviewDate value={review.decidedAt} /></p>}
@@ -182,7 +178,10 @@ export function ApplicationDetailDialog({
                 <div>
                   <dt className="text-xs text-muted-foreground">Mahasiswa</dt>
                   <dd className="font-medium wrap-anywhere">
-                    {summary.studentName}
+                    <span className="flex min-w-0 items-center gap-2">
+                      <PersonAvatar name={summary.studentName} url={detail?.studentAvatarUrl ?? null} />
+                      <span className="min-w-0">{summary.studentName}</span>
+                    </span>
                   </dd>
                 </div>
                 <div>

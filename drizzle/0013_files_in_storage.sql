@@ -1,0 +1,3 @@
+ALTER TABLE "user_profiles" DROP CONSTRAINT "user_profiles_avatar_check";--> statement-breakpoint
+ALTER TABLE "application_draft_documents" ALTER COLUMN "content" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "user_profiles" ADD CONSTRAINT "user_profiles_avatar_check" CHECK (("user_profiles"."avatar_mime_type" IS NULL) = ("user_profiles"."avatar_updated_at" IS NULL) AND ("user_profiles"."avatar_mime_type" IS NULL OR "user_profiles"."avatar_mime_type" IN ('image/jpeg','image/png')) AND ("user_profiles"."avatar" IS NULL OR ("user_profiles"."avatar_mime_type" IS NOT NULL AND octet_length("user_profiles"."avatar") BETWEEN 1 AND 524288)));

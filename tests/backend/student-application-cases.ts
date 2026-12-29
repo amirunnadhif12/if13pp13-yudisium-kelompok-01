@@ -4,6 +4,7 @@ import type { AuthConfig } from "../../src/server/auth/config";
 import { createAuthMetaRoutes } from "../../src/server/auth/routes";
 import type { Database } from "../../src/server/db";
 import {
+  applicationDocumentContents,
   applicationDocuments,
   applicationDraftDocuments,
   applicationUnitReviews,
@@ -11,6 +12,8 @@ import {
   yudisiumApplications,
   yudisiumPeriods,
 } from "../../src/server/db/schema";
+import { documentKey } from "../../src/server/storage";
+import { memory } from "./memory-store";
 import { assertContract } from "./api-contract";
 import { origin, password, signIn, type Client } from "./fixture";
 
@@ -290,6 +293,7 @@ export async function studentApplicationCases(
       .find((p: { id: string }) => p.id === openPeriodId).drafts;
     const peer = peerSignedIn.session;
 
+    const filesBefore = memory.files.size;
     await saveDraft(401, undefined, "perpustakaan:0", pdf("a.pdf"));
     await saveDraft(403, accounts.admin.session, "perpustakaan:0", pdf("a.pdf"));
     await saveDraft(403, incompleteSignedIn.session, "perpustakaan:0", pdf("a.pdf"));
@@ -299,12 +303,18 @@ export async function studentApplicationCases(
     await saveDraft(422, peer, "perpustakaan:0", pdf("a.pdf", new Uint8Array(Buffer.from("MZ exe"))));
     await saveDraft(422, peer, "perpustakaan:0", pdf("a.pdf", new Uint8Array(3 * 1024 * 1024)));
     assert.deepEqual(await openDrafts(), []);
+    assert.equal(memory.files.size, filesBefore, "A refused upload leaves nothing in Storage");
+    memory.failing.put = true;
+    await saveDraft(503, peer, "perpustakaan:0", pdf("a.pdf"));
+    memory.failing.put = false;
+    assert.deepEqual(await openDrafts(), [], "Without a stored file there is no draft");
 
     const maximum = new Uint8Array(2 * 1024 * 1024);
     maximum.set(VALID_PDF);
     const first = (await saveDraft(200, peer, "perpustakaan:0", pdf("lama.pdf", maximum))).data;
     const second = (await saveDraft(200, peer, "perpustakaan:0", pdf("bebas-pustaka.pdf"))).data;
     assert.notEqual(second.id, first.id);
+    assert.deepEqual([first, second].map(({ id }) => memory.files.has(documentKey(id))), [false, true], "The replaced file is removed");
     assert.deepEqual(await openDrafts(), [second]);
     await draftFile("GET", 404, peer, first.id);
     const draftContent = await draftFile("GET", 200, peer, second.id);
@@ -334,7 +344,13 @@ export async function studentApplicationCases(
     const extra = (await saveDraft(200, peer, "kaprodi:0", new File([VALID_PNG], "salah.png", { type: "image/png" }))).data;
     await draftFile("DELETE", 204, peer, extra.id);
     await draftFile("DELETE", 404, peer, extra.id);
-    await saveDraft(200, peer, "kaprodi:0", new File([VALID_PNG], "pengesahan-ta.png", { type: "image/png" }));
+    assert.equal(memory.files.has(documentKey(extra.id)), false);
+    const kaprodiDraft = (await saveDraft(200, peer, "kaprodi:0", new File([VALID_PNG], "pengesahan-ta.png", { type: "image/png" }))).data;
+    // This draft is from before the move to Storage, so its bytes are only in the database.
+    memory.files.delete(documentKey(second.id));
+    await draftFile("GET", 404, peer, second.id);
+    await db.update(applicationDraftDocuments).set({ content: Buffer.from(VALID_PDF) }).where(eq(applicationDraftDocuments.id, second.id));
+    await draftFile("GET", 200, peer, second.id);
 
     // Valid submission from drafts -> 201 + initializes 6 units + saves 2 documents
     const validForm = new FormData();
@@ -351,7 +367,13 @@ export async function studentApplicationCases(
     const created = await submitMultipart(201, peerSignedIn.session, onlyPeriod);
     assert.equal((await db.select({ id: applicationDraftDocuments.id }).from(applicationDraftDocuments)).length, 0);
     assert.deepEqual(created.data.documents.map((d: { fileName: string }) => d.fileName).sort(), ["bebas-pustaka.pdf", "pengesahan-ta.png"]);
+    assert.deepEqual(created.data.documents.map((d: { id: string }) => d.id).sort(), [second.id, kaprodiDraft.id].sort(), "A sent draft keeps its id and its file");
+    assert.deepEqual((await db.select({ id: applicationDocumentContents.documentId }).from(applicationDocumentContents)
+      .where(eq(applicationDocumentContents.documentId, second.id))).length, 1, "The older copy follows the file");
+    await fetchDocument(200, accounts.admin.session, second.id);
+    await fetchDocument(200, accounts.admin.session, kaprodiDraft.id);
     await saveDraft(409, peer, "perpustakaan:0", pdf("telat.pdf"));
+    assert.equal(memory.files.size, filesBefore + 1);
     assert.equal(created.data.periodId, openPeriodId);
     assert.equal(created.data.units.length, 6);
     assert.equal(created.data.progress.overallStatus, "menunggu");

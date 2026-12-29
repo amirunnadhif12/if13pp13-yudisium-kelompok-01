@@ -14,6 +14,7 @@
 | Akun aktif / baca DTO | Akun sendiri | Akun sendiri | Akun sendiri |
 | Identitas Google / mulai linking | Akun sendiri, pembuktian ulang | Akun sendiri, pembuktian ulang | Akun sendiri, pembuktian ulang |
 | Pengaturan akun / kontak, foto, kata sandi | Akun sendiri | Akun sendiri | Akun sendiri |
+| Foto profil / lihat milik pengguna lain | Ditolak | Mahasiswa yang sudah mengajukan. Kaprodi hanya Program Studinya | Semua pengguna |
 | Sesi / Logout | Sesi pemanggil | Sesi pemanggil | Sesi pemanggil |
 | Profil Mahasiswa / isi | Profil sendiri, satu kali. Pengiriman ulang setelah lengkap ditolak dengan `409`. | Ditolak | Ditolak |
 | Pengajuan dan berkas / lihat | Pemilik dari sesi | Berkas sesuai unit dan penugasan | Semua pengajuan dan berkas |

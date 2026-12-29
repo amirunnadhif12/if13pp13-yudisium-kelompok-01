@@ -5,7 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { ProtectedRouteGuard } from "@/components/auth/route-guard";
 import { VerifierUnitChecklist } from "@/components/dashboard/verifier-unit-checklist";
-import { Alert } from "@/components/ui/alert";
+import { DashboardAlert } from "@/components/dashboard/dashboard-alert";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isValidVerifierUnit, resolveSafeNextPath, type CurrentUser } from "@/lib/auth-types";
@@ -30,7 +30,7 @@ async function VerifikatorUnitContent({
   if (session.status === 401) redirect("/sign-in");
   if (!session.ok) return (
     <main className="mx-auto grid max-w-md gap-3 p-5">
-      <Alert className="block">Sesi belum dapat diperiksa.</Alert>
+      <DashboardAlert variant="error">Sesi belum dapat diperiksa.</DashboardAlert>
       <a href="" className={buttonVariants({ variant: "outline" })}>Coba lagi</a>
     </main>
   );

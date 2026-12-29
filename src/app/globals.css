@@ -61,6 +61,10 @@ input.auth-password-field::-ms-clear {
   --color-revision-surface: var(--revision-surface);
   --color-rejected-text: var(--rejected-text);
   --color-rejected-surface: var(--rejected-surface);
+  --color-callout-info: var(--callout-info);
+  --color-callout-warning: var(--callout-warning);
+  --color-callout-success: var(--callout-success);
+  --color-callout-error: var(--callout-error);
   --color-unit-pending: var(--unit-pending);
   --color-unit-approved: var(--unit-approved);
   --color-unit-rejected: var(--unit-rejected);
@@ -104,6 +108,10 @@ input.auth-password-field::-ms-clear {
   --revision-surface: #fff4df;
   --rejected-text: #8f1d2c;
   --rejected-surface: #fdeff1;
+  --callout-info: #1d4ed8;
+  --callout-warning: #9a5b00;
+  --callout-success: #15803d;
+  --callout-error: #c81e1e;
   --status-radius: 4px;
   --control-radius: 6px;
   --panel-radius: 12px;
@@ -148,6 +156,11 @@ input.auth-password-field::-ms-clear {
     --revision-surface: light-dark(#fff4df, #402d1c);
     --rejected-text: light-dark(#8f1d2c, #ffc1c8);
     --rejected-surface: light-dark(#fdeff1, #43242b);
+    /* Bar, icon and title of a callout. Each one reaches 4.5:1 on the page, card and dialog surfaces. */
+    --callout-info: light-dark(#1d4ed8, #7cb0ff);
+    --callout-warning: light-dark(#9a5b00, #fbbf24);
+    --callout-success: light-dark(#15803d, #4ade80);
+    --callout-error: light-dark(#c81e1e, #f87171);
     --unit-pending: light-dark(#b88600, #facc15);
     --unit-approved: light-dark(#16a34a, #4ade80);
     --unit-rejected: light-dark(#dc2626, #f87171);

@@ -8,7 +8,6 @@ import { Menu } from "@base-ui/react/menu";
 import {
   Check,
   ChevronsUpDown,
-  GraduationCap,
   ListChecks,
   LogOut,
   PanelLeft,
@@ -58,6 +57,7 @@ import {
   AdminCommandPalette,
   AdminNavBadgeContext,
   darkScheme,
+  STUDENT_NAV_GROUPS,
   subscribeToSystemTheme,
   THEME_OPTIONS,
   type NavGroup,
@@ -116,7 +116,8 @@ function DashboardNav({ compact, mobile = false, path, role, title }: {
   const groups: NavGroup[] = role === "Admin"
     ? ADMIN_NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter(({ href }) => !display.hiddenMenus.includes(href)) }))
       .filter((group) => group.items.length > 0)
-    : [{ items: [{ href: path, label: title, Icon: role === "Verifikator" ? ListChecks : GraduationCap }] }];
+    : role === "Mahasiswa" ? STUDENT_NAV_GROUPS
+      : [{ items: [{ href: path, label: title, Icon: ListChecks }] }];
 
   return (
     <motion.nav layoutRoot layoutScroll aria-label="Menu portal" className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain">
@@ -128,13 +129,14 @@ function DashboardNav({ compact, mobile = false, path, role, title }: {
           <ul className="flex flex-col gap-1">
             {group.items.map(({ href, label, Icon, badgeKey }) => {
               const active = pathname === href;
-              const count = badgeKey === "applications" && display.attentionBadge ? attentionCount : null;
+              const count = badgeKey === "revisions" || (badgeKey === "applications" && display.attentionBadge) ? attentionCount : null;
+              const badgeMeaning = badgeKey === "revisions" ? "perlu dikirim ulang" : "menunggu / revisi";
               const badge = count ? formatCount(count) : null;
               const link = (
                 <Link
                   href={href}
                   onClick={() => setOpenMobile(false)}
-                  aria-label={badge ? `${label}, ${badge} perlu perhatian` : label}
+                  aria-label={compact ? badge ? `${label}, ${badge} ${badgeMeaning}` : label : undefined}
                   aria-current={active ? "page" : undefined}
                   className={cn(
                     "control-focus relative flex items-center gap-2 rounded-md text-sm hover:bg-selection-surface motion-safe:transition-colors",
@@ -147,14 +149,15 @@ function DashboardNav({ compact, mobile = false, path, role, title }: {
                     className="absolute inset-0 rounded-md bg-selection-surface" />}
                   <Icon className="relative size-4 shrink-0" aria-hidden />
                   {!compact && <span className="relative min-w-0 flex-1 truncate">{label}</span>}
-                  {!compact && count && (
+                  {!compact && badge && count && <>
                     <span aria-hidden className="relative shrink-0 rounded-full bg-primary-fill px-2 text-xs leading-5 font-medium text-primary-foreground tabular-nums"><CountUp value={count} format={formatCount} /></span>
-                  )}
+                    <span className="sr-only">, {badge} {badgeMeaning}</span>
+                  </>}
                 </Link>
               );
               return (
                 <li key={href}>
-                  {compact ? <WorkspaceTooltip label={badge ? `${label} (${badge} menunggu / revisi)` : label} trigger={link} /> : link}
+                  {compact ? <WorkspaceTooltip label={badge ? `${label} (${badge} ${badgeMeaning})` : label} trigger={link} /> : link}
                 </li>
               );
             })}

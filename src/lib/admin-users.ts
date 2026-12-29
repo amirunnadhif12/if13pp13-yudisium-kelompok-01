@@ -39,6 +39,7 @@ export interface AdminUserPage {
 }
 
 export interface AdminUserListItem extends AdminUser {
+  avatarUrl: string | null;
   linkedProviders: AdminLinkedProvider[];
   lastSignInAt: string | null;
   createdAt: string;

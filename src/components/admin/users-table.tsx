@@ -12,7 +12,7 @@ import { OverflowText, WorkspaceButton, WorkspaceCombobox, WorkspaceField, Works
 import { MagneticAction, useRowMotion } from "@/components/dashboard/micro-motion";
 import { ariaSort, SortButton, SortField } from "@/components/dashboard/table-sort";
 import { PageHeader } from "@/components/dashboard/page-header";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { PersonAvatar } from "@/components/dashboard/person-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Command, CommandInput, CommandList } from "@/components/ui/command";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -78,11 +78,7 @@ function AccountDate({ value, mobile = false }: { value: string | null; mobile?:
 function AccountIdentity({ user, mobile = false }: { user: AdminUserListItem; mobile?: boolean }) {
   return (
     <div className={`flex min-h-8 min-w-0 gap-2 ${mobile ? "items-start" : "items-center"}`}>
-      <Avatar className={`${mobile ? "size-8" : "size-7"} shrink-0 after:hidden`} aria-hidden>
-        <AvatarFallback className="bg-secondary text-[11px] font-medium text-foreground">
-          {user.name.trim().split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0]).join("").toUpperCase()}
-        </AvatarFallback>
-      </Avatar>
+      <PersonAvatar name={user.name} url={user.avatarUrl} className={mobile ? undefined : "size-7"} />
       <div className="min-w-0 wrap-anywhere">
         <div className={`${mobile ? "text-sm leading-5" : "text-sm leading-4"} font-semibold`}>{user.name}</div>
         <div className="text-xs leading-4 text-muted-foreground">{user.email}</div>

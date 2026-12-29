@@ -12,6 +12,18 @@ import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 
+/** Also for links that look like buttons. */
+export function workspaceButtonClass({ variant, small, className }: {
+  variant?: "default" | "outline" | "ghost" | "secondary" | "destructive";
+  small?: boolean;
+  className?: string;
+} = {}) {
+  return cn(
+    buttonVariants({ variant }), "relative min-h-(--workspace-control) min-w-(--workspace-small-control) cursor-pointer overflow-hidden gap-(--workspace-control-gap) px-(--workspace-control-x) py-1 text-[length:var(--workspace-text)] leading-[1.125rem] font-medium [&_svg]:size-3.5",
+    small && "min-h-(--workspace-small-control)", className,
+  );
+}
+
 export function WorkspaceButton({ variant, small, className, children, pending, disabled, ...props }: Omit<ComponentProps<typeof RippleButton>, "children" | "asChild"> & {
   variant?: "default" | "outline" | "ghost" | "secondary" | "destructive";
   small?: boolean;
@@ -20,10 +32,7 @@ export function WorkspaceButton({ variant, small, className, children, pending, 
 }) {
   const reduced = useReducedMotion();
   return (
-    <RippleButton type="button" tapScale={1} {...props} disabled={disabled || pending} aria-busy={pending || props["aria-busy"]} className={cn(
-      buttonVariants({ variant }), "relative min-h-(--workspace-control) min-w-(--workspace-small-control) cursor-pointer overflow-hidden gap-(--workspace-control-gap) px-(--workspace-control-x) py-1 text-[length:var(--workspace-text)] leading-[1.125rem] font-medium [&_svg]:size-3.5",
-      small && "min-h-(--workspace-small-control)", className,
-    )}>
+    <RippleButton type="button" tapScale={1} {...props} disabled={disabled || pending} aria-busy={pending || props["aria-busy"]} className={workspaceButtonClass({ variant, small, className })}>
       {pending && <Spinner aria-hidden />}
       {children}
       {!reduced && <RippleButtonRipples aria-hidden color="color-mix(in srgb, currentColor 15%, transparent)" transition={{ duration: 0.18 }} />}

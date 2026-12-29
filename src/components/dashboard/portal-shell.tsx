@@ -1,39 +1,47 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { PageTransition } from "@/components/animate-ui/page-transition";
 import { useAuth } from "@/components/auth/auth-provider";
-import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useAccount } from "./account-settings-data";
 import { DashboardShell } from "./dashboard-shell";
-import { PageHeader } from "./page-header";
+import { STUDENT_REVISION_PATH } from "./student-paths";
 
-export function PortalShell({ portalTitle, roleBadge, showIdentity = true, detailLabel, children }: {
-  portalTitle: string;
-  roleBadge: string;
-  showIdentity?: boolean;
-  detailLabel?: string;
-  children?: ReactNode;
-}) {
-  const { user } = useAuth();
+/** Lives in the layout, so the sidebar and its count stay in place between the student pages. */
+export function PortalShell({ children }: { children: ReactNode }) {
+  const path = usePathname();
   return (
-    <DashboardShell path={user?.nextPath ?? "/dashboard"} role={roleBadge} title={portalTitle} detailLabel={detailLabel}>
-      <main className="min-w-0 space-y-6 px-4 py-6">
-        <PageHeader title={portalTitle} description="Kirim berkas persyaratan dan pantau hasil pemeriksaan setiap unit." />
-        {showIdentity && <dl className="grid gap-4 rounded-xl border bg-surface p-4 shadow-card sm:grid-cols-3 sm:p-6">
-          <div className="min-w-0">
-            <dt className="text-xs text-muted-foreground">Nama</dt>
-            <dd className="font-medium wrap-anywhere">{user?.name}</dd>
-          </div>
-          <div className="min-w-0">
-            <dt className="text-xs text-muted-foreground">Email</dt>
-            <dd className="wrap-anywhere">{user?.email}</dd>
-          </div>
-          <div>
-            <dt className="text-xs text-muted-foreground">Peran</dt>
-            <dd><Badge variant="outline" className="rounded-sm text-[length:var(--workspace-meta)]">{roleBadge}</Badge></dd>
-          </div>
-        </dl>}
-        {children}
-      </main>
+    <DashboardShell path={path} role="Mahasiswa" title={path === STUDENT_REVISION_PATH ? "Perbaikan Berkas" : "Portal Mahasiswa"}>
+      <PageTransition pageKey={path}>
+        <main className="min-w-0 space-y-6 px-4 py-6">{children}</main>
+      </PageTransition>
     </DashboardShell>
+  );
+}
+
+export function StudentIdentity() {
+  const { user } = useAuth();
+  const { account, failed } = useAccount();
+  return (
+    <dl className="grid gap-4 rounded-xl border bg-surface p-4 shadow-card sm:grid-cols-3 sm:p-6">
+      <div className="min-w-0">
+        <dt className="text-xs text-muted-foreground">Nama</dt>
+        <dd className="font-medium wrap-anywhere">{user?.name}</dd>
+      </div>
+      <div className="min-w-0">
+        <dt className="text-xs text-muted-foreground">Email</dt>
+        <dd className="wrap-anywhere">{user?.email}</dd>
+      </div>
+      <div>
+        <dt className="text-xs text-muted-foreground">NIM</dt>
+        <dd className="tabular-nums">
+          {account ? account.nim ?? "Belum diisi"
+            : failed ? "Gagal dimuat"
+              : <><Skeleton className="my-1 h-4 w-24" /><span className="sr-only">Memuat NIM…</span></>}
+        </dd>
+      </div>
+    </dl>
   );
 }

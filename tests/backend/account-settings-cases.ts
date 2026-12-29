@@ -4,9 +4,11 @@ import { normalizePhone } from "../../src/lib/account-settings";
 import type { AuthConfig } from "../../src/server/auth/config";
 import { createAuthMetaRoutes, type AuthMetaRoutes } from "../../src/server/auth/routes";
 import type { Database } from "../../src/server/db";
-import { authVerifications, userProfiles } from "../../src/server/db/schema";
+import { authVerifications, userProfiles, users, yudisiumApplications, yudisiumPeriods } from "../../src/server/db/schema";
+import { avatarKey } from "../../src/server/storage";
+import { memory } from "./memory-store";
 import { assertContract } from "./api-contract";
-import { origin, signIn, userByEmail, type Client } from "./fixture";
+import { origin, signIn, staff, userByEmail, type Client } from "./fixture";
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 
@@ -80,7 +82,52 @@ export async function accountSettingsCases(db: Database, config: AuthConfig, cli
   assert.deepEqual(Buffer.from(await image.arrayBuffer()), PNG);
   await call("accountAvatar", 404, { cookies: other });
   assert.equal((await settings(await call("accountSettings", 200, { cookies: other }))).phone, null);
+  const photos = () => [...memory.files.keys()].filter((key) => key.startsWith(`foto-profil/${id}/`));
+  assert.deepEqual(photos(), [avatarKey(id, new Date(saved.avatarUpdatedAt))]);
+  const photoOf = async (viewer: string[] | undefined, status: number, userId = id) => {
+    const response = await routes.userAvatar(new Request(`${origin}/api/users/${encodeURIComponent(userId)}/avatar?v=1`, { headers: { Cookie: viewer?.join("; ") ?? "" } }));
+    assert.equal(response.status, status);
+    if (status === 200) assert.deepEqual(Buffer.from(await response.arrayBuffer()), PNG);
+    else await assertContract("/api/users/{userId}/avatar", "GET", response);
+  };
+  const staffSession = async (unit: string | null) => {
+    const member = staff.find(({ verifierUnit }) => verifierUnit === unit)!;
+    return (await signIn(client, member.email, member.password)).session;
+  };
+  const [admin, library, kaprodi] = [await staffSession(null), await staffSession("perpustakaan"), await staffSession("kaprodi")];
+  await photoOf(undefined, 401);
+  await photoOf(cookies, 200);
+  await photoOf(admin, 200);
+  await photoOf(admin, 404, "tidak-ada");
+  await photoOf(other, 404);
+  await photoOf(library, 404);
+  // Once the student has applied, verifiers may see the photo. A Kaprodi only within the own program.
+  const program = "IF";
+  await db.update(users).set({ verifierStudyProgramCode: program }).where(eq(users.email, "kaprodi@example.test"));
+  await db.insert(yudisiumPeriods).values({ id: "avatar-period", code: "AVATAR-QA", name: "Avatar QA", isActive: false });
+  await db.insert(yudisiumApplications).values({ id: "avatar-application", studentId: id, periodId: "avatar-period", requirementsSnapshot: {} });
+  await db.update(users).set({ nim: "3012319901", studyProgramCode: program }).where(eq(users.id, id));
+  await photoOf(library, 200);
+  await photoOf(kaprodi, 200);
+  await db.update(users).set({ studyProgramCode: "SI" }).where(eq(users.id, id));
+  await photoOf(kaprodi, 404);
+  await db.delete(yudisiumApplications).where(eq(yudisiumApplications.id, "avatar-application"));
+  await db.delete(yudisiumPeriods).where(eq(yudisiumPeriods.id, "avatar-period"));
+  await db.update(users).set({ nim: null, studyProgramCode: null }).where(eq(users.id, id));
+
+  const replaced = await settings(await call("uploadAccountAvatar", 200, upload));
+  assert.deepEqual(photos(), [avatarKey(id, new Date(replaced.avatarUpdatedAt))], "The replaced photo is removed");
+  memory.failing.put = true;
+  await call("uploadAccountAvatar", 503, upload);
+  memory.failing.put = false;
+  assert.equal((await settings(await call("accountSettings", 200, { cookies }))).avatarUpdatedAt, replaced.avatarUpdatedAt, "A failed upload keeps the current photo");
+  // A photo from before the move is still read from the database.
+  memory.files.delete(photos()[0]);
+  await call("accountAvatar", 404, { cookies });
+  await db.update(userProfiles).set({ avatar: PNG }).where(eq(userProfiles.userId, id));
+  await call("accountAvatar", 200, { cookies });
   assert.equal((await settings(await call("deleteAccountAvatar", 200, { cookies }))).avatarUpdatedAt, null);
+  assert.deepEqual(photos(), []);
   await call("accountAvatar", 404, { cookies });
   const [row] = await db.select().from(userProfiles).where(eq(userProfiles.userId, id));
   assert.equal(row.avatar, null);

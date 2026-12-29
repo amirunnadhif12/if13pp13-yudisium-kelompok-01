@@ -17,7 +17,7 @@ import { accountContactInput, changePasswordInput } from "../../auth/account-set
 import { adminAccountActionInput, adminAssignmentInput, adminCreateInput, adminUserDetailQuery, adminUserQuery } from "../../auth/admin-users";
 import { errors } from "../../auth/http";
 import { adminDashboardQuery, adminDashboardResponse } from "../../auth/admin-dashboard";
-import { documentQuery } from "../../auth/student-applications";
+import { documentQuery, studentRevisionInput } from "../../auth/student-applications";
 import { saveRequirementsInput, verifierChecklistQuery } from "../../auth/yudisium-requirements";
 import {
   verifierApplicationsQuery, verifierApplicationsResponse, verifierApplicationDetailQuery,
@@ -83,6 +83,7 @@ const adminUser = z.strictObject({
 }).openapi("AdminUser");
 const adminUserListItem = z.strictObject({
   ...adminUser.shape,
+  avatarUrl: z.string().nullable(),
   linkedProviders: z.array(z.enum(ADMIN_LINKED_PROVIDERS)),
   lastSignInAt: z.iso.datetime().nullable(),
   createdAt: z.iso.datetime(),
@@ -139,6 +140,7 @@ const adminApplicationUnitReview = z.strictObject({
 const adminApplicationDetail = z.strictObject({
   ...adminApplicationListItem.shape,
   studentEmail: z.email(),
+  studentAvatarUrl: z.string().nullable(),
   units: z.array(adminApplicationUnitReview),
   permissions: z.strictObject({
     canReadSummary: z.boolean(),
@@ -200,8 +202,19 @@ const studentApplicationDocument = z.strictObject({
   mimeType: z.enum(STUDENT_DOCUMENT_ALLOWED_MIME_TYPES),
   sizeBytes: z.number().int().positive(),
   uploadedAt: z.iso.datetime(),
+  version: z.number().int().positive(),
 }).openapi("StudentApplicationDocument");
-const studentDraftDocument = studentApplicationDocument.omit({ applicationId: true }).openapi("StudentDraftDocument");
+const studentDraftDocument = studentApplicationDocument.omit({ applicationId: true, version: true }).openapi("StudentDraftDocument");
+const studentRejectedRequirement = z.strictObject({
+  unit: z.enum(verifierUnits),
+  requirementIndex: z.number().int().nonnegative(),
+  reason: z.string(),
+  reviewedAt: z.iso.datetime().nullable(),
+  draft: studentDraftDocument.nullable(),
+}).openapi("StudentRejectedRequirement");
+const studentRevisionReceipt = z.strictObject({
+  applicationId: z.string(), unit: z.enum(verifierUnits), status: z.literal("menunggu"), resubmittedAt: z.iso.datetime(),
+}).openapi("StudentRevisionReceipt");
 const studentOpenPeriod = z.strictObject({
   id: z.string(),
   code: z.string(),
@@ -225,12 +238,15 @@ const studentSubmittedApplication = z.strictObject({
   periodId: z.string(),
   periodCode: z.string(),
   periodName: z.string(),
+  periodEndsAt: z.iso.datetime().nullable(),
+  canRevise: z.boolean(),
   submittedAt: z.iso.datetime(),
   completedAt: z.iso.datetime().nullable(),
   requirementsSnapshot: requirementGroups,
   progress: applicationProgressSummary,
   units: z.array(adminApplicationUnitReview),
   documents: z.array(studentApplicationDocument),
+  rejectedRequirements: z.array(studentRejectedRequirement),
 }).openapi("StudentSubmittedApplication");
 const studentApplicationOverview = z.strictObject({
   isOpen: z.boolean(),
@@ -500,6 +516,17 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
       },
     }),
     createRoute({
+      method: "get", path: "/users/{userId}/avatar", operationId: "getUserAvatar", tags: ["Pengaturan Akun"],
+      summary: "Ambil foto profil pengguna lain",
+      description: "Admin dapat melihat semua foto. Verifikator hanya foto Mahasiswa yang sudah mengirim pengajuan, dan Kaprodi hanya Program Studinya. Selain itu dijawab 404.",
+      security: [session],
+      request: { params: z.object({ userId: z.string().min(1).max(128) }), query: z.object({ v: z.string().optional() }) },
+      responses: {
+        200: { description: "Foto profil JPG atau PNG.", headers: noStore, content: avatarContent },
+        401: missingSession, 404: failure("AVATAR_NOT_FOUND"), 503: unavailable,
+      },
+    }),
+    createRoute({
       method: "put", path: "/account/avatar", operationId: "uploadAccountAvatar", tags: ["Pengaturan Akun"],
       summary: "Unggah atau ganti foto profil",
       description: "Kirim isi berkas JPG atau PNG langsung sebagai body, maksimal 512 KB. Isi berkas dicocokkan dengan Content-Type.",
@@ -746,7 +773,7 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
   registry.registerPath(createRoute({
     method: "put", path: "/students/me/drafts", operationId: "saveStudentDraft",
     tags: ["Pengajuan Mahasiswa"], summary: "Unggah atau ganti satu berkas draf",
-    description: "Menyimpan satu berkas untuk satu item persyaratan sebelum pengajuan dikirim. Field slot berbentuk <unit>:<index>. Unggahan baru menggantikan draf lama pada item yang sama. Berlaku 120 permintaan per 5 menit untuk tiap Mahasiswa.",
+    description: "Menyimpan satu berkas untuk satu item persyaratan sebelum pengajuan dikirim. Setelah pengajuan dikirim, hanya persyaratan yang ditolak yang menerima berkas pengganti. Field slot berbentuk <unit>:<index>. Unggahan baru menggantikan draf lama pada item yang sama. Berlaku 120 permintaan per 5 menit untuk tiap Mahasiswa.",
     parameters: [originParameter], security: [session],
     request: { body: { required: true, content: { "multipart/form-data": { schema: z.object({
       periodId: z.string().min(1).max(128), slot: z.string().min(1).max(64),
@@ -755,7 +782,19 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
     responses: {
       200: success("Berkas tersimpan sebagai draf.", studentDraftDocument),
       400: failure("BAD_REQUEST"), 401: missingSession, 403: failure("CSRF_ORIGIN_REJECTED", "FORBIDDEN"),
-      409: failure("YUDISIUM_PERIOD_CLOSED", "YUDISIUM_APPLICATION_EXISTS"),
+      409: failure("YUDISIUM_PERIOD_CLOSED", "YUDISIUM_REVISION_CLOSED", "YUDISIUM_APPLICATION_EXISTS"),
+      415: failure("UNSUPPORTED_MEDIA_TYPE"), 422: failure("VALIDATION_ERROR"), 429: throttled, 503: unavailable,
+    },
+  }));
+  registry.registerPath(createRoute({
+    method: "post", path: "/students/me/revisions", operationId: "submitStudentRevision",
+    tags: ["Pengajuan Mahasiswa"], summary: "Kirim ulang satu unit yang ditolak",
+    description: "Semua berkas yang ditolak pada unit itu harus sudah punya pengganti di draf. Pengganti menjadi versi baru, berkas lama beserta alasan penolakannya tetap tersimpan, dan status unit kembali menjadi menunggu. Unit lain tidak berubah. Jika ada yang belum diganti, respons 422 menyebut setiap berkasnya pada fields.",
+    parameters: [originParameter], security: [session], request: request(studentRevisionInput),
+    responses: {
+      201: success("Unit dikirim ulang.", studentRevisionReceipt),
+      400: failure("BAD_REQUEST"), 401: missingSession, 403: failure("CSRF_ORIGIN_REJECTED", "FORBIDDEN"),
+      404: failure("ADMIN_APPLICATION_NOT_FOUND"), 409: failure("YUDISIUM_REVISION_CLOSED"),
       415: failure("UNSUPPORTED_MEDIA_TYPE"), 422: failure("VALIDATION_ERROR"), 429: throttled, 503: unavailable,
     },
   }));

@@ -1,11 +1,11 @@
-import { and, desc, eq, isNotNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   REQUIREMENT_INSTRUCTIONS_MAX, REQUIREMENT_NAME_MAX, REQUIREMENTS_PER_UNIT,
   type PeriodRequirements, type Requirement, type VerifierChecklist,
 } from "../../lib/yudisium-requirements";
 import type { Database } from "../db";
-import { applicationDocuments, applicationUnitReviews, users, yudisiumApplications, yudisiumPeriods } from "../db/schema";
+import { applicationDocuments, applicationUnitReviews, userProfiles, users, yudisiumApplications, yudisiumPeriods } from "../db/schema";
 import { isYudisiumPeriodOpen } from "../yudisium/period-status";
 import type { AuthConfig } from "./config";
 import { audit, endpoint, HttpError, ok, readInput } from "./http";
@@ -58,6 +58,7 @@ export async function readVerifierChecklist(db: Database, scope: VerifierApplica
   const programFilter = scope.studyProgramCode ? eq(users.studyProgramCode, scope.studyProgramCode) : undefined;
   const rows = await db.select({
     id: applications.id, period: periods.name, student: users.name, nim: users.nim,
+    studentId: users.id, avatarUpdatedAt: userProfiles.avatarUpdatedAt,
     program: users.studyProgramCode,
     requirements: sql<Requirement[]>`coalesce(${applications.requirementsSnapshot} -> ${unit}::text, '[]'::jsonb)`,
     status: reviews.status, decidedAt: reviews.decidedAt, note: reviews.note, reviewerName: reviews.reviewerName,
@@ -70,8 +71,9 @@ export async function readVerifierChecklist(db: Database, scope: VerifierApplica
   }).from(applications)
     .innerJoin(periods, eq(periods.id, applications.periodId))
     .innerJoin(users, eq(users.id, applications.studentId))
+    .leftJoin(userProfiles, eq(userProfiles.userId, users.id))
     .leftJoin(reviews, and(eq(reviews.applicationId, applications.id), eq(reviews.unit, unit)))
-    .leftJoin(docs, and(eq(docs.applicationId, applications.id), eq(docs.unit, unit), isNotNull(reviews.id), programFilter))
+    .leftJoin(docs, and(eq(docs.applicationId, applications.id), eq(docs.unit, unit), isNull(docs.supersededAt), isNotNull(reviews.id), programFilter))
     .where(eq(applications.id, applicationId));
   const row = rows[0];
   if (!row) throw new HttpError("ADMIN_APPLICATION_NOT_FOUND");

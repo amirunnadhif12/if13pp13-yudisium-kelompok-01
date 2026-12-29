@@ -4,7 +4,7 @@ import { RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CircleCheck } from "@/components/animate-ui/icons/circle-check";
 import { CircleX } from "@/components/animate-ui/icons/circle-x";
-import { DashboardAlert } from "@/components/dashboard/dashboard-alert";
+import { Callout, type CalloutVariant, DashboardAlert } from "@/components/dashboard/dashboard-alert";
 import {
   WorkspaceButton as Button,
   WorkspaceCombobox,
@@ -39,19 +39,25 @@ const unitFilterOptions = [
 
 const eventStyles: Record<
   ApplicationVerificationEventType,
-  { badge: string; dot: string }
+  { badge: string; dot: string; note: CalloutVariant; noteTitle: string }
 > = {
   approved: {
     badge: "bg-verified-surface text-verified-text border-verified-text/20",
     dot: "bg-unit-approved",
+    note: "success",
+    noteTitle: "Catatan Verifikator",
   },
   rejected: {
     badge: "bg-rejected-surface text-rejected-text border-rejected-text/20",
     dot: "bg-unit-rejected",
+    note: "error",
+    noteTitle: "Alasan Penolakan",
   },
   resubmitted: {
     badge: "bg-revision-surface text-revision-text border-revision-text/20",
     dot: "bg-unit-pending",
+    note: "info",
+    noteTitle: "Catatan Pengajuan Ulang",
   },
 };
 
@@ -83,18 +89,13 @@ function VerificationHistoryItem({
 }) {
   const actorRoleLabel =
     event.actorRole === "verifikator" ? "Verifikator" : "Mahasiswa";
-  const reasonHeading =
-    event.eventType === "rejected"
-      ? "Alasan penolakan"
-      : event.eventType === "resubmitted"
-        ? "Catatan pengajuan ulang"
-        : "Catatan verifikator";
+  const { dot, note, noteTitle } = eventStyles[event.eventType];
 
   return (
     <li className="relative pl-4">
       <span
         aria-hidden="true"
-        className={`absolute top-4 -left-[6px] size-2.5 rounded-full ring-2 ring-popover ${eventStyles[event.eventType].dot}`}
+        className={`absolute top-4 -left-[6px] size-2.5 rounded-full ring-2 ring-popover ${dot}`}
       />
       <article className="min-w-0 space-y-2 rounded-lg border bg-surface p-3">
         <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
@@ -119,16 +120,9 @@ function VerificationHistoryItem({
         </p>
 
         {event.reason && (
-          <div
-            className={`space-y-1 rounded-sm px-3 py-2 text-sm leading-5 wrap-anywhere ${
-              event.eventType === "rejected"
-                ? "bg-rejected-surface text-rejected-text"
-                : "bg-secondary text-muted-foreground"
-            }`}
-          >
-            <p className="text-xs font-semibold">{reasonHeading}</p>
+          <Callout variant={note} title={noteTitle}>
             <p className="whitespace-pre-wrap">{event.reason}</p>
-          </div>
+          </Callout>
         )}
       </article>
     </li>

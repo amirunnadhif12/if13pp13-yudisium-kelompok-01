@@ -1,8 +1,8 @@
 "use client";
 
-import { TriangleAlert, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Alert } from "@/components/ui/alert";
+import { DashboardAlert } from "@/components/dashboard/dashboard-alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -124,11 +124,9 @@ export function DecisionDialog({ unitLabel, choice, snapshot, data, refreshing, 
       <Button type="button" variant="ghost" size="icon-sm" className="absolute top-2 right-2 min-h-11 min-w-11" disabled={isSubmitting}
         aria-label="Tutup konfirmasi" onClick={() => { if (!request.current) setOpen(false); }}><X aria-hidden /></Button>
       <form className="space-y-3" onSubmit={submit} noValidate>
-        {correction && <Alert role="status" className="block">Saat ini: {effective.application.unitStatus === "ditolak" ? "Ditolak" : "Disetujui"}{effective.application.decidedByName && ` oleh ${effective.application.decidedByName}`}</Alert>}
-        {!reject && missing && <Alert className="[&>svg]:text-revision-text">
-          <TriangleAlert aria-hidden /><span>Baru {short} dari {effective.checklist.length} berkas terunggah.</span>
-        </Alert>}
-        {feedback && <Alert className="block">{feedback}</Alert>}
+        {correction && <DashboardAlert variant="info">Saat ini: {effective.application.unitStatus === "ditolak" ? "Ditolak" : "Disetujui"}{effective.application.decidedByName && ` oleh ${effective.application.decidedByName}`}</DashboardAlert>}
+        {!reject && missing && <DashboardAlert variant="warning" role="alert">Baru {short} dari {effective.checklist.length} berkas terunggah.</DashboardAlert>}
+        {feedback && <DashboardAlert variant="error">{feedback}</DashboardAlert>}
         {needsReview && refreshFailed && <Button type="button" variant="outline" onClick={onRefresh}>Coba lagi</Button>}
         {needsReview && !refreshing && data && !allowed && <p className="text-sm text-muted-foreground">
           {data.capabilities.lockReason === "completed" ? "Pengajuan sudah selesai." : "Keputusan ini sudah tercatat."}

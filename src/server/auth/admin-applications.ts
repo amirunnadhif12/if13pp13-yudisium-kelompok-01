@@ -13,11 +13,13 @@ import {
   type ApplicationProgressSummary,
   type UnitReviewState,
 } from "../../lib/admin-applications";
+import { userAvatarUrl } from "../../lib/account-settings";
 import { isStudyProgramCode, STUDY_PROGRAM_NAMES } from "../../lib/study-programs";
 import { ADMIN_APPLICATION_SORT_FIELDS, SORT_DIRECTIONS } from "../../lib/table-sort";
 import type { Database } from "../db";
 import {
   applicationUnitReviews,
+  userProfiles,
   users,
   yudisiumApplications,
   yudisiumPeriods,
@@ -273,6 +275,7 @@ export function createAdminApplicationRoutes(
           studentId: yudisiumApplications.studentId,
           studentName: users.name,
           studentEmail: users.email,
+          avatarUpdatedAt: userProfiles.avatarUpdatedAt,
           nim: users.nim,
           studyProgramCode: users.studyProgramCode,
           periodId: yudisiumApplications.periodId,
@@ -285,6 +288,7 @@ export function createAdminApplicationRoutes(
         })
         .from(yudisiumApplications)
         .innerJoin(users, eq(users.id, yudisiumApplications.studentId))
+        .leftJoin(userProfiles, eq(userProfiles.userId, users.id))
         .innerJoin(
           yudisiumPeriods,
           eq(yudisiumPeriods.id, yudisiumApplications.periodId)
@@ -305,6 +309,7 @@ export function createAdminApplicationRoutes(
         studentId: row.studentId,
         studentName: row.studentName,
         studentEmail: row.studentEmail,
+        studentAvatarUrl: userAvatarUrl(row.studentId, row.avatarUpdatedAt),
         nim: row.nim ?? "-",
         studyProgramCode: row.studyProgramCode ?? "-",
         periodId: row.periodId,

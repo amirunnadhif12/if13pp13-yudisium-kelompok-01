@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
 import { VERIFIER_UNIT_LABELS, type VerifierUnit } from "@/lib/auth-types";
 import { cn } from "@/lib/utils";
+import { Callout, DashboardAlert } from "./dashboard-alert";
 import { DashboardShell } from "./dashboard-shell";
 import {
   listUrl, readQueueFilters, restoreVerifierReturn, shimmer, useVerifierData, verifierApplicationsEndpoint,
@@ -24,6 +25,7 @@ import { DecisionDialog, type DecisionChoice } from "./verifier-decision-dialog"
 import { ActionStatusBadge, FileProgress, VerifierLoadError, VerifierQueue, WaitingDays } from "./verifier-queue";
 import { slideChildren } from "./micro-motion";
 import { PageHeader } from "./page-header";
+import { PersonAvatar } from "./person-avatar";
 import { WorkspaceTooltip } from "./workspace-controls";
 
 const DocumentPreview = dynamic(() => import("./verifier-document-preview"), {
@@ -144,6 +146,7 @@ function ChecklistDetail({ unitLabel, query, filters, denied, onBack, onSaved, o
         className="control-focus grid min-w-0 gap-2 border-b border-hairline bg-background pb-3 md:sticky md:top-16 md:z-10 md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:py-2">
         <div className="min-w-0 space-y-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <PersonAvatar name={data.student.name} url={data.student.avatarUrl} />
             <h1 className="text-2xl leading-8 font-bold tracking-tight wrap-anywhere">{data.student.name}</h1>
             {data.student.nim && <span className="font-mono text-xs text-muted-foreground">{data.student.nim}</span>}
             {data.student.studyProgramCode && <span className="font-mono text-xs text-muted-foreground">{data.student.studyProgramCode}</span>}
@@ -175,9 +178,9 @@ function ChecklistDetail({ unitLabel, query, filters, denied, onBack, onSaved, o
           {data.checklist.length > 0 && <FileProgress uploaded={uploadedCount} total={data.checklist.length} />}
         </div>
         <p className="text-xs text-muted-foreground tabular-nums">{data.itemReviewSummary.disetujui} sesuai <span aria-hidden className="mx-2 inline-block h-1 w-1 rounded-full bg-current/40 align-middle" /> {data.itemReviewSummary.ditolak} perlu revisi <span aria-hidden className="mx-2 inline-block h-1 w-1 rounded-full bg-current/40 align-middle" /> {data.itemReviewSummary.menunggu} belum diperiksa</p>
-        {data.hasUncommittedReviewChanges && <div role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 border-l-2 border-amber-500 bg-transparent py-1 pl-3 text-sm"><span className="font-medium text-foreground">Perubahan belum diterapkan ke keputusan unit.</span><span className="text-muted-foreground">{!data.capabilities.canApprove && !data.capabilities.canReject ? application.unitStatus === "disetujui" ? "Tandai minimal satu persyaratan Perlu revisi untuk mengubah keputusan ke Ditolak." : application.unitStatus === "ditolak" ? "Tandai semua persyaratan Sesuai untuk mengubah keputusan ke Disetujui." : "Periksa persyaratan sebelum mengambil keputusan unit." : "Pilih Tolak atau Setujui di kanan atas untuk menyimpan."}</span></div>}
+        {data.hasUncommittedReviewChanges && <DashboardAlert variant="warning" title="Perubahan belum diterapkan ke keputusan unit">{!data.capabilities.canApprove && !data.capabilities.canReject ? application.unitStatus === "disetujui" ? "Tandai minimal satu persyaratan Perlu revisi untuk mengubah keputusan ke Ditolak." : application.unitStatus === "ditolak" ? "Tandai semua persyaratan Sesuai untuk mengubah keputusan ke Disetujui." : "Periksa persyaratan sebelum mengambil keputusan unit." : "Pilih Tolak atau Setujui untuk menyimpan."}</DashboardAlert>}
         {data.capabilities.lockReason !== "completed" && (data.capabilities.approveBlockReason || data.capabilities.rejectBlockReason) && <p className="text-xs text-muted-foreground">Periksa tiap persyaratan sebelum mengambil keputusan unit.</p>}
-        {mutationError && <p role="alert" className="text-sm text-destructive">{mutationError}</p>}
+        {mutationError && <DashboardAlert variant="error">{mutationError}</DashboardAlert>}
         <Separator />
         {!data.checklist.length ? <Empty><EmptyTitle>Unit ini tidak memiliki persyaratan.</EmptyTitle></Empty> :
           <ul className="-mb-3 divide-y divide-hairline">
@@ -190,7 +193,7 @@ function ChecklistDetail({ unitLabel, query, filters, denied, onBack, onSaved, o
                   {file && viewed.has(`${application.applicationId}:${file.id}`) && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Eye className="size-3.5" aria-hidden /> Dilihat</span>}
                 </div>
                 <p className="max-w-[68ch] whitespace-pre-line text-sm/5 text-muted-foreground wrap-anywhere">{item.instructions}</p>
-                {item.review.status === "ditolak" && item.review.reason && <p className="text-sm text-rejected-text wrap-anywhere">Alasan: {item.review.reason}</p>}
+                {item.review.status === "ditolak" && item.review.reason && <Callout variant="error" title="Alasan Revisi"><p className="whitespace-pre-wrap">{item.review.reason}</p></Callout>}
                 {file ? <p className="min-w-0 text-xs/5 tabular-nums wrap-anywhere">{file.fileName} <span aria-hidden className="mx-2 inline-block h-1 w-1 rounded-full bg-current/40 align-middle" /> {mimeLabel[file.mimeType]} <span aria-hidden className="mx-2 inline-block h-1 w-1 rounded-full bg-current/40 align-middle" /> {number.format(file.sizeBytes / 1024)} KB</p> : <p className="flex items-center gap-2 text-xs text-muted-foreground"><FileText className="size-4" aria-hidden /> Belum diunggah</p>}
                 <div className="flex flex-wrap items-center gap-2">
                   {file && <Button variant="outline" size="sm" className="min-h-11 md:min-h-8" aria-label={`Pratinjau ${file.fileName}`} onClick={(event) => { markViewed(`${application.applicationId}:${file.id}`); setPreview({ document: file, trigger: event.currentTarget }); }}><Eye aria-hidden /> Pratinjau</Button>}

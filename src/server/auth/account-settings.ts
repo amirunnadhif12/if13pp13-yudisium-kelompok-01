@@ -5,7 +5,8 @@ import {
 } from "../../lib/account-settings";
 import { detectDocumentMimeFromBytes } from "../../lib/student-applications";
 import type { Database } from "../db";
-import { authAccounts, authVerifications, sessions, userProfiles, users } from "../db/schema";
+import { authAccounts, authVerifications, sessions, userProfiles, users, yudisiumApplications } from "../db/schema";
+import { avatarKey, discardFiles, fileStore } from "../storage";
 import type { AuthConfig } from "./config";
 import { verifyLocalPassword } from "./credentials";
 import { audit, endpoint, HttpError, ok, readInput, responseHeaders } from "./http";
@@ -52,6 +53,15 @@ async function readAvatar(request: Request, origin: string): Promise<{ bytes: Bu
   return { bytes, mimeType };
 }
 
+function readUserId(request: Request) {
+  const encoded = /^\/api\/users\/([^/]{1,384})\/avatar$/.exec(new URL(request.url).pathname)?.[1];
+  try {
+    const id = decodeURIComponent(encoded ?? "");
+    if (id && id.length <= 128 && !id.includes("\0")) return id;
+  } catch { /* Handled below. */ }
+  throw new HttpError("AVATAR_NOT_FOUND");
+}
+
 export function createAccountSettingsRoutes(db: Database, config: AuthConfig, auth: SessionService) {
   async function settings(userId: string): Promise<AccountSettings> {
     const [row] = await db.select({
@@ -75,6 +85,38 @@ export function createAccountSettingsRoutes(db: Database, config: AuthConfig, au
       .onConflictDoUpdate({ target: userProfiles.userId, set: { ...values, updatedAt: new Date() } });
   }
 
+  async function currentAvatar(userId: string) {
+    const [row] = await db.select({ mimeType: userProfiles.avatarMimeType, updatedAt: userProfiles.avatarUpdatedAt })
+      .from(userProfiles).where(eq(userProfiles.userId, userId));
+    return row?.mimeType && row.updatedAt ? { mimeType: row.mimeType, key: avatarKey(userId, row.updatedAt) } : null;
+  }
+
+  async function avatarResponse(userId: string) {
+    const current = await currentAvatar(userId);
+    if (!current) throw new HttpError("AVATAR_NOT_FOUND");
+    const bytes = await fileStore().get(current.key)
+      ?? (await db.select({ avatar: userProfiles.avatar }).from(userProfiles).where(eq(userProfiles.userId, userId)))[0]?.avatar;
+    if (!bytes) throw new HttpError("AVATAR_NOT_FOUND");
+    const headers = responseHeaders();
+    headers.set("Content-Type", current.mimeType);
+    headers.set("Content-Length", String(bytes.byteLength));
+    headers.set("X-Content-Type-Options", "nosniff");
+    return new Response(new Uint8Array(bytes), { headers });
+  }
+
+  /** Admins see every photo. A verifier sees students who applied, and a Kaprodi only those of their own program. */
+  async function canSeeAvatar(principal: { id: string; role: string; verifierUnit: string | null }, userId: string) {
+    if (principal.role === "admin" || principal.id === userId) return true;
+    if (principal.role !== "verifikator") return false;
+    const [viewer] = principal.verifierUnit === "kaprodi"
+      ? await db.select({ program: users.verifierStudyProgramCode }).from(users).where(eq(users.id, principal.id)) : [];
+    if (principal.verifierUnit === "kaprodi" && !viewer?.program) return false;
+    const [applicant] = await db.select({ id: users.id }).from(yudisiumApplications)
+      .innerJoin(users, eq(users.id, yudisiumApplications.studentId))
+      .where(and(eq(users.id, userId), viewer?.program ? eq(users.studyProgramCode, viewer.program) : undefined)).limit(1);
+    return Boolean(applicant);
+  }
+
   return {
     accountSettings: endpoint(async (request) => {
       const { principal } = await requireSession(auth, request.headers);
@@ -92,21 +134,32 @@ export function createAccountSettingsRoutes(db: Database, config: AuthConfig, au
 
     accountAvatar: endpoint(async (request) => {
       const { principal } = await requireSession(auth, request.headers);
-      const [row] = await db.select({ avatar: userProfiles.avatar, mimeType: userProfiles.avatarMimeType })
-        .from(userProfiles).where(eq(userProfiles.userId, principal.id));
-      if (!row?.avatar || !row.mimeType) throw new HttpError("AVATAR_NOT_FOUND");
-      const headers = responseHeaders();
-      headers.set("Content-Type", row.mimeType);
-      headers.set("Content-Length", String(row.avatar.byteLength));
-      headers.set("X-Content-Type-Options", "nosniff");
-      return new Response(new Uint8Array(row.avatar), { headers });
+      return avatarResponse(principal.id);
+    }),
+
+    userAvatar: endpoint(async (request) => {
+      const { principal } = await requireSession(auth, request.headers);
+      const userId = readUserId(request);
+      // The same answer as for an account without a photo, so ids cannot be probed.
+      if (!await canSeeAvatar(principal, userId)) throw new HttpError("AVATAR_NOT_FOUND");
+      return avatarResponse(userId);
     }),
 
     uploadAccountAvatar: endpoint(async (request, id) => {
       const { principal } = await requireSession(auth, request.headers);
       await limitRequest(db, config, request.headers, "account-avatar", principal.id);
       const { bytes, mimeType } = await readAvatar(request, config.origin);
-      await save(principal.id, { avatar: bytes, avatarMimeType: mimeType, avatarUpdatedAt: new Date() });
+      const previous = await currentAvatar(principal.id);
+      const avatarUpdatedAt = new Date();
+      const key = avatarKey(principal.id, avatarUpdatedAt);
+      await fileStore().put(key, bytes, mimeType);
+      try {
+        await save(principal.id, { avatar: null, avatarMimeType: mimeType, avatarUpdatedAt });
+      } catch (error) {
+        await discardFiles([key]);
+        throw error;
+      }
+      if (previous && previous.key !== key) await discardFiles([previous.key]);
       audit("ACCOUNT_AVATAR_SAVED", id, principal.id);
       return ok(await settings(principal.id));
     }),
@@ -114,8 +167,10 @@ export function createAccountSettingsRoutes(db: Database, config: AuthConfig, au
     deleteAccountAvatar: endpoint(async (request, id) => {
       await readInput(request, config.origin, emptyInput);
       const { principal } = await requireSession(auth, request.headers);
+      const previous = await currentAvatar(principal.id);
       await db.update(userProfiles).set({ avatar: null, avatarMimeType: null, avatarUpdatedAt: null, updatedAt: new Date() })
         .where(eq(userProfiles.userId, principal.id));
+      if (previous) await discardFiles([previous.key]);
       audit("ACCOUNT_AVATAR_DELETED", id, principal.id);
       return ok(await settings(principal.id));
     }),

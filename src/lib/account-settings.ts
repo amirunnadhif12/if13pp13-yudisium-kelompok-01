@@ -1,3 +1,8 @@
+/** The version in the address changes with every photo, so a replaced photo shows up at once. */
+export function userAvatarUrl(userId: string, updatedAt: Date | string | null): string | null {
+  return updatedAt ? `/api/users/${encodeURIComponent(userId)}/avatar?v=${new Date(updatedAt).getTime()}` : null;
+}
+
 export const AVATAR_MAX_BYTES = 512 * 1024;
 /** Avatars are cropped and re-encoded to this square size in the browser before upload. */
 export const AVATAR_PIXELS = 320;
