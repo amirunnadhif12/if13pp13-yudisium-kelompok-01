@@ -186,7 +186,8 @@ export async function verifierApplicationCases(db: Database, config: AuthConfig)
       assert.equal(sameProdiDoc.status, 200);
       assert.equal(await sameProdiDoc.text(), "%PDF-1.7 old");
     } finally {
-      await db.update(users).set({ verifierStudyProgramCode: original.program }).where(assignment);
+      // Back to the program set above, not the original one: the cases below still open IF applications as Kaprodi.
+      await db.update(users).set({ verifierStudyProgramCode: "IF" }).where(assignment);
       await db.delete(applicationDocuments).where(eq(applicationDocuments.id, oldDocId));
       await memory.store.remove([documentKey(oldDocId)]);
     }
