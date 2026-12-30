@@ -238,7 +238,7 @@ export function ApplicationDetailDialog({
                     id="unit-verification-heading"
                     className="text-sm font-semibold"
                   >
-                    Status per unit
+                    Status per Unit
                   </h3>
                   <span className="text-xs text-muted-foreground tabular-nums">
                     Disetujui: {summary.approvedCount} · Menunggu:{" "}

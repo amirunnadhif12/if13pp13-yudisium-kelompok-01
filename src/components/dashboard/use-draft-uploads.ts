@@ -4,10 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useAuth } from "@/components/auth/auth-provider";
 import { createDraftSender } from "@/components/dashboard/draft-upload-request";
 import { placeFiles, type UnplacedFile } from "@/components/dashboard/requirement-uploads";
+import { UNDO_MS, type PendingRemoval } from "@/components/dashboard/undo-removal";
 import { DraftUploader, isActive } from "@/lib/draft-uploader";
 import type { RequirementSlot, StudentDraftDocument } from "@/lib/student-applications";
-
-const UNDO_MS = 8000;
 
 /** Uploads, retries, removals with undo, and file matching for one period. Used by the form and by the repair page. */
 export function useDraftUploads({ periodId, serverDrafts, slots, onReload }: {
@@ -34,10 +33,10 @@ export function useDraftUploads({ periodId, serverDrafts, slots, onReload }: {
   );
   const [unplaced, setUnplaced] = useState<UnplacedFile[]>([]);
   const nextFileId = useRef(0);
-  const [removed, setRemoved] = useState<Record<string, StudentDraftDocument>>({});
+  const [removed, setRemoved] = useState<Record<string, PendingRemoval>>({});
   const removals = useRef(new Map<string, { draft: StudentDraftDocument; timer: ReturnType<typeof setTimeout> }>());
   const drafts = useMemo(
-    () => Object.fromEntries(Object.entries(storedDrafts).filter(([key, draft]) => removed[key]?.id !== draft.id)),
+    () => Object.fromEntries(Object.entries(storedDrafts).filter(([key, draft]) => removed[key]?.draft.id !== draft.id)),
     [storedDrafts, removed]
   );
   const [removeErrors, setRemoveErrors] = useState<Record<string, string>>({});
@@ -119,7 +118,7 @@ export function useDraftUploads({ periodId, serverDrafts, slots, onReload }: {
       message = "Berkas gagal dihapus. Periksa koneksi Anda lalu coba lagi.";
     }
     setRemoved((current) => {
-      if (current[key]?.id !== draft.id) return current;
+      if (current[key]?.draft.id !== draft.id) return current;
       const next = { ...current };
       delete next[key];
       return next;
@@ -131,7 +130,7 @@ export function useDraftUploads({ periodId, serverDrafts, slots, onReload }: {
     const draft = drafts[key];
     if (!draft) return;
     setRemoveErrors((current) => ({ ...current, [key]: "" }));
-    setRemoved((current) => ({ ...current, [key]: draft }));
+    setRemoved((current) => ({ ...current, [key]: { draft, until: Date.now() + UNDO_MS } }));
     removals.current.set(key, {
       draft,
       timer: setTimeout(() => void commitRemoval(key, draft), UNDO_MS),

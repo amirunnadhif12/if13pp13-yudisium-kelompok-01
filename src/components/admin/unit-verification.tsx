@@ -24,7 +24,7 @@ function UnitDot({ status }: { status: ApplicationUnitStatus }) {
 export function UnitVerificationLegend() {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-      <span className="font-medium text-foreground">Status per unit</span>
+      <span className="font-medium text-foreground">Status per Unit</span>
       {APPLICATION_UNIT_STATUSES.map((status) => (
         <span key={status} className="inline-flex items-center gap-2">
           <UnitDot status={status} />

@@ -8,8 +8,8 @@ import { ProtectedRouteGuard } from "@/components/auth/route-guard";
 import { DashboardShell } from "./dashboard-shell";
 
 const titles: Record<string, string> = {
-  "/dashboard/admin": "Dashboard",
-  "/dashboard/admin/applications": "Pemantauan Pengajuan",
+  "/dashboard/admin": "Beranda",
+  "/dashboard/admin/applications": "Pengajuan",
   "/dashboard/admin/periods": "Periode Yudisium",
   "/dashboard/admin/requirements": "Persyaratan Yudisium",
 };
@@ -40,5 +40,5 @@ export function AdminPage({ children, className = "" }: { children: ReactNode; c
   const { status, user } = useAuth();
   if (status !== "authenticated" || user?.role !== "admin") return null;
 
-  return <main className={`min-w-0 space-y-6 px-4 py-6 ${className}`}>{children}</main>;
+  return <main className={`min-w-0 space-y-6 ${className}`}>{children}</main>;
 }

@@ -200,7 +200,7 @@ export function UnitQueueBarChart({
                     {barHeight > 0 && (
                       <motion.path
                         d={roundedTopBarPath(x, y, barWidth, barHeight, barRadius)}
-                        fill={item.menunggu === highestValue ? "var(--primary-fill)" : "var(--chart-soft)"}
+                        fill={item.menunggu === highestValue ? "var(--chart-strong)" : "var(--chart-soft)"}
                         className="motion-safe:transition-[fill] motion-safe:duration-200"
                         initial={{ scaleY: 0 }}
                         animate={{ scaleY: 1, opacity: dimmed ? 0.4 : 1 }}

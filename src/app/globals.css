@@ -19,6 +19,17 @@ input.auth-password-field::-ms-clear {
   }
 }
 
+/* Round status marks. Light: a dark icon on a pale tint. Dark: a near-black icon on the full status color, with no blur around it. */
+@utility mark-approved {
+  background-color: light-dark(var(--verified-surface), var(--unit-approved));
+  color: light-dark(var(--verified-text), var(--background));
+}
+
+@utility mark-rejected {
+  background-color: light-dark(var(--rejected-surface), var(--unit-rejected));
+  color: light-dark(var(--rejected-text), var(--background));
+}
+
 @keyframes shimmer {
   from { transform: translateX(-100%); }
   to { transform: translateX(100%); }
@@ -233,6 +244,17 @@ input.auth-password-field::-ms-clear {
     }
   }
 
+  /* The dashboard on screen wins over a hidden /auth/link page with another theme. */
+  html:has([data-dashboard-ui]:is([data-workspace-theme="light"], [data-workspace-theme="system"])) {
+    color-scheme: light;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    html:has([data-dashboard-ui][data-workspace-theme="system"]) {
+      color-scheme: dark;
+    }
+  }
+
   @media (pointer: coarse) {
     html:has([data-workspace-theme]) {
       --workspace-control: 2.75rem;
@@ -267,34 +289,57 @@ input.auth-password-field::-ms-clear {
     --panel-radius: 12px;
     --radius-xl: 16px;
     /* Ambient, contact, then the lit top edge. */
-    --depth-card: 0 8px 24px -8px light-dark(rgb(15 23 42 / 0.08), rgb(0 0 0 / 0.4)), 0 1px 2px light-dark(rgb(15 23 42 / 0.08), rgb(0 0 0 / 0.5)), inset 0 1px 0 light-dark(rgb(255 255 255 / 0.8), rgb(255 255 255 / 0.06));
-    --depth-overlay: 0 20px 48px -12px light-dark(rgb(15 23 42 / 0.2), rgb(0 0 0 / 0.6)), 0 4px 8px -2px light-dark(rgb(15 23 42 / 0.12), rgb(0 0 0 / 0.5)), inset 0 1px 0 light-dark(rgb(255 255 255 / 0.8), rgb(255 255 255 / 0.1));
-    /* Dark surfaces get lighter as they come closer: page, card, control, menu or dialog. */
+    --depth-card: 0 8px 24px -8px light-dark(rgb(15 23 42 / 0.08), rgb(0 0 0 / 0.4)), 0 1px 2px light-dark(rgb(15 23 42 / 0.08), rgb(0 0 0 / 0.5)), inset 0 1px 0 light-dark(rgb(255 255 255 / 0.8), rgb(255 255 255 / 0.04));
+    --depth-overlay: 0 20px 48px -12px light-dark(rgb(15 23 42 / 0.2), rgb(0 0 0 / 0.6)), 0 4px 8px -2px light-dark(rgb(15 23 42 / 0.12), rgb(0 0 0 / 0.5)), inset 0 1px 0 light-dark(rgb(255 255 255 / 0.8), rgb(255 255 255 / 0.06));
+    /* Dark: graphite with almost no hue, never black, and text that is off-white, so letters do not glow.
+       The page is the darkest. The sidebar and header frame it in a lighter gray, and cards, controls, menus, and dialogs
+       get lighter as they come closer. */
     /* Light: a soft canvas, with the sidebar and every block of data on white. */
-    --background: light-dark(oklch(0.968 0.007 247.896), oklch(0.129 0.042 264.695));
-    --chrome: light-dark(oklch(1 0 0), oklch(0.129 0.042 264.695));
-    --table-head: light-dark(oklch(0.98 0.004 247.858), oklch(0.2 0.04 264.695));
-    --row-hover: light-dark(oklch(0.975 0.006 247.858), oklch(0.215 0.04 264.695));
-    --surface: light-dark(oklch(1 0 0), oklch(0.17 0.04 264.695));
-    --foreground: light-dark(oklch(0.208 0.042 265.755), oklch(0.984 0.003 247.858));
-    --popover-surface: light-dark(oklch(1 0 0), oklch(0.24 0.04 264.695));
-    --control-surface: light-dark(oklch(1 0 0), oklch(0.205 0.04 264.695));
-    --primary: light-dark(oklch(0.208 0.042 265.755), oklch(0.929 0.013 255.508));
-    --primary-foreground: light-dark(oklch(0.984 0.003 247.858), oklch(0.208 0.042 265.755));
+    --background: light-dark(oklch(0.968 0.007 247.896), oklch(0.18 0.005 285.9));
+    --chrome: light-dark(oklch(1 0 0), oklch(0.255 0.007 285.9));
+    --table-head: light-dark(oklch(0.98 0.004 247.858), oklch(0.265 0.006 285.9));
+    --row-hover: light-dark(oklch(0.975 0.006 247.858), oklch(0.275 0.006 285.9));
+    --surface: light-dark(oklch(1 0 0), oklch(0.235 0.006 285.9));
+    --foreground: light-dark(oklch(0.208 0.042 265.755), oklch(0.945 0.004 285.9));
+    --popover-surface: light-dark(oklch(1 0 0), oklch(0.285 0.007 285.9));
+    --control-surface: light-dark(oklch(1 0 0), oklch(0.27 0.006 285.9));
+    --primary: light-dark(oklch(0.208 0.042 265.755), oklch(0.9 0.005 285.9));
+    --primary-foreground: light-dark(oklch(0.984 0.003 247.858), oklch(0.21 0.006 285.9));
     --primary-fill: var(--primary);
-    /* The primary hue, lighter in light and darker in dark, for bars below the highest. */
-    --chart-soft: light-dark(oklch(0.65 0.04 257), oklch(0.52 0.04 257));
-    --primary-hover: light-dark(oklch(0.3 0.042 265.755), oklch(0.85 0.02 255.508));
+    /* The highest bar and the ones below it. In dark, a wide bar in the primary color would glare. */
+    --chart-strong: light-dark(var(--primary), oklch(0.74 0.13 250));
+    --chart-soft: light-dark(oklch(0.65 0.04 257), oklch(0.5 0.08 252));
+    --primary-hover: light-dark(oklch(0.3 0.042 265.755), oklch(0.82 0.006 285.9));
     --primary-fill-hover: var(--primary-hover);
-    --secondary: light-dark(oklch(0.945 0.011 250), oklch(0.29 0.041 260.031));
-    --secondary-foreground: light-dark(oklch(0.208 0.042 265.755), oklch(0.984 0.003 247.858));
+    --secondary: light-dark(oklch(0.945 0.011 250), oklch(0.335 0.009 285.9));
+    --secondary-foreground: light-dark(oklch(0.208 0.042 265.755), oklch(0.945 0.004 285.9));
     --selection-surface: var(--secondary);
-    --muted-foreground: light-dark(oklch(0.5 0.046 257.417), oklch(0.704 0.04 256.788));
+    --muted-foreground: light-dark(oklch(0.5 0.046 257.417), oklch(0.775 0.01 285.9));
     --accent: var(--secondary-foreground);
     --accent-surface: var(--secondary);
-    --hairline: light-dark(oklch(0.915 0.014 255.508), oklch(1 0 0 / 10%));
-    --input: light-dark(oklch(0.869 0.022 252.894), oklch(1 0 0 / 20%));
-    --control-focus: light-dark(oklch(0.554 0.046 257.417), oklch(0.704 0.04 256.788));
+    --hairline: light-dark(oklch(0.915 0.014 255.508), oklch(1 0 0 / 9%));
+    /* Fields keep a 3:1 edge in dark. Buttons have a label to recognize them by, so theirs stays quiet. */
+    --input: light-dark(oklch(0.869 0.022 252.894), oklch(0.57 0.01 285.9));
+    --button-border: light-dark(oklch(0.869 0.022 252.894), oklch(1 0 0 / 16%));
+    /* Upload areas: a step stronger than a hairline, so the dashes stay visible in dark. */
+    --drop-border: light-dark(var(--hairline), rgb(255 255 255 / 0.28));
+    --control-focus: light-dark(oklch(0.554 0.046 257.417), oklch(0.775 0.01 285.9));
+    /* Same meanings and light values as the workspace theme. In dark they are vivid, but only on icons, badges, and bars. Running text stays off-white. */
+    --waiting-text: light-dark(#374151, oklch(0.83 0.01 285.9));
+    --waiting-surface: light-dark(#f1f3f5, oklch(0.335 0.009 285.9));
+    --verified-text: light-dark(#166534, oklch(0.86 0.15 155));
+    --verified-surface: light-dark(#eaf6ee, oklch(0.32 0.06 158));
+    --revision-text: light-dark(#92400e, oklch(0.87 0.13 82));
+    --revision-surface: light-dark(#fff4df, oklch(0.34 0.06 75));
+    --rejected-text: light-dark(#8f1d2c, oklch(0.8 0.13 18));
+    --rejected-surface: light-dark(#fdeff1, oklch(0.33 0.08 18));
+    --callout-info: light-dark(#1d4ed8, oklch(0.77 0.13 250));
+    --callout-warning: light-dark(#9a5b00, oklch(0.85 0.16 85));
+    --callout-success: light-dark(#15803d, oklch(0.82 0.17 155));
+    --callout-error: light-dark(#c81e1e, oklch(0.72 0.19 22));
+    --unit-pending: light-dark(#b88600, oklch(0.85 0.165 88));
+    --unit-approved: light-dark(#16a34a, oklch(0.8 0.19 153));
+    --unit-rejected: light-dark(#dc2626, oklch(0.7 0.19 22));
   }
 
   /* The white header must reach the scrollbar, so show its track instead of an empty reserved strip. */

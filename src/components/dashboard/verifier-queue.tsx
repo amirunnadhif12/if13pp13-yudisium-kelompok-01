@@ -52,7 +52,7 @@ export function ActionStatusBadge({ status }: { status: UnitStatus }) {
   return (
     <Badge className={cn("h-auto max-w-full items-start whitespace-normal py-1 text-left text-xs leading-4 font-medium", className)}>
       <Icon className="mt-1 shrink-0" aria-hidden />
-      <span>{status === "menunggu" ? "Belum diverifikasi" : "Sudah diverifikasi"} · {labels[status]}</span>
+      <span>{status === "menunggu" ? "Belum Diverifikasi" : "Sudah Diverifikasi"} · {labels[status]}</span>
     </Badge>
   );
 }
@@ -142,7 +142,7 @@ function MobileFilters({ filters, resettable, onApply }: {
           render={<Slide direction="up" offset={300} transition={{ duration: reduced ? 0 : 0.2, ease: "easeOut" }} />}
           className="fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] space-y-4 overflow-y-auto [scrollbar-gutter:stable] rounded-t-xl border bg-surface p-4 pb-[max(1rem,env(safe-area-inset-bottom))] data-closed:pointer-events-none">
           <div className="flex items-center justify-between">
-            <Dialog.Title className="text-base font-semibold">Filter antrean</Dialog.Title>
+            <Dialog.Title className="text-base font-semibold">Filter Antrean</Dialog.Title>
             <Dialog.Close render={<Button variant="ghost" size="icon" className="min-h-11 min-w-11" aria-label="Tutup filter" />}><X aria-hidden /></Dialog.Close>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -151,7 +151,7 @@ function MobileFilters({ filters, resettable, onApply }: {
           </div>
           <FilterSelect id="verifier-mobile-status" label="Status" options={statusOptions} value={draft.status} onChange={(status) => setDraft({ ...draft, status })} />
           <div className="flex flex-wrap justify-end gap-2">
-            {(resettable || draft.status !== "all" || draft.periodId) && <Button variant="ghost" className="min-h-11" onClick={() => { setDraft(defaultFilters); setResetSearch(true); }}>Reset filter</Button>}
+            {(resettable || draft.status !== "all" || draft.periodId) && <Button variant="ghost" className="min-h-11" onClick={() => { setDraft(defaultFilters); setResetSearch(true); }}>Atur ulang filter</Button>}
             <Button className="min-h-11" onClick={() => {
               onApply(draft, resetSearch);
               setOpen(false);
@@ -242,7 +242,7 @@ export function VerifierQueue({ filters, revision, onOpen }: {
 
   return <section className="w-full min-w-0 space-y-3" aria-labelledby="verifier-queue-title">
     <div className="flex flex-wrap items-center gap-2">
-      <h2 id="verifier-queue-title" tabIndex={-1} className="control-focus text-base font-semibold">Antrean unit</h2>
+      <h2 id="verifier-queue-title" tabIndex={-1} className="control-focus text-base font-semibold">Antrean Unit</h2>
       {data?.scope.studyProgramCode && <Badge variant="outline">Prodi: <span className="font-mono">{data.scope.studyProgramCode}</span></Badge>}
     </div>
     <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-md border bg-border text-xs md:hidden" aria-label="Ringkasan antrean">
@@ -260,7 +260,7 @@ export function VerifierQueue({ filters, revision, onOpen }: {
           const count = data?.summary[status === "all" ? "total" : status];
           return <Tabs.Tab value={status} key={status} className="control-focus relative flex min-w-0 cursor-pointer items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground data-active:text-foreground">
             {filters.status === status && <motion.span aria-hidden layoutId="queue-status" layoutDependency={status} transition={highlightSpring}
-              className="absolute inset-0 rounded-md bg-[light-dark(#fff,oklch(0.38_0.04_260))] shadow-card" />}
+              className="absolute inset-0 rounded-md bg-[light-dark(#fff,oklch(0.42_0.01_285.9))] shadow-card" />}
             <span className="relative">{labels[status]}</span>
             <span className="relative font-semibold tabular-nums">
               {count === undefined ? <Skeleton className={cn(shimmer, "h-4 w-5 motion-safe:animate-none")} />
@@ -311,7 +311,7 @@ export function VerifierQueue({ filters, revision, onOpen }: {
         {queue.error && !queue.pending && <VerifierLoadError error={queue.error} queue retry={queue.retry} />}
         {data && !queue.pending && !rows.length && (pagination?.totalItems ?? 0) === 0 && <Empty className="border border-hairline">
           <EmptyTitle>{data.summary.total ? "Tidak ada pengajuan yang cocok." : "Belum ada pengajuan untuk periode ini."}</EmptyTitle>
-          {data.summary.total > 0 && resettable && <Button variant="outline" onClick={() => { clearTimeout(timer.current); setDraft({ source: "", value: "" }); updateQueueUrl(defaultFilters); }}>Reset filter</Button>}
+          {data.summary.total > 0 && resettable && <Button variant="outline" onClick={() => { clearTimeout(timer.current); setDraft({ source: "", value: "" }); updateQueueUrl(defaultFilters); }}>Atur ulang filter</Button>}
         </Empty>}
         {rows.length > 0 && <>
           <div className="data-table hidden md:block">

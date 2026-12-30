@@ -19,6 +19,7 @@ const application: StudentSubmittedApplication = {
   requirementsSnapshot: {}, units, progress: deriveApplicationProgress(units),
   documents: [draft("lama-0", "perpustakaan", 0), draft("lama-1", "perpustakaan", 1), draft("lama-2", "akademik", 0)]
     .map((document) => ({ ...document, applicationId: "app", version: 1 })),
+  activities: [],
   rejectedRequirements: [
     { unit: "perpustakaan", requirementIndex: 0, reason: "Buram", reviewedAt: at, draft: null },
     { unit: "akademik", requirementIndex: 0, reason: "Salah berkas", reviewedAt: at, draft: null },

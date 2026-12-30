@@ -225,6 +225,22 @@ const studentOpenPeriod = z.strictObject({
   alreadySubmitted: z.boolean(),
   drafts: z.array(studentDraftDocument),
 }).openapi("StudentOpenPeriod");
+const studentUpcomingPeriod = z.strictObject({
+  id: z.string(),
+  code: z.string(),
+  name: z.string(),
+  startsAt: z.iso.datetime(),
+  endsAt: z.iso.datetime().nullable(),
+}).openapi("StudentUpcomingPeriod");
+const studentClosedDrafts = z.strictObject({
+  periodId: z.string(), periodName: z.string(), fileCount: z.number().int().positive(),
+}).openapi("StudentClosedDrafts");
+const studentApplicationActivity = z.strictObject({
+  id: z.string(),
+  unit: z.enum(verifierUnits),
+  eventType: z.enum(APPLICATION_VERIFICATION_EVENT_TYPES),
+  createdAt: z.iso.datetime(),
+}).openapi("StudentApplicationActivity");
 const applicationProgressSummary = z.strictObject({
   overallStatus: z.enum(APPLICATION_OVERALL_STATUSES),
   approvedCount: z.number().int().nonnegative(),
@@ -247,10 +263,13 @@ const studentSubmittedApplication = z.strictObject({
   units: z.array(adminApplicationUnitReview),
   documents: z.array(studentApplicationDocument),
   rejectedRequirements: z.array(studentRejectedRequirement),
+  activities: z.array(studentApplicationActivity).max(50),
 }).openapi("StudentSubmittedApplication");
 const studentApplicationOverview = z.strictObject({
   isOpen: z.boolean(),
   openPeriods: z.array(studentOpenPeriod),
+  upcomingPeriod: studentUpcomingPeriod.nullable(),
+  closedDrafts: z.array(studentClosedDrafts),
   applications: z.array(studentSubmittedApplication),
 }).openapi("StudentApplicationOverview");
 const requirementPageQuery = z.object({ page: z.coerce.number().int().min(1).max(10000).optional() });

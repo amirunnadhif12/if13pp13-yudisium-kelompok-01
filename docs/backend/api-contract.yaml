@@ -3880,10 +3880,39 @@ components:
         drafts:
           type: array
           items: { $ref: '#/components/schemas/StudentDraftDocument' }
+    StudentUpcomingPeriod:
+      type: object
+      additionalProperties: false
+      required: [id, code, name, startsAt, endsAt]
+      properties:
+        id: { type: string }
+        code: { type: string }
+        name: { type: string }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: [string, 'null'], format: date-time }
+    StudentClosedDrafts:
+      type: object
+      additionalProperties: false
+      description: Berkas draf yang belum dikirim pada periode yang tidak sedang terbuka.
+      required: [periodId, periodName, fileCount]
+      properties:
+        periodId: { type: string }
+        periodName: { type: string }
+        fileCount: { type: integer, minimum: 1 }
+    StudentApplicationActivity:
+      type: object
+      additionalProperties: false
+      description: Keputusan unit atau pengiriman ulang. Identitas Verifikator tidak disertakan.
+      required: [id, unit, eventType, createdAt]
+      properties:
+        id: { type: string }
+        unit: { type: string, enum: [perpustakaan, akademik, kaprodi, keuangan, laboratorium, kemahasiswaan] }
+        eventType: { type: string, enum: [approved, rejected, resubmitted] }
+        createdAt: { type: string, format: date-time }
     StudentSubmittedApplication:
       type: object
       additionalProperties: false
-      required: [id, periodId, periodCode, periodName, periodEndsAt, canRevise, submittedAt, completedAt, requirementsSnapshot, progress, units, documents, rejectedRequirements]
+      required: [id, periodId, periodCode, periodName, periodEndsAt, canRevise, submittedAt, completedAt, requirementsSnapshot, progress, units, documents, rejectedRequirements, activities]
       properties:
         id: { type: string }
         periodId: { type: string }
@@ -3904,15 +3933,28 @@ components:
         rejectedRequirements:
           type: array
           items: { $ref: '#/components/schemas/StudentRejectedRequirement' }
+        activities:
+          type: array
+          maxItems: 50
+          description: Paling banyak 50 aktivitas terakhir, terbaru lebih dulu.
+          items: { $ref: '#/components/schemas/StudentApplicationActivity' }
     StudentApplicationOverview:
       type: object
       additionalProperties: false
-      required: [isOpen, openPeriods, applications]
+      required: [isOpen, openPeriods, upcomingPeriod, closedDrafts, applications]
       properties:
         isOpen: { type: boolean }
         openPeriods:
           type: array
           items: { $ref: '#/components/schemas/StudentOpenPeriod' }
+        upcomingPeriod:
+          description: Periode terjadwal yang paling dekat dibuka.
+          oneOf:
+            - { $ref: '#/components/schemas/StudentUpcomingPeriod' }
+            - { type: 'null' }
+        closedDrafts:
+          type: array
+          items: { $ref: '#/components/schemas/StudentClosedDrafts' }
         applications:
           type: array
           items: { $ref: '#/components/schemas/StudentSubmittedApplication' }

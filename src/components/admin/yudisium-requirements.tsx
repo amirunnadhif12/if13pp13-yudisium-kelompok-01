@@ -275,7 +275,7 @@ export function YudisiumRequirements() {
       onClick={(event) => start({ kind: "add" }, event.currentTarget)}><Plus aria-hidden />Tambah persyaratan</WorkspaceButton>;
   }
 
-  return <section className="w-full min-w-0 space-y-4">
+  return <section className="w-full min-w-0 space-y-6">
     <PageHeader title="Persyaratan Yudisium" description="Tentukan berkas yang diperiksa setiap unit pada tiap periode." />
     <RequirementLoadState {...periods} />
     {periods.data && <div className="space-y-3">
@@ -320,7 +320,7 @@ export function YudisiumRequirements() {
         <EmptyDescription>{editable ? "Tambahkan persyaratan untuk unit ini." : "Unit ini belum memiliki persyaratan pada periode terpilih."}</EmptyDescription>
         {canAdd && addButton()}
       </Empty>}
-      <p className="text-xs text-muted-foreground" aria-live="polite">Showing {visible.length} of {list.length} requirements</p>
+      <p className="text-xs text-muted-foreground" aria-live="polite">Menampilkan {visible.length} dari {list.length} persyaratan</p>
       <RequirementPager page={listPage} hasNext={offset + pageSize < list.length} label="Halaman persyaratan" onChange={setListPage} />
     </section>}
     {!periodId && periods.data?.periods.length ? <Empty>

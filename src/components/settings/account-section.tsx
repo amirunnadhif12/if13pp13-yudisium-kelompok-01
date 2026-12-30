@@ -119,7 +119,7 @@ function PasswordForm() {
 function PasswordSetting() {
   const { googleLinkStatus, googleLinkCheck, retryGoogleLinkCheck } = useAuth();
   return (
-    <SettingsGroup title="Kata sandi" description={`Minimal ${PASSWORD_MIN_LENGTH} karakter. Setelah diganti, perangkat lain harus masuk ulang.`}>
+    <SettingsGroup title="Kata Sandi" description={`Minimal ${PASSWORD_MIN_LENGTH} karakter. Setelah diganti, perangkat lain harus masuk ulang.`}>
       {googleLinkCheck === "loading" ? <Skeleton className="h-48" />
         : !googleLinkStatus ? (
           <div className="grid gap-3">
@@ -141,7 +141,7 @@ const factors = [
 /** Preview only: there is no two-factor backend yet, so every control stays disabled. */
 function TwoFactorPreview() {
   return (
-    <SettingsGroup title="Verifikasi dua langkah (2FA)" description="Lapisan tambahan setelah kata sandi. Fitur ini belum dapat diaktifkan." badge={<ComingSoonBadge />}>
+    <SettingsGroup title="Verifikasi Dua Langkah (2FA)" description="Lapisan tambahan setelah kata sandi. Fitur ini belum dapat diaktifkan." badge={<ComingSoonBadge />}>
       <SwitchRow label="Aktifkan 2FA" description="Minta kode setiap kali masuk dari perangkat baru." checked={false} disabled />
       <ul className="divide-y rounded-lg border">
         {factors.map(({ Icon, label, description }) => (

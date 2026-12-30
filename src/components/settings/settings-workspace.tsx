@@ -21,7 +21,7 @@ import { ProfileSection } from "./profile-section";
 const sections: { id: string; label: string; Icon: LucideIcon; Content: ComponentType }[] = [
   { id: "profil", label: "Profil", Icon: UserCog, Content: ProfileSection },
   { id: "akun", label: "Akun", Icon: Wrench, Content: AccountSection },
-  { id: "tautan", label: "Tautkan akun", Icon: Link2, Content: LinkSection },
+  { id: "tautan", label: "Tautkan Akun", Icon: Link2, Content: LinkSection },
   { id: "tampilan", label: "Tampilan", Icon: Palette, Content: AppearanceSection },
   { id: "notifikasi", label: "Notifikasi", Icon: Bell, Content: NotificationSection },
   { id: "layar", label: "Layar", Icon: Monitor, Content: DisplaySection },
@@ -32,12 +32,12 @@ export function SettingsWorkspace() {
   const requested = useSearchParams().get("bagian");
   if (!user) return null;
   const active = sections.find(({ id }) => id === requested) ?? sections[0];
-  const navTitle = user.role === "admin" ? "Dashboard"
+  const navTitle = user.role === "admin" ? "Portal Admin"
     : user.verifierUnit ? VERIFIER_UNIT_LABELS[user.verifierUnit] : "Portal Mahasiswa";
 
   return (
     <DashboardShell path={user.nextPath} role={ADMIN_USER_ROLE_LABELS[user.role]} title="Pengaturan" navTitle={navTitle} detailLabel={active.label}>
-      <main className="min-w-0 px-4 py-6">
+      <main className="min-w-0">
         <PageHeader title="Pengaturan" description="Atur kontak, keamanan akun, dan tampilan portal." />
         <div className="mt-4 flex flex-col gap-6 border-t pt-4 lg:mt-6 lg:flex-row lg:gap-12 lg:pt-6">
           <nav aria-label="Bagian pengaturan" className="shrink-0 lg:w-52">

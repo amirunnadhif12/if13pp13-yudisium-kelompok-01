@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import {
   deriveApplicationProgress,
   normalizeUnitReviews,
@@ -12,13 +12,16 @@ import {
   normalizeDocumentFileName,
   requirementFieldKey,
   validateDocumentFileMeta,
+  type StudentApplicationActivity,
   type StudentApplicationDocument,
   type StudentApplicationOverview,
+  type StudentClosedDrafts,
   type StudentDraftDocument,
   type StudentDocumentMimeType,
   type StudentOpenPeriod,
   type StudentSubmittedApplication,
 } from "../../lib/student-applications";
+import { STUDENT_ACTIVITY_LIMIT } from "../../lib/student-home";
 import type { PeriodRequirements } from "../../lib/yudisium-requirements";
 import { HttpError } from "../auth/http";
 import { canAccessDocument, verifierUnits, type AuthUser } from "../auth/policy";
@@ -28,12 +31,13 @@ import {
   applicationDocuments,
   applicationDraftDocuments,
   applicationUnitReviews,
+  applicationVerificationEvents,
   users,
   yudisiumApplications,
   yudisiumPeriods,
 } from "../db/schema";
 import { discardFiles, documentKey, fileStore } from "../storage";
-import { isYudisiumPeriodOpen } from "./period-status";
+import { isYudisiumPeriodOpen, yudisiumPeriodStatus } from "./period-status";
 import { isDraftForRejection, listRejectedRequirements } from "./rejected-requirements";
 import { requireOpenYudisiumPeriod } from "./submission";
 
@@ -346,6 +350,7 @@ export async function submitStudentApplicationWithDocuments(
       units,
       documents: insertedDocs.map(toDocumentDto),
       rejectedRequirements: [],
+      activities: [],
     };
   }).catch(async (error: unknown) => {
     await discardFiles(uploadedKeys);
@@ -555,7 +560,7 @@ export async function getStudentApplicationOverview(
   db: Database,
   studentId: string
 ): Promise<StudentApplicationOverview> {
-  const [openPeriodRows, appRows, draftRows] = await Promise.all([
+  const [openPeriodRows, [upcoming], appRows, draftRows] = await Promise.all([
     db
       .select({
         id: yudisiumPeriods.id,
@@ -572,6 +577,18 @@ export async function getStudentApplicationOverview(
         desc(yudisiumPeriods.createdAt),
         desc(yudisiumPeriods.id)
       ),
+    db
+      .select({
+        id: yudisiumPeriods.id,
+        code: yudisiumPeriods.code,
+        name: yudisiumPeriods.name,
+        startsAt: yudisiumPeriods.startsAt,
+        endsAt: yudisiumPeriods.endsAt,
+      })
+      .from(yudisiumPeriods)
+      .where(eq(yudisiumPeriodStatus, "scheduled"))
+      .orderBy(asc(yudisiumPeriods.startsAt), asc(yudisiumPeriods.id))
+      .limit(1),
     db
       .select({
         id: yudisiumApplications.id,
@@ -592,13 +609,20 @@ export async function getStudentApplicationOverview(
       .where(eq(yudisiumApplications.studentId, studentId))
       .orderBy(desc(yudisiumApplications.submittedAt)),
     db
-      .select({ periodId: applicationDraftDocuments.periodId, ...draftColumns })
+      .select({
+        periodId: applicationDraftDocuments.periodId,
+        periodName: yudisiumPeriods.name,
+        periodRequirements: yudisiumPeriods.requirements,
+        periodOpen: isYudisiumPeriodOpen,
+        ...draftColumns,
+      })
       .from(applicationDraftDocuments)
+      .innerJoin(yudisiumPeriods, eq(yudisiumPeriods.id, applicationDraftDocuments.periodId))
       .where(eq(applicationDraftDocuments.studentId, studentId)),
   ]);
 
   const appIds = appRows.map((row) => row.id);
-  const [reviewRows, docRows, rejectedRows] =
+  const [reviewRows, docRows, rejectedRows, eventRows] =
     appIds.length > 0
       ? await Promise.all([
           db
@@ -615,8 +639,22 @@ export async function getStudentApplicationOverview(
               )
             ),
           listRejectedRequirements(db, appIds),
+          db
+            .select({
+              id: applicationVerificationEvents.id,
+              applicationId: applicationVerificationEvents.applicationId,
+              unit: applicationVerificationEvents.unit,
+              eventType: applicationVerificationEvents.eventType,
+              createdAt: applicationVerificationEvents.createdAt,
+            })
+            .from(applicationVerificationEvents)
+            .where(inArray(applicationVerificationEvents.applicationId, appIds))
+            .orderBy(
+              desc(applicationVerificationEvents.createdAt),
+              desc(applicationVerificationEvents.id)
+            ),
         ])
-      : [[], [], []];
+      : [[], [], [], []];
 
   const reviewsByApp = new Map<string, UnitReviewState[]>();
   for (const row of reviewRows) {
@@ -632,7 +670,30 @@ export async function getStudentApplicationOverview(
     docsByApp.set(row.applicationId, list);
   }
 
+  const activitiesByApp = new Map<string, StudentApplicationActivity[]>();
+  for (const { applicationId, createdAt, ...event } of eventRows) {
+    const list = activitiesByApp.get(applicationId) ?? [];
+    if (list.length < STUDENT_ACTIVITY_LIMIT) {
+      list.push({ ...event, createdAt: createdAt.toISOString() });
+    }
+    activitiesByApp.set(applicationId, list);
+  }
+
   const submittedPeriodIds = new Set(appRows.map((row) => row.periodId));
+  const closedDrafts = new Map<string, StudentClosedDrafts>();
+  for (const draft of draftRows) {
+    const { periodId, periodName } = draft;
+    if (
+      draft.periodOpen ||
+      submittedPeriodIds.has(periodId) ||
+      !draftMatchesRequirement(draft, draft.periodRequirements)
+    ) {
+      continue;
+    }
+    const fileCount = (closedDrafts.get(periodId)?.fileCount ?? 0) + 1;
+    closedDrafts.set(periodId, { periodId, periodName, fileCount });
+  }
+
   const openPeriods: StudentOpenPeriod[] = openPeriodRows.map((row) => ({
     id: row.id,
     code: row.code,
@@ -689,12 +750,21 @@ export async function getStudentApplicationOverview(
             draft: draft ? toDraftDto(draft) : null,
           };
         }),
+      activities: activitiesByApp.get(row.id) ?? [],
     };
   });
 
   return {
     isOpen: openPeriods.length > 0,
     openPeriods,
+    upcomingPeriod: upcoming?.startsAt
+      ? {
+          ...upcoming,
+          startsAt: upcoming.startsAt.toISOString(),
+          endsAt: upcoming.endsAt?.toISOString() ?? null,
+        }
+      : null,
+    closedDrafts: [...closedDrafts.values()],
     applications,
   };
 }

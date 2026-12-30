@@ -10,7 +10,7 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { Callout, DashboardAlert, VerifierNote } from "@/components/dashboard/dashboard-alert";
 import { usePageFileDrag } from "@/components/dashboard/file-drop";
 import { BulkUpload, RequirementUploadRow } from "@/components/dashboard/requirement-uploads";
-import { revisionUnitId, STUDENT_HOME_PATH } from "@/lib/student-paths";
+import { revisionUnitId, STUDENT_APPLICATION_PATH } from "@/lib/student-paths";
 import { SubmitConfirmDialog } from "@/components/dashboard/submit-confirm-dialog";
 import { useDraftUploads } from "@/components/dashboard/use-draft-uploads";
 import { useStudentOverview } from "@/components/dashboard/use-student-overview";
@@ -418,7 +418,7 @@ export function StudentRevisionWorkspace() {
               <EmptyDescription className="max-w-md text-sm">
                 Jika ada unit yang menolak berkas Anda, alasan dan tempat menggantinya muncul di sini.
               </EmptyDescription>
-              <Link href={STUDENT_HOME_PATH} className={workspaceButtonClass({ variant: "outline", className: "mt-2" })}>
+              <Link href={STUDENT_APPLICATION_PATH} className={workspaceButtonClass({ variant: "outline", className: "mt-2" })}>
                 Lihat status pengajuan<ArrowRight aria-hidden />
               </Link>
             </Empty>
