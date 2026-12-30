@@ -52,6 +52,14 @@ const dateTime = new Intl.DateTimeFormat("id-ID", {
 const number = new Intl.NumberFormat("id-ID");
 const percent = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 });
 
+/** Dark only: the same colors as the status chart below. */
+const metricTone: Record<StatKey, string> = {
+  total: "dark:text-callout-info",
+  menunggu: "dark:text-unit-pending",
+  ditolak: "dark:text-unit-rejected",
+  lengkap: "dark:text-unit-approved",
+};
+
 const metricMeta: Record<
   StatKey,
   {
@@ -158,7 +166,7 @@ function Metrics({ data, counts }: { data: Dashboard; counts: Map<string, number
               <span className="min-w-0 text-sm font-medium">
                 {label}
               </span>
-              <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+              <Icon aria-hidden className={`size-4 shrink-0 text-muted-foreground ${metricTone[stat]}`} />
             </div>
             <div className="space-y-1">
               <span className="block text-2xl leading-8 font-bold tracking-tight tabular-nums">
@@ -448,7 +456,8 @@ function DashboardContent() {
 
   return (
     <div className="@container min-w-0 space-y-4">
-      <PageHeader title="Dashboard" description="Ringkasan pengajuan yudisium pada periode terpilih.">
+      <div className="mb-6">
+      <PageHeader title="Beranda" description="Ringkasan pengajuan yudisium pada periode terpilih.">
         <div className="workspace-filters min-w-0 [--workspace-control:2.5rem] pointer-coarse:[--workspace-control:2.75rem]">
           <div className="flex items-center gap-3">
             <label
@@ -483,6 +492,7 @@ function DashboardContent() {
           )}
         </div>
       </PageHeader>
+      </div>
 
       <div className="space-y-4" aria-busy={pending}>
         {pending && (

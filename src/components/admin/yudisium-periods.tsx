@@ -136,7 +136,7 @@ export function YudisiumPeriods() {
   }, [data, error, pending]);
 
   return (
-    <section className="space-y-4">
+    <section className="space-y-6">
       <PageHeader title="Periode Yudisium" description="Atur jadwal dan buka atau tutup penerimaan pengajuan.">
         <MagneticAction><WorkspaceButton className="min-h-11 shrink-0 sm:min-h-(--workspace-control)"
           onClick={(event) => setAction({ kind: "create", trigger: event.currentTarget })}><Plus aria-hidden />Buat periode</WorkspaceButton></MagneticAction>
@@ -200,7 +200,7 @@ export function YudisiumPeriods() {
       ))}
       {data && (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p role="status" lang="en" className="text-xs text-muted-foreground">Showing {periods.length} of {data.total} periods</p>
+          <p role="status" className="text-xs text-muted-foreground">Menampilkan {periods.length} dari {data.total} periode</p>
           {data.total > YUDISIUM_PERIOD_PAGE_SIZE && (
             <Pagination aria-label="Halaman daftar periode" className="flex items-center gap-1 max-md:[--workspace-small-control:2.5rem]">
               <WorkspaceButton small variant="ghost" aria-label="Halaman sebelumnya" disabled={pending || page === 1} onClick={() => setPage(page - 1)}><ChevronLeft aria-hidden /></WorkspaceButton>

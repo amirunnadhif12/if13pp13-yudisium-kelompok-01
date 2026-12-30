@@ -1,15 +1,14 @@
+import type { Metadata } from "next";
 import { PageHeader } from "@/components/dashboard/page-header";
-import { StudentIdentity } from "@/components/dashboard/portal-shell";
-import { StudentApplicationWorkspace } from "@/components/dashboard/student-application-workspace";
-import { StudentYudisiumAvailability } from "@/components/dashboard/student-yudisium-availability";
+import { StudentHome } from "@/components/dashboard/student-home";
+
+export const metadata: Metadata = { title: "Beranda | SIYudisium UISI" };
 
 export default function MahasiswaDashboardPage() {
   return (
     <>
-      <PageHeader title="Portal Mahasiswa" description="Kirim berkas persyaratan dan pantau hasil pemeriksaan setiap unit." />
-      <StudentIdentity />
-      <StudentYudisiumAvailability />
-      <StudentApplicationWorkspace />
+      <PageHeader title="Beranda" description="Langkah berikutnya dan status pengajuan yudisium Anda." />
+      <StudentHome />
     </>
   );
 }

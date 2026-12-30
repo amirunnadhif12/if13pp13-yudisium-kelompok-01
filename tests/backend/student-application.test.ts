@@ -224,6 +224,7 @@ test("student application & document OpenAPI contracts validate overview, submis
       },
     ],
     rejectedRequirements: [],
+    activities: [{ id: "event-1", unit: "akademik", eventType: "approved", createdAt: "2026-12-21T12:00:00.000Z" }],
   };
 
   await assertContract(
@@ -247,6 +248,8 @@ test("student application & document OpenAPI contracts validate overview, submis
               drafts: [],
             },
           ],
+          upcomingPeriod: null,
+          closedDrafts: [],
           applications: [submittedApp],
         },
       }),

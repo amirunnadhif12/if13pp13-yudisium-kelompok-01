@@ -20,6 +20,7 @@ const pdf = (label: string) => new Uint8Array(Buffer.from(`%PDF-1.7\n${label}\n`
 export async function studentRevisionCases(db: Database, config: AuthConfig, client: Client) {
   const routes = createAuthMetaRoutes(db, config);
   const periodId = "us08-period";
+  const upcomingIds = ["us13-far", "us13-near", "us13-inactive"];
   const emails = ["us08-owner@example.test", "us08-peer@example.test"];
 
   async function call(handler: keyof typeof routes, method: string, path: string, status: number, session?: string[], body?: BodyInit, headers: Record<string, string> = {}, contract = path) {
@@ -158,16 +159,27 @@ export async function studentRevisionCases(db: Database, config: AuthConfig, cli
       return response.text();
     };
     assert.match(await open(owner, original.get("perpustakaan:0")!), /asli perpustakaan:0/);
+    assert.match(await open(library, original.get("perpustakaan:0")!), /asli perpustakaan:0/);
     assert.match(await open(library, first.id), /baru 0/);
+    await open(academic, original.get("perpustakaan:0")!, 403);
+    await open(academic, first.id, 403);
     await open(peer, first.id, 403);
     assert.ok(history.every(({ id }) => memory.files.has(documentKey(id))), "Old and new versions are all in Storage");
     assert.equal((await db.select({ id: contents.documentId }).from(contents).where(inArray(contents.documentId, history.map(({ id }) => id)))).length, 0);
     assert.equal((await db.select({ id: drafts.id }).from(drafts).where(eq(drafts.studentId, await ownerId()))).length, 0);
 
-    // The verifier sees the new files only.
+    // The verifier sees the new file as main document and previous versions in order (US-09).
     const detailPath = "/api/verifiers/applications/detail";
     const detail = (await (await call("verifierApplicationDetail", "GET", `${detailPath}?applicationId=${applicationId}`, 200, library.session, undefined, {}, detailPath)).json()).data;
-    assert.deepEqual(detail.checklist.map((entry: { document: { id: string }; review: { status: string } }) => [entry.document.id, entry.review.status]), [[first.id, "menunggu"], [second.id, "menunggu"]]);
+    assert.deepEqual(detail.checklist.map((entry: { document: { id: string; version: number }; review: { status: string }; previousVersions: { id: string; version: number }[] }) => [entry.document.id, entry.document.version, entry.review.status, entry.previousVersions.map((v) => [v.id, v.version])]), [
+      [first.id, 2, "menunggu", [[original.get("perpustakaan:0"), 1]]],
+      [second.id, 2, "menunggu", [[original.get("perpustakaan:1"), 1]]],
+    ]);
+    assert.ok(detail.checklist[0].previousVersions[0].rejectionReason);
+    assert.equal(detail.checklist[0].previousVersions[0].previewUrl, `/api/documents/${original.get("perpustakaan:0")}`);
+    const academicDetail = (await (await call("verifierApplicationDetail", "GET", `${detailPath}?applicationId=${applicationId}`, 200, academic.session, undefined, {}, detailPath)).json()).data;
+    assert.equal(academicDetail.checklist[0].document.version, 1);
+    assert.deepEqual(academicDetail.checklist[0].previousVersions, []);
     const queue = (await (await call("verifierApplications", "GET", `/api/verifiers/applications?periodId=${periodId}`, 200, library.session, undefined, {}, "/api/verifiers/applications")).json()).data;
     assert.equal(queue.items.find((row: { applicationId: string }) => row.applicationId === applicationId).uploadedFilesCount, 2);
 
@@ -194,6 +206,51 @@ export async function studentRevisionCases(db: Database, config: AuthConfig, cli
     const final = await current(owner);
     assert.deepEqual(final.documents.map(({ id, version }) => [id, version]), [[first.id, 2], [third.id, 3], [original.get("akademik:0"), 1]]);
     assert.equal(final.units.find((review) => review.unit === "perpustakaan")!.revisionCount, 2);
+    const multiDetail = (await (await call("verifierApplicationDetail", "GET", `${detailPath}?applicationId=${applicationId}`, 200, library.session, undefined, {}, detailPath)).json()).data;
+    assert.equal(multiDetail.checklist[1].document.id, third.id);
+    assert.equal(multiDetail.checklist[1].document.version, 3);
+    assert.deepEqual(
+      multiDetail.checklist[1].previousVersions.map((v: { id: string; version: number; rejectionReason: string | null }) => [v.id, v.version, v.rejectionReason]),
+      [
+        [second.id, 2, "Halaman kedua hilang."],
+        [original.get("perpustakaan:1"), 1, multiDetail.checklist[1].previousVersions[1].rejectionReason],
+      ],
+    );
+    assert.ok(multiDetail.checklist[1].previousVersions[1].rejectionReason);
+    assert.match(await open(library, second.id), /baru 1/);
+    await open(academic, second.id, 403);
+
+    // Beranda gets the latest history without the verifier's identity, and only the student's own.
+    assert.deepEqual(final.activities.map(({ unit, eventType }) => [unit, eventType]), [
+      ["perpustakaan", "resubmitted"], ["perpustakaan", "rejected"], ["perpustakaan", "resubmitted"], ["akademik", "approved"], ["perpustakaan", "rejected"],
+    ]);
+    assert.ok(final.activities.every((activity) => Object.keys(activity).sort().join() === "createdAt,eventType,id,unit"));
+    const extra = Array.from({ length: 50 }, (_, index) => ({
+      id: `us13-extra-${index}`, applicationId, unit: "keuangan" as const, eventType: "approved" as const, decisionStatus: "disetujui" as const,
+      actorName: "Petugas", actorRole: "verifikator" as const, createdAt: new Date(Date.now() + (index + 1) * 60_000),
+    }));
+    await db.insert(events).values(extra);
+    const latest = (await current(owner)).activities;
+    assert.equal(latest.length, 50);
+    assert.deepEqual(latest.slice(0, 3).map(({ id }) => id), ["us13-extra-49", "us13-extra-48", "us13-extra-47"]);
+
+    // The peer never sent an application. Their draft counts only while the period is not open.
+    const peerOverview = async () => (await (await call("studentApplicationOverview", "GET", "/api/students/me/application", 200, peer.session)).json()).data as StudentApplicationOverview;
+    assert.deepEqual((await peerOverview()).applications, []);
+    assert.equal((await peerOverview()).closedDrafts.some((entry) => entry.periodId === periodId), false);
+    const [far, near] = [40, 20].map((days) => new Date(Date.now() + days * 86_400_000));
+    await db.insert(periods).values([
+      { id: upcomingIds[0], code: "US13-JAUH", name: "US-13 Jauh", isActive: true, startsAt: far },
+      { id: upcomingIds[1], code: "US13-DEKAT", name: "US-13 Dekat", isActive: true, startsAt: near },
+      { id: upcomingIds[2], code: "US13-MATI", name: "US-13 Tidak aktif", isActive: false, startsAt: new Date(Date.now() + 86_400_000) },
+    ]);
+    await db.update(periods).set({ isActive: false }).where(eq(periods.id, periodId));
+    const closed = await peerOverview();
+    assert.deepEqual(closed.closedDrafts.find((entry) => entry.periodId === periodId), { periodId, periodName: "US-08 QA", fileCount: 1 });
+    assert.deepEqual(closed.upcomingPeriod, { id: upcomingIds[1], code: "US13-DEKAT", name: "US-13 Dekat", startsAt: near.toISOString(), endsAt: null });
+    await db.update(periods).set({ isActive: true }).where(eq(periods.id, periodId));
+    const reopened = await peerOverview();
+    assert.equal(reopened.openPeriods.find((entry) => entry.id === periodId)?.drafts.length, 1, "The old draft can be continued");
 
     // The database itself refuses a second current file.
     await assert.rejects(db.insert(documents).values({
@@ -202,7 +259,7 @@ export async function studentRevisionCases(db: Database, config: AuthConfig, cli
     }));
   } finally {
     await db.delete(applications).where(eq(applications.periodId, periodId));
-    await db.delete(periods).where(eq(periods.id, periodId));
+    await db.delete(periods).where(inArray(periods.id, [periodId, ...upcomingIds]));
   }
 
   async function ownerId() {

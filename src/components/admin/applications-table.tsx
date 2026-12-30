@@ -388,8 +388,8 @@ function AdminApplicationsTable({ initialStatus, initialPeriod, linkedApplicatio
     : "Belum ada pengajuan yudisium yang tercatat.";
 
   return (
-    <section className="space-y-4">
-      <PageHeader title="Pemantauan Pengajuan" description="Pantau status verifikasi setiap pengajuan di enam unit." />
+    <section className="space-y-6">
+      <PageHeader title="Pengajuan" description="Pantau status verifikasi setiap pengajuan di enam unit." />
 
       {/* Search & Filters */}
       <div className="workspace-filters grid grid-cols-2 items-start gap-3 [--workspace-control:2.5rem] lg:grid-cols-[minmax(14rem,1.4fr)_minmax(10rem,1fr)_minmax(10rem,1fr)_minmax(9rem,0.9fr)] pointer-coarse:[--workspace-control:2.75rem]">
@@ -486,7 +486,7 @@ function AdminApplicationsTable({ initialStatus, initialPeriod, linkedApplicatio
         </div>
 
         <div className="col-span-2 min-w-0 lg:col-span-1">
-          <WorkspaceField label="Status Pengajuan" htmlFor="app-filter-status">
+          <WorkspaceField label="Status pengajuan" htmlFor="app-filter-status">
             <WorkspaceCombobox
               id="app-filter-status"
               mobileFilter
@@ -510,7 +510,7 @@ function AdminApplicationsTable({ initialStatus, initialPeriod, linkedApplicatio
         {hasFilters && (
           <WorkspaceButton small variant="ghost" onClick={resetFilters}>
             <RotateCcw aria-hidden />
-            <span>Reset filter</span>
+            <span>Atur ulang filter</span>
           </WorkspaceButton>
         )}
       </div>
@@ -601,8 +601,8 @@ function AdminApplicationsTable({ initialStatus, initialPeriod, linkedApplicatio
       {/* Pagination */}
       {data && (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p role="status" lang="en" className="text-xs text-muted-foreground tabular-nums">
-            Showing {rows.length} of {data.total} applications
+          <p role="status" className="text-xs text-muted-foreground tabular-nums">
+            Menampilkan {rows.length} dari {data.total} pengajuan
           </p>
           {data.total > ADMIN_APPLICATIONS_PAGE_SIZE && (
             <Pagination

@@ -33,7 +33,7 @@ export function CreateAccountDialog({ onCreated }: { onCreated: () => void }) {
           className="shrink-0 max-[479px]:size-11 max-[479px]:px-0 max-[479px]:[&_svg]:size-4"
         >
           <Plus aria-hidden />
-          <span className="max-[479px]:sr-only">Tambahkan Akun</span>
+          <span className="max-[479px]:sr-only">Tambahkan akun</span>
         </WorkspaceButton>
       </Dialog.Trigger>
       <Dialog.Portal>
@@ -125,8 +125,8 @@ function CreateAccountForm({ saving, setSaving, popupContainer, onSaved }: {
           minLength={PASSWORD_MIN_LENGTH} required disabled={saving} aria-describedby="new-account-password-hint" />
         <p id="new-account-password-hint" className="text-xs text-muted-foreground">Minimal {PASSWORD_MIN_LENGTH} karakter.</p>
       </WorkspaceField>
-      <WorkspaceField htmlFor="new-account-role" label="Role">
-        <WorkspaceCombobox id="new-account-role" label="Pilih role" options={roles} value={role} icon="role"
+      <WorkspaceField htmlFor="new-account-role" label="Peran">
+        <WorkspaceCombobox id="new-account-role" label="Pilih peran" options={roles} value={role} icon="role"
           disabled={saving} portalContainer={popupContainer} onChange={(value) => { setRole(value); setUnit(""); setProgram(""); }} />
       </WorkspaceField>
       {needsUnit && <WorkspaceField htmlFor="new-account-unit" label="Unit">
@@ -141,7 +141,7 @@ function CreateAccountForm({ saving, setSaving, popupContainer, onSaved }: {
       <div className="flex flex-wrap justify-end gap-2">
         <Dialog.Close asChild><WorkspaceButton variant="outline" disabled={saving}>Batal</WorkspaceButton></Dialog.Close>
         <WorkspaceButton type="submit" pending={saving} disabled={!role || (needsUnit && !unit) || (needsProgram && !program)}>
-          {saving ? "Menyimpan…" : "Tambahkan Akun"}
+          {saving ? "Menyimpan…" : "Tambahkan akun"}
         </WorkspaceButton>
       </div>
     </form>
