@@ -124,7 +124,8 @@ export async function verifierApplicationCases(db: Database, config: AuthConfig)
     await db.update(users).set({ verifierStudyProgramCode: "IF" }).where(assignment);
 
     const initial = (await list()).data;
-    assert.deepEqual(initial.summary, { total: 4, menunggu: 2, disetujui: 1, ditolak: 1 });
+    assert.deepEqual(initial.summary, { total: 4, menunggu: 2, resubmitted: 0, disetujui: 1, ditolak: 1 });
+    assert.ok(initial.periods.some((item: { id: string; isOpen: boolean }) => item.id === period && item.isOpen));
     assert.deepEqual(initial.items.map((item: { applicationId: string }) => item.applicationId), [other, pending, approved, rejected]);
     const sorted = async (sort: string, direction = "asc") =>
       (await list(perpus, { sort, direction })).data.items.map((item: { applicationId: string }) => item.applicationId);
@@ -157,7 +158,12 @@ export async function verifierApplicationCases(db: Database, config: AuthConfig)
     assert.deepEqual((await list(perpus, { q: "%", page: "2", pageSize: "1" })).data.items, []);
     await db.update(reviews).set({
       resubmittedAt: sql`((statement_timestamp() at time zone 'Asia/Jakarta')::date + time '00:05') at time zone 'Asia/Jakarta'`,
+      revisionCount: 2,
     }).where(and(eq(reviews.applicationId, pending), eq(reviews.unit, "perpustakaan")));
+    const resubmittedOnly = (await list(perpus, { status: "resubmitted" })).data;
+    assert.equal(resubmittedOnly.summary.resubmitted, 1);
+    assert.deepEqual(resubmittedOnly.items.map((item: { applicationId: string; revisionCount: number }) => [item.applicationId, item.revisionCount]), [[pending, 2]]);
+    assert.ok(resubmittedOnly.items[0].resubmittedAt);
     const afterMidnight = (await detail(200, perpus)).data;
     assert.equal(afterMidnight.application.waitingDays, 0);
     const file = afterMidnight.checklist[0].document;
@@ -358,6 +364,45 @@ export async function verifierApplicationCases(db: Database, config: AuthConfig)
     const approvals = (await db.select().from(events).where(eq(events.applicationId, raceId))).filter((event) => event.eventType === "approved");
     if (post.status === 200) { assert.equal(raceDetail.application.unitStatus, "disetujui"); assert.equal(raceDetail.hasUncommittedReviewChanges, true); assert.equal(approvals.length, 1); }
     else { assert.equal(raceDetail.application.unitStatus, "menunggu"); assert.equal(approvals.length, 0); }
+
+    // US-11: without periodId returns applications across closed and multiple open periods, respecting unit & Kaprodi scope.
+    const secondPeriod = period + "-open-2";
+    const secondStudent = period + "-open-2-student";
+    const secondApp = period + "-open-2-app";
+    try {
+      await db.insert(periods).values({ id: secondPeriod, code: "US11-QA-2", name: "US-11 Open 2", isActive: true, startsAt: new Date() });
+      await db.insert(users).values({ id: secondStudent, email: `${secondStudent}@example.test`, name: "US11 SI Student", role: "mahasiswa", nim: "3991000201", studyProgramCode: "SI" });
+      await db.insert(applications).values({ id: secondApp, periodId: secondPeriod, studentId: secondStudent, requirementsSnapshot: { perpustakaan: [requirement], kaprodi: [requirement] } });
+      await db.insert(reviews).values([
+        { id: `${secondApp}-perpus`, applicationId: secondApp, unit: "perpustakaan", status: "menunggu" },
+        { id: `${secondApp}-kaprodi`, applicationId: secondApp, unit: "kaprodi", status: "menunggu" },
+      ]);
+      // Close both periods: pending applications from all periods must still be returned without periodId.
+      await db.update(periods).set({ isActive: false }).where(inArray(periods.id, [period, secondPeriod]));
+      const allPeriodsClosed = (await call("", 200, perpus, { status: "menunggu" })).data;
+      assert.ok(allPeriodsClosed.items.some((item: { applicationId: string }) => item.applicationId === secondApp));
+      assert.ok(allPeriodsClosed.items.some((item: { applicationId: string }) => item.applicationId === resubmitId));
+      // Open both periods: still returns both periods without periodId.
+      await db.update(periods).set({ isActive: true }).where(inArray(periods.id, [period, secondPeriod]));
+      const allPeriodsOpen = (await call("", 200, perpus, { status: "menunggu" })).data;
+      assert.ok(allPeriodsOpen.items.some((item: { applicationId: string }) => item.applicationId === secondApp));
+      assert.ok(allPeriodsOpen.items.some((item: { applicationId: string }) => item.applicationId === resubmitId));
+      // Selecting one period filters strictly to that period.
+      const onlySecond = (await call("", 200, perpus, { periodId: secondPeriod })).data;
+      assert.deepEqual(onlySecond.items.map((item: { applicationId: string }) => item.applicationId), [secondApp]);
+      // Kaprodi restriction applies across all periods.
+      await db.update(users).set({ verifierStudyProgramCode: "IF" }).where(assignment);
+      const kaprodiIf = (await call("", 200, kaprodi)).data;
+      assert.ok(!kaprodiIf.items.some((item: { applicationId: string }) => item.applicationId === secondApp));
+      await db.update(users).set({ verifierStudyProgramCode: "SI" }).where(assignment);
+      const kaprodiSi = (await call("", 200, kaprodi)).data;
+      assert.ok(kaprodiSi.items.some((item: { applicationId: string }) => item.applicationId === secondApp));
+    } finally {
+      await db.delete(applications).where(eq(applications.id, secondApp));
+      await db.delete(users).where(eq(users.id, secondStudent));
+      await db.delete(periods).where(eq(periods.id, secondPeriod));
+      await db.update(users).set({ verifierStudyProgramCode: original.program }).where(assignment);
+    }
 
   } finally {
     await db.delete(applications).where(inArray(applications.id, hybridIds));

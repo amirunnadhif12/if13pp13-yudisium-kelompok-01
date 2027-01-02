@@ -10,13 +10,13 @@ export type VerifierDetail = z.infer<typeof verifierApplicationDetailResponse>;
 export type VerifierDecision = z.infer<typeof verifierDecisionResponse>;
 export type VerifierRequirementReview = z.infer<typeof verifierRequirementReviewResponse>;
 export type UnitStatus = VerifierDetail["application"]["unitStatus"];
-export type QueueStatus = UnitStatus | "all";
+export type QueueStatus = UnitStatus | "all" | "resubmitted";
 export type PageSize = "10" | "20" | "50";
 export type QueueFilters = { q: string; status: QueueStatus; periodId: string; page: number; pageSize: PageSize; sort: VerifierQueueSortField | ""; direction: "asc" | "desc" };
 
 export const verifierApplicationsEndpoint = "/api/verifiers/applications";
 export const pageSizes = ["10", "20", "50"] as const;
-export const queueStatuses = ["all", "menunggu", "disetujui", "ditolak"] as const;
+export const queueStatuses = ["all", "menunggu", "resubmitted", "disetujui", "ditolak"] as const;
 export const shimmer = "relative overflow-hidden bg-muted motion-safe:after:absolute motion-safe:after:inset-0 motion-safe:after:animate-[shimmer_1.4s_ease-in-out_infinite] motion-safe:after:bg-linear-to-r after:from-transparent after:via-white/65 after:to-transparent dark:after:via-white/15";
 const returnKey = "siyudisium.verifier-return";
 
