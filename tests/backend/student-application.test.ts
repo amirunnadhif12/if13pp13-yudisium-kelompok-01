@@ -197,6 +197,8 @@ test("student application & document OpenAPI contracts validate overview, submis
     canRevise: true,
     submittedAt: "2026-12-20T12:00:00.000Z",
     completedAt: null,
+    stoppedAt: null,
+    stopReason: null,
     requirementsSnapshot: {
       perpustakaan: [{ name: "Bebas Pustaka", instructions: "Unggah PDF" }],
     },

@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleCheck, CircleX, RotateCw, Send, type LucideIcon } from "lucide-react";
+import { CircleCheck, CirclePlay, CircleStop, CircleX, RotateCw, Send, type LucideIcon } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { VERIFIER_UNIT_LABELS } from "@/lib/auth-types";
@@ -13,6 +13,8 @@ const look: Record<StudentHomeActivity["type"], { Icon: LucideIcon; tone: string
   approved: { Icon: CircleCheck, tone: "mark-approved", text: (unit) => `${unit} menyetujui berkas` },
   rejected: { Icon: CircleX, tone: "mark-rejected", text: (unit) => `${unit} menolak berkas` },
   resubmitted: { Icon: RotateCw, tone: "bg-secondary text-foreground", text: (unit) => `Anda mengirim perbaikan ke ${unit}` },
+  stopped: { Icon: CircleStop, tone: "bg-secondary text-foreground", text: () => "Pengajuan dihentikan" },
+  reactivated: { Icon: CirclePlay, tone: "bg-secondary text-foreground", text: () => "Pengajuan diaktifkan lagi" },
   submitted: { Icon: Send, tone: "bg-secondary text-foreground", text: () => "Anda mengirim pengajuan" },
 };
 

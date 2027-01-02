@@ -13,7 +13,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Suspense, useMemo, useState } from "react";
 import { ApplicationStatusBadge } from "@/components/admin/application-status";
-import { DashboardAlert, VerifierNote } from "@/components/dashboard/dashboard-alert";
+import { Callout, DashboardAlert, VerifierNote } from "@/components/dashboard/dashboard-alert";
 import { useAuth } from "@/components/auth/auth-provider";
 import { documentTypeLabel } from "@/components/dashboard/document-thumbnail";
 import { usePageFileDrag } from "@/components/dashboard/file-drop";
@@ -40,10 +40,12 @@ import {
   type VerifierUnit,
 } from "@/lib/auth-types";
 import {
+  blocksNewApplication,
   countPendingRevisions,
   flattenPeriodRequirements,
   formatDocumentSize,
   STUDENT_DOCUMENT_FORMAT_LABEL,
+  stuckApplications,
   type StudentApplicationDocument,
   type StudentDraftDocument,
   type StudentOpenPeriod,
@@ -54,12 +56,36 @@ const DocumentPreview = dynamic(
   () => import("@/components/dashboard/verifier-document-preview")
 );
 
+const applicationCardId = (applicationId: string) => `pengajuan-${applicationId}`;
+
+/** Shown instead of the form, so no file is uploaded for an application that would be refused. */
+function ActiveApplicationCard({ application }: { application: StudentSubmittedApplication }) {
+  const approved = application.progress.overallStatus === "lengkap";
+  return (
+    <section className="space-y-3 rounded-xl border bg-surface p-4 shadow-card sm:p-6">
+      <h2 className="text-[length:var(--workspace-section)] leading-6 font-semibold">
+        {approved ? "Pengajuan Anda Sudah Disetujui" : "Anda Masih Punya Pengajuan Aktif"}
+      </h2>
+      <p className="max-w-prose text-sm leading-5 text-muted-foreground wrap-anywhere">
+        {approved
+          ? `Semua unit sudah menyetujui pengajuan Anda di ${application.periodName}, jadi Anda tidak perlu mengajukan lagi.`
+          : `Pengajuan Anda di ${application.periodName} masih berjalan, jadi pengajuan baru belum bisa dibuat. Hubungi Admin SIYudisium bila pengajuan itu tidak ingin dilanjutkan.`}
+      </p>
+      <a href={`#${applicationCardId(application.id)}`} className={workspaceButtonClass({ variant: "outline", className: "max-md:w-full md:w-fit" })}>
+        Lihat pengajuan
+      </a>
+    </section>
+  );
+}
+
 function SubmissionFormCard({
   openPeriods,
+  applications,
   onSubmitted,
   onReload,
 }: {
   openPeriods: StudentOpenPeriod[];
+  applications: StudentSubmittedApplication[];
   onSubmitted: (application: StudentSubmittedApplication) => void;
   onReload: () => void;
 }) {
@@ -98,12 +124,15 @@ function SubmissionFormCard({
   }
 
   if (!activePeriod) return null;
+  const blocking = applications.find(blocksNewApplication);
+  if (blocking) return <ActiveApplicationCard application={blocking} />;
 
   return (
     <PeriodUploadForm
       key={activePeriod.id}
       periods={eligiblePeriods}
       period={activePeriod}
+      replaced={stuckApplications(applications)}
       onSelectPeriod={(periodId) => {
         setSelectedPeriodId(periodId);
         // Files uploaded during this visit are not in the overview that was loaded earlier.
@@ -118,12 +147,15 @@ function SubmissionFormCard({
 function PeriodUploadForm({
   periods,
   period,
+  replaced,
   onSelectPeriod,
   onSubmitted,
   onReload,
 }: {
   periods: StudentOpenPeriod[];
   period: StudentOpenPeriod;
+  /** Applications that stop when this one is sent. */
+  replaced: StudentSubmittedApplication[];
   onSelectPeriod: (periodId: string) => void;
   onSubmitted: (application: StudentSubmittedApplication) => void;
   onReload: () => void;
@@ -146,6 +178,7 @@ function PeriodUploadForm({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const storedCount = slots.filter((slot) => drafts[slot.key]).length;
+  const replacedPeriods = replaced.map(({ periodName }) => periodName).join(" dan ");
 
   function handleOpenConfirm() {
     setFormError("");
@@ -287,6 +320,12 @@ function PeriodUploadForm({
         </div>
       </div>
 
+      {replacedPeriods && (
+        <Callout variant="info" title={`Pengajuan Anda di ${replacedPeriods} akan dihentikan saat pengajuan baru dikirim`}>
+          <p>Persetujuan unit di pengajuan itu tidak ikut pindah. Berkas dan riwayatnya tetap bisa dibuka.</p>
+        </Callout>
+      )}
+
       {slots.length === 0 ? (
         <DashboardAlert variant="info">
           Periode ini belum memiliki item berkas persyaratan tambahan. Anda tetap dapat mengirim pengajuan untuk memulai proses verifikasi enam unit.
@@ -423,6 +462,7 @@ function PeriodUploadForm({
           <strong>{slots.length} berkas</strong> sudah tersimpan dan siap diperiksa enam unit Verifikator.
         </p>
         <p className="text-muted-foreground">
+          {replacedPeriods && <strong className="mb-2 block font-medium text-foreground">Pengajuan Anda di {replacedPeriods} akan dihentikan dan persetujuan unitnya tidak ikut pindah.</strong>}
           Pengajuan hanya bisa dikirim satu kali untuk tiap periode. Setelah itu, hanya berkas yang ditolak yang bisa diganti, lewat menu Perbaikan Berkas.
         </p>
       </SubmitConfirmDialog>
@@ -446,7 +486,7 @@ function SubmittedApplicationCard({
   }, [application.documents]);
 
   return (
-    <article className="space-y-4 rounded-xl border bg-surface p-4 shadow-card sm:p-6">
+    <article id={applicationCardId(application.id)} className="scroll-mt-24 space-y-4 rounded-xl border bg-surface p-4 shadow-card sm:p-6">
       <header className="flex flex-wrap items-start justify-between gap-3 border-b pb-3">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -468,7 +508,12 @@ function SubmittedApplicationCard({
         </span>
       </header>
 
-      {application.completedAt && (
+      {application.stoppedAt && (
+        <Callout variant="info" title={`Dihentikan pada ${formatWib(application.stoppedAt)}`}>
+          <p className="whitespace-pre-line">{application.stopReason}</p>
+        </Callout>
+      )}
+      {application.completedAt && !application.stoppedAt && (
         <DashboardAlert variant="success">
           Seluruh unit telah menyetujui pengajuan Anda pada{" "}
           <strong>{formatWib(application.completedAt)}</strong>.
@@ -563,6 +608,7 @@ export function StudentApplicationWorkspace() {
     setSuccessNotice(
       `Pengajuan untuk ${application.periodName} berhasil dikirim. Enam unit verifikator kini dapat memeriksa berkas Anda.`
     );
+    const replaces = result && "data" in result && stuckApplications(result.data.applications).length > 0;
     update((overview) => ({
       ...overview,
       openPeriods: overview.openPeriods.map((period) =>
@@ -573,6 +619,8 @@ export function StudentApplicationWorkspace() {
         ...overview.applications.filter((item) => item.id !== application.id),
       ],
     }));
+    // The server has just stopped the earlier application. Load when and why.
+    if (replaces) reload();
   }
 
   if (!result) {
@@ -623,6 +671,7 @@ export function StudentApplicationWorkspace() {
 
       <SubmissionFormCard
         openPeriods={overview.openPeriods}
+        applications={overview.applications}
         onSubmitted={handleSubmitted}
         onReload={reload}
       />

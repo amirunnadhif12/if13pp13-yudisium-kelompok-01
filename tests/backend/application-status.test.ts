@@ -334,3 +334,24 @@ test("GET /api/admin/applications/history OpenAPI contract validates chronologic
 
   await assertContract("/api/admin/applications/history", "GET", response);
 });
+
+test("A stopped application keeps its unit decisions", () => {
+  const reviews = VERIFIER_UNITS.map((unit) => ({ unit, status: "disetujui" as const }));
+  const progress = deriveApplicationProgress(reviews, "2027-01-02T00:00:00.000Z");
+  assert.equal(progress.overallStatus, "dihentikan");
+  assert.equal(progress.approvedCount, 6);
+  assert.equal(deriveApplicationProgress(reviews).overallStatus, "lengkap");
+});
+
+test("Filtering history by unit keeps events about the whole application", () => {
+  const event = (id: string, change: Partial<AdminApplicationVerificationEvent>): AdminApplicationVerificationEvent => ({
+    id, applicationId: "app", unit: "akademik", eventType: "approved", decisionStatus: "disetujui", reason: null,
+    actorId: null, actorName: "Petugas", actorEmail: null, actorRole: "verifikator", createdAt: "2027-01-02T00:00:00.000Z", ...change,
+  });
+  const events = [
+    event("akademik", { createdAt: "2027-01-01T00:00:00.000Z" }),
+    event("perpustakaan", { unit: "perpustakaan" }),
+    event("stopped", { unit: null, eventType: "stopped", decisionStatus: null, reason: "Atas permintaan mahasiswa", actorRole: "admin" }),
+  ];
+  assert.deepEqual(filterVerificationEventsChronologically(events, "akademik").map(({ id }) => id), ["akademik", "stopped"]);
+});

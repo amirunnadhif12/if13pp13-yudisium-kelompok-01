@@ -5,6 +5,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   CheckCircle2,
+  CircleOff,
   Clock as ClockLucide,
   FileText,
 } from "lucide-react";
@@ -17,16 +18,18 @@ import { useAuth } from "@/components/auth/auth-provider";
 import {
   WorkspaceButton,
   WorkspaceCombobox,
+  WorkspaceLink,
 } from "@/components/dashboard/workspace-controls";
 import { CountUp, followSpotlight } from "@/components/dashboard/micro-motion";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { useAdminNavBadge } from "@/components/dashboard/workspace-shell";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  APPLICATION_OVERALL_STATUSES,
+  ACTIVE_APPLICATION_STATUSES,
   APPLICATION_OVERALL_STATUS_LABELS,
   APPLICATION_VERIFICATION_EVENT_LABELS,
-  type ApplicationOverallStatus,
+  WHOLE_APPLICATION_LABEL,
+  type ActiveApplicationStatus,
   type ApplicationVerificationEventType,
 } from "@/lib/admin-applications";
 import { VERIFIER_UNIT_LABELS } from "@/lib/auth-types";
@@ -39,11 +42,11 @@ import {
 
 type Dashboard = z.infer<typeof adminDashboardResponse>;
 type Period = YudisiumPeriodPage["periods"][number];
-type StatKey = "total" | ApplicationOverallStatus;
+type StatKey = "total" | ActiveApplicationStatus;
 
 const monitoring = "/dashboard/admin/applications";
 const RECENT_ACTIVITIES_LIMIT = 5;
-const stats: StatKey[] = ["total", ...APPLICATION_OVERALL_STATUSES];
+const stats: StatKey[] = ["total", ...ACTIVE_APPLICATION_STATUSES];
 
 const dateTime = new Intl.DateTimeFormat("id-ID", {
   day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
@@ -71,9 +74,9 @@ const metricMeta: Record<
     Icon: FileText,
     context: (data) =>
       data.statistics.total === 0
-        ? "Belum ada pengajuan tercatat"
+        ? data.statistics.dihentikan > 0 ? `${number.format(data.statistics.dihentikan)} pengajuan dihentikan` : "Belum ada pengajuan tercatat"
         : data.period
-          ? `Periode ${data.period.code}`
+          ? `Periode ${data.period.code}${data.statistics.dihentikan > 0 ? ` · ${number.format(data.statistics.dihentikan)} dihentikan` : ""}`
           : "Seluruh pengajuan pada periode ini",
   },
   menunggu: {
@@ -103,6 +106,8 @@ const eventToneClasses: Record<ApplicationVerificationEventType, string> = {
   approved: "bg-verified-surface text-verified-text",
   rejected: "bg-rejected-surface text-rejected-text",
   resubmitted: "bg-revision-surface text-revision-text",
+  stopped: "bg-secondary text-secondary-foreground",
+  reactivated: "bg-secondary text-secondary-foreground",
 };
 
 function getInitials(name: string): string {
@@ -124,7 +129,7 @@ async function readData<T>(url: string, signal: AbortSignal, refreshUser: () => 
 
 function MonitoringLink({ periodId, status, applicationId, spotlight, children, className }: {
   periodId: string;
-  status?: ApplicationOverallStatus;
+  status?: ActiveApplicationStatus;
   applicationId?: string;
   spotlight?: boolean;
   children: React.ReactNode;
@@ -323,7 +328,7 @@ function DashboardLists({ data }: { data: Dashboard }) {
                       <span className="min-w-0 wrap-anywhere">
                         <span className="flex flex-wrap items-center gap-2">
                           <span className="text-sm/5 font-semibold text-foreground">
-                            {VERIFIER_UNIT_LABELS[activity.unit]}
+                            {activity.unit ? VERIFIER_UNIT_LABELS[activity.unit] : WHOLE_APPLICATION_LABEL}
                           </span>
                           <span className={`inline-flex items-center rounded-full px-2 py-1 text-[11px] leading-none font-medium whitespace-nowrap ${toneClass}`}>
                             {APPLICATION_VERIFICATION_EVENT_LABELS[activity.eventType]}
@@ -526,6 +531,15 @@ function DashboardContent() {
               className="space-y-4"
             >
               {!data.period && <p role="status" className={`${cardSurface} p-4 text-sm/5`}>Tidak ada periode yang sedang menerima pengajuan. Pilih periode lain untuk melihat ringkasannya.</p>}
+              {data.stuckApplications > 0 && (
+                <div className={`${cardSurface} flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2 sm:px-6`}>
+                  <p className="flex min-w-0 items-center gap-3 text-sm/5">
+                    <CircleOff aria-hidden className="size-4 shrink-0 text-rejected-text" />
+                    <span><span className="font-semibold tabular-nums">{number.format(data.stuckApplications)} pengajuan</span> dari semua periode tidak bisa dilanjutkan</span>
+                  </p>
+                  <WorkspaceLink href={`${monitoring}?status=macet`} aria-label="Lihat pengajuan yang tidak bisa dilanjutkan">Lihat</WorkspaceLink>
+                </div>
+              )}
               <Metrics data={data} counts={counts} />
               <DashboardCharts data={data} />
               <DashboardLists data={data} />

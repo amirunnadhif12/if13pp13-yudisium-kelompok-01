@@ -250,7 +250,7 @@ export function createStudentApplicationRoutes(
       audit("STUDENT_REVISION_SUBMITTED", requestId, principal.id);
       return ok({
         applicationId: event.applicationId,
-        unit: event.unit,
+        unit: input.unit,
         status: "menunggu",
         resubmittedAt: event.createdAt,
       } satisfies StudentRevisionReceipt, 201);

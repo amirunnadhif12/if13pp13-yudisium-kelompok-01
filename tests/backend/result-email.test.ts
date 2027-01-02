@@ -24,6 +24,19 @@ test("The completion email never says the student has graduated", () => {
   }
 });
 
+test("The emails about stopping and activating again say what changed, and keep the reason as typed", () => {
+  const stopped = resultMessage({ kind: "stopped", reason: "Baris satu\n<b>\"baris dua\"</b>", periodName: "Ganjil <2026>", url });
+  assert.equal(stopped.subject, "Pengajuan yudisium Anda dihentikan");
+  assert.ok(stopped.text.includes("Baris satu\n<b>\"baris dua\"</b>"));
+  assert.ok(stopped.html.includes("Baris satu\n&lt;b&gt;&quot;baris dua&quot;&lt;/b&gt;"));
+  assert.ok(stopped.html.includes("Ganjil &lt;2026&gt;"));
+  assert.ok(!stopped.html.includes("<b>"));
+
+  const reactivated = resultMessage({ kind: "reactivated", periodName: "Ganjil 2026/2027", url });
+  assert.equal(reactivated.subject, "Pengajuan yudisium Anda diaktifkan lagi");
+  for (const message of [stopped, reactivated]) assert.ok(message.text.includes(url.href) && message.html.includes(`href="${url.href}"`));
+});
+
 test("Reserved test domains are skipped, real ones are not", () => {
   for (const email of ["a@demo.uisi.test", "a@example.test", "a@example.com", "a@mail.example.org", "a@x.invalid"]) assert.equal(canReceiveEmail(email), false, email);
   for (const email of ["a@gmail.com", "a@student.uisi.ac.id", "a@contest.com", "a@myexample.com"]) assert.equal(canReceiveEmail(email), true, email);

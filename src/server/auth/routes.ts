@@ -167,7 +167,7 @@ export function createAuthMetaRoutes(db: Database, config: AuthConfig, resultDel
   return {
     ...createAccountSettingsRoutes(db, config, auth),
     ...createAdminUserRoutes(db, config, auth),
-    ...createAdminApplicationRoutes(db, auth),
+    ...createAdminApplicationRoutes(db, config, auth, resultDelivery),
     adminDashboard: createAdminDashboardRoute(db, auth),
     ...createYudisiumPeriodRoutes(db, config, auth),
     ...createYudisiumRequirementRoutes(db, config, auth),

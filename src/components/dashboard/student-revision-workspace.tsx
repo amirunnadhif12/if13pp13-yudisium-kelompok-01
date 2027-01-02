@@ -381,7 +381,7 @@ export function StudentRevisionWorkspace() {
     );
   }
 
-  const rejected = result.data.applications.filter(({ units, completedAt }) => !completedAt && units.some(({ status }) => status === "ditolak"));
+  const rejected = result.data.applications.filter(({ units, completedAt, stoppedAt }) => !completedAt && !stoppedAt && units.some(({ status }) => status === "ditolak"));
   const open = rejected.filter(({ canRevise }) => canRevise);
   const closed = rejected.filter(({ canRevise }) => !canRevise);
 

@@ -24,6 +24,9 @@ export const errors = {
   ADMIN_USER_NOT_FOUND: [404, "Akun tidak ditemukan."],
   ADMIN_USER_CHANGED: [409, "Akses akun berubah sejak dialog dibuka. Muat ulang daftar dan coba lagi."],
   ADMIN_APPLICATION_NOT_FOUND: [404, "Pengajuan yudisium tidak ditemukan."],
+  APPLICATION_STOPPED: [409, "Pengajuan ini sudah dihentikan."],
+  APPLICATION_CHANGED: [409, "Pengajuan berubah sejak dibuka. Periksa kondisi terbaru."],
+  ACTIVE_APPLICATION_EXISTS: [409, "Anda masih punya pengajuan aktif."],
   CONFLICT: [409, "Keputusan sudah tercatat atau pengajuan sudah selesai."],
   REQUIREMENTS_APPROVAL_CONFLICT: [409, "Seluruh persyaratan unit harus disetujui terlebih dahulu."],
   REQUIREMENTS_REJECTION_CONFLICT: [409, "Tandai minimal satu persyaratan perlu revisi sebelum menolak pengajuan."],
@@ -44,7 +47,8 @@ export const errors = {
 type ErrorCode = keyof typeof errors;
 type FieldError = { field: string; message: string };
 export class HttpError extends Error {
-  constructor(readonly code: ErrorCode, readonly fields?: FieldError[], readonly retryAfter?: number) { super(code); }
+  /** `detail` replaces the standard message when the reader needs a name or a period. */
+  constructor(readonly code: ErrorCode, readonly fields?: FieldError[], readonly retryAfter?: number, readonly detail?: string) { super(code); }
 }
 
 export function audit(event: string, requestId: string, userId?: string, diagnostic?: { stage: string; reason: string; status?: number }) {
@@ -71,7 +75,8 @@ export function redirect(location: string, cookies: Headers) {
 
 export function errorResponse(error: unknown, requestId: string, callback = false, cookies?: Headers, fieldErrorMap = false) {
   const failure = error instanceof HttpError ? error : new HttpError("SERVICE_UNAVAILABLE");
-  const [status, message] = errors[failure.code];
+  const [status, standardMessage] = errors[failure.code];
+  const message = failure.detail ?? standardMessage;
   const headers = responseHeaders(cookies);
   if (callback) headers.set("Referrer-Policy", "no-referrer");
   if (failure.retryAfter) headers.set("Retry-After", String(failure.retryAfter));

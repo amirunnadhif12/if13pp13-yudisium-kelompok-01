@@ -1,5 +1,7 @@
 "use client";
 
+import { CircleStop } from "lucide-react";
+import type { ComponentProps } from "react";
 import { CircleCheck } from "@/components/animate-ui/icons/circle-check";
 import { CircleX } from "@/components/animate-ui/icons/circle-x";
 import { Clock } from "@/components/animate-ui/icons/clock";
@@ -16,7 +18,14 @@ import {
 const pending = { Icon: Clock, tone: "bg-revision-surface text-revision-text border-revision-text/20", text: "text-revision-text" };
 const approved = { Icon: CircleCheck, tone: "bg-verified-surface text-verified-text border-verified-text/20", text: "text-verified-text" };
 const rejected = { Icon: CircleX, tone: "bg-rejected-surface text-rejected-text border-rejected-text/20", text: "text-rejected-text" };
-const appearance = { menunggu: pending, disetujui: approved, ditolak: rejected, lengkap: approved };
+const stopped = { Icon: StoppedIcon, tone: "bg-secondary text-secondary-foreground border-border", text: "text-muted-foreground" };
+const appearance = { menunggu: pending, disetujui: approved, ditolak: rejected, lengkap: approved, dihentikan: stopped };
+/** Still on purpose: nothing happens to a stopped application anymore. */
+function StoppedIcon({ animate, ...props }: ComponentProps<typeof CircleStop> & { animate?: boolean }) {
+  void animate;
+  return <CircleStop {...props} />;
+}
+
 const unitDescriptions: Record<ApplicationUnitStatus, string> = {
   menunggu: "Unit ini belum memberikan keputusan.",
   disetujui: "Unit ini telah menyetujui pengajuan.",

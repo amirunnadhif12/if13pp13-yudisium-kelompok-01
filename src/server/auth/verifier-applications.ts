@@ -7,6 +7,7 @@ import { STUDENT_DOCUMENT_ALLOWED_MIME_TYPES } from "../../lib/student-applicati
 import { SORT_DIRECTIONS, VERIFIER_QUEUE_SORT_FIELDS } from "../../lib/table-sort";
 import type { Database } from "../db";
 import { applicationRequirementReviews as itemReviews, applicationDocuments as documents, applicationUnitReviews as reviews, applicationVerificationEvents as events, userProfiles, users, yudisiumApplications as applications, yudisiumPeriods as periods } from "../db/schema";
+import { isActiveApplication } from "../yudisium/application-state";
 import { isYudisiumPeriodOpen } from "../yudisium/period-status";
 import { scheduleResultEmail, type ResultEmailDelivery } from "../yudisium/result-email";
 import { recordVerifierDecision } from "../yudisium/verification-history";
@@ -45,17 +46,20 @@ export const requirementReviewInput = z.strictObject({ applicationId: id, requir
 });
 const reviewSchema = z.strictObject({ status, reason: z.string().nullable(), reviewedByName: z.string().nullable(), reviewedAt: timestamp.nullable() });
 const summarySchema = z.strictObject({ total: count, menunggu: count, disetujui: count, ditolak: count });
-const capabilitiesSchema = z.strictObject({ canApprove: z.boolean(), canReject: z.boolean(), lockReason: z.union([z.literal("completed"), z.null()]), approveBlockReason: z.string().nullable(), rejectBlockReason: z.string().nullable() });
+const capabilitiesSchema = z.strictObject({ canApprove: z.boolean(), canReject: z.boolean(), lockReason: z.enum(["completed", "stopped"]).nullable(), approveBlockReason: z.string().nullable(), rejectBlockReason: z.string().nullable() });
 export const verifierRequirementReviewResponse = z.strictObject({ applicationId: z.string(), requirementIndex: count, unit: z.enum(verifierUnits), review: reviewSchema, itemReviewSummary: summarySchema, hasUncommittedReviewChanges: z.boolean(), capabilities: capabilitiesSchema });
-function reviewState(total: number, unitStatus: z.infer<typeof status>, _decidedAt: Date | null, completedAt: Date | null, rows: { requirementIndex: number; status: z.infer<typeof status>; reason: string | null; reviewedAt: Date | null; reviewedByName: string | null }[]) {
+function lockReasonOf({ stoppedAt, completedAt }: { stoppedAt: Date | null; completedAt: Date | null }) {
+  return stoppedAt ? "stopped" as const : completedAt ? "completed" as const : null;
+}
+function reviewState(total: number, unitStatus: z.infer<typeof status>, lockReason: ReturnType<typeof lockReasonOf>, rows: { requirementIndex: number; status: z.infer<typeof status>; reason: string | null; reviewedAt: Date | null; reviewedByName: string | null }[]) {
   const map = new Map(rows.map((r) => [r.requirementIndex, r]));
   const checklistReviews = Array.from({ length: total }, (_, i) => { const r = map.get(i); return { status: r?.status ?? "menunggu" as const, reason: r?.reason ?? null, reviewedByName: r?.reviewedByName ?? null, reviewedAt: r?.reviewedAt?.toISOString() ?? null }; });
   const summary = { total, menunggu: 0, disetujui: 0, ditolak: 0 };
   for (const item of checklistReviews) summary[item.status]++;
   const hasUncommittedReviewChanges = total > 0 && (unitStatus === "menunggu" ? summary.disetujui + summary.ditolak > 0 : unitStatus === "disetujui" ? summary.menunggu + summary.ditolak > 0 : summary.ditolak === 0);
-  const approveBlockReason = !completedAt && total > 0 && summary.disetujui !== total ? "Seluruh persyaratan unit harus disetujui terlebih dahulu." : null;
-  const rejectBlockReason = !completedAt && total > 0 && summary.ditolak === 0 ? "Tandai minimal satu persyaratan perlu revisi sebelum menolak pengajuan." : null;
-  return { checklistReviews, itemReviewSummary: summary, hasUncommittedReviewChanges, capabilities: { canApprove: !completedAt && unitStatus !== "disetujui" && !approveBlockReason, canReject: !completedAt && unitStatus !== "ditolak" && !rejectBlockReason, lockReason: completedAt ? "completed" as const : null, approveBlockReason, rejectBlockReason } };
+  const approveBlockReason = !lockReason && total > 0 && summary.disetujui !== total ? "Seluruh persyaratan unit harus disetujui terlebih dahulu." : null;
+  const rejectBlockReason = !lockReason && total > 0 && summary.ditolak === 0 ? "Tandai minimal satu persyaratan perlu revisi sebelum menolak pengajuan." : null;
+  return { checklistReviews, itemReviewSummary: summary, hasUncommittedReviewChanges, capabilities: { canApprove: !lockReason && unitStatus !== "disetujui" && !approveBlockReason, canReject: !lockReason && unitStatus !== "ditolak" && !rejectBlockReason, lockReason, approveBlockReason, rejectBlockReason } };
 }
 
 const student = z.strictObject({ name: z.string(), avatarUrl: z.string().nullable(), nim: z.string().nullable(), studyProgramCode: z.string().nullable() });
@@ -92,7 +96,7 @@ export const verifierApplicationDetailResponse = z.strictObject({
   itemReviewSummary: summarySchema,
   hasUncommittedReviewChanges: z.boolean(),
   decisionHistory: z.array(z.strictObject({
-    id: z.string(), eventType: z.enum(APPLICATION_VERIFICATION_EVENT_TYPES), decisionStatus: status,
+    id: z.string(), eventType: z.enum(APPLICATION_VERIFICATION_EVENT_TYPES), decisionStatus: status.nullable(),
     reason: z.string().nullable(), actorName: z.string(), createdAt: timestamp,
   })),
   capabilities: capabilitiesSchema,
@@ -142,6 +146,7 @@ export function createVerifierApplicationRoutes(db: Database, config: AuthConfig
       const pagination = { page, pageSize, totalItems: 0, totalPages: 0 };
       const unitReview = and(eq(reviews.applicationId, applications.id), eq(reviews.unit, scope.unit));
       const base = and(
+        isActiveApplication,
         query.periodId ? eq(applications.periodId, query.periodId) : undefined,
         scope.studyProgramCode ? eq(users.studyProgramCode, scope.studyProgramCode) : undefined,
       );
@@ -217,7 +222,7 @@ export function createVerifierApplicationRoutes(db: Database, config: AuthConfig
         db.select({
           id: events.id, eventType: events.eventType, decisionStatus: events.decisionStatus,
           reason: events.reason, actorName: events.actorName, createdAt: events.createdAt,
-        }).from(events).where(and(eq(events.applicationId, applicationId), eq(events.unit, scope.unit)))
+        }).from(events).where(and(eq(events.applicationId, applicationId), or(eq(events.unit, scope.unit), isNull(events.unit))))
           .orderBy(desc(events.createdAt), desc(events.id)),
         db.select({ requirementIndex: itemReviews.requirementIndex, status: itemReviews.status, reason: itemReviews.reason, reviewedAt: itemReviews.reviewedAt, reviewedByName: users.name }).from(itemReviews).leftJoin(users, eq(users.id, itemReviews.reviewedBy)).where(and(eq(itemReviews.applicationId, applicationId), eq(itemReviews.unit, scope.unit))),
         db.select({
@@ -246,7 +251,7 @@ export function createVerifierApplicationRoutes(db: Database, config: AuthConfig
         });
         previousByIndex.set(versionRow.requirementIndex, list);
       }
-      const state = reviewState(items.length, row.status, row.decidedAt, row.completedAt, itemRows);
+      const state = reviewState(items.length, row.status, lockReasonOf(row), itemRows);
       return ok({
         application: {
           applicationId, submittedAt: row.submittedAt.toISOString(), completedAt: row.completedAt?.toISOString() ?? null,
@@ -279,17 +284,18 @@ export function createVerifierApplicationRoutes(db: Database, config: AuthConfig
       const { scope, verifierId } = await authorize(request);
       const input = await readInput(request, config.origin, requirementReviewInput);
       return db.transaction(async (tx) => {
-        const [target] = await tx.select({ snapshot: applications.requirementsSnapshot, completedAt: applications.completedAt, program: users.studyProgramCode }).from(applications).innerJoin(users, eq(users.id, applications.studentId)).where(eq(applications.id, input.applicationId)).for("update", { of: applications });
+        const [target] = await tx.select({ snapshot: applications.requirementsSnapshot, completedAt: applications.completedAt, stoppedAt: applications.stoppedAt, program: users.studyProgramCode }).from(applications).innerJoin(users, eq(users.id, applications.studentId)).where(eq(applications.id, input.applicationId)).for("update", { of: applications });
         if (!target) throw new HttpError("ADMIN_APPLICATION_NOT_FOUND");
         const [unitReview] = await tx.select().from(reviews).where(and(eq(reviews.applicationId, input.applicationId), eq(reviews.unit, scope.unit)));
         if (!unitReview || (scope.studyProgramCode && target.program !== scope.studyProgramCode)) throw new HttpError("FORBIDDEN");
         if (input.requirementIndex >= (target.snapshot[scope.unit]?.length ?? 0)) throw new HttpError("ADMIN_APPLICATION_NOT_FOUND");
+        if (target.stoppedAt) throw new HttpError("APPLICATION_STOPPED");
         if (target.completedAt) throw new HttpError("CONFLICT");
         const now = new Date();
         const values = { status: input.status, reason: input.status === "ditolak" ? input.reason!.trim() : null, reviewedBy: input.status === "menunggu" ? null : verifierId, reviewedAt: input.status === "menunggu" ? null : now, updatedAt: now };
         await tx.insert(itemReviews).values({ id: randomUUID(), applicationId: input.applicationId, unit: scope.unit, requirementIndex: input.requirementIndex, ...values }).onConflictDoUpdate({ target: [itemReviews.applicationId, itemReviews.unit, itemReviews.requirementIndex], set: values });
         const rows = await tx.select({ requirementIndex: itemReviews.requirementIndex, status: itemReviews.status, reason: itemReviews.reason, reviewedAt: itemReviews.reviewedAt, reviewedByName: users.name }).from(itemReviews).leftJoin(users, eq(users.id, itemReviews.reviewedBy)).where(and(eq(itemReviews.applicationId, input.applicationId), eq(itemReviews.unit, scope.unit)));
-        const state = reviewState(target.snapshot[scope.unit]?.length ?? 0, unitReview.status, unitReview.decidedAt, target.completedAt, rows);
+        const state = reviewState(target.snapshot[scope.unit]?.length ?? 0, unitReview.status, lockReasonOf(target), rows);
         return ok({ applicationId: input.applicationId, requirementIndex: input.requirementIndex, unit: scope.unit, review: state.checklistReviews[input.requirementIndex], itemReviewSummary: state.itemReviewSummary, hasUncommittedReviewChanges: state.hasUncommittedReviewChanges, capabilities: state.capabilities });
       });
     }, false, true),

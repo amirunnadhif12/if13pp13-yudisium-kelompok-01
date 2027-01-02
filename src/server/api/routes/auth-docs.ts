@@ -12,6 +12,8 @@ import {
   adminApplicationDetailQuery,
   adminApplicationHistoryQuery,
   adminApplicationQuery,
+  reactivateApplicationInput,
+  stopApplicationsInput,
 } from "../../auth/admin-applications";
 import { accountContactInput, changePasswordInput } from "../../auth/account-settings";
 import { adminAccountActionInput, adminAssignmentInput, adminCreateInput, adminUserDetailQuery, adminUserQuery } from "../../auth/admin-users";
@@ -126,6 +128,7 @@ const adminApplicationListItem = z.strictObject({
   unitStatuses: unitStatusesMap,
   submittedAt: z.iso.datetime(),
   completedAt: z.iso.datetime().nullable(),
+  stoppedAt: z.iso.datetime().nullable(),
   updatedAt: z.iso.datetime(),
 }).openapi("AdminApplicationListItem");
 const adminApplicationUnitReview = z.strictObject({
@@ -139,6 +142,10 @@ const adminApplicationUnitReview = z.strictObject({
 }).openapi("AdminApplicationUnitReview");
 const adminApplicationDetail = z.strictObject({
   ...adminApplicationListItem.shape,
+  stop: z.strictObject({
+    at: z.iso.datetime(), reason: z.string(), actorName: z.string(), actorRole: z.enum(["admin", "mahasiswa"]),
+  }).nullable(),
+  otherActive: z.strictObject({ id: z.string(), periodName: z.string() }).nullable(),
   studentEmail: z.email(),
   studentAvatarUrl: z.string().nullable(),
   units: z.array(adminApplicationUnitReview),
@@ -151,9 +158,9 @@ const adminApplicationDetail = z.strictObject({
 const adminApplicationVerificationEvent = z.strictObject({
   id: z.string(),
   applicationId: z.string(),
-  unit: z.enum(verifierUnits),
+  unit: z.enum(verifierUnits).nullable(),
   eventType: z.enum(APPLICATION_VERIFICATION_EVENT_TYPES),
-  decisionStatus: unitStatusEnum,
+  decisionStatus: unitStatusEnum.nullable(),
   reason: z.string().nullable(),
   actorId: z.string().nullable(),
   actorName: z.string(),
@@ -237,7 +244,7 @@ const studentClosedDrafts = z.strictObject({
 }).openapi("StudentClosedDrafts");
 const studentApplicationActivity = z.strictObject({
   id: z.string(),
-  unit: z.enum(verifierUnits),
+  unit: z.enum(verifierUnits).nullable(),
   eventType: z.enum(APPLICATION_VERIFICATION_EVENT_TYPES),
   createdAt: z.iso.datetime(),
 }).openapi("StudentApplicationActivity");
@@ -258,6 +265,8 @@ const studentSubmittedApplication = z.strictObject({
   canRevise: z.boolean(),
   submittedAt: z.iso.datetime(),
   completedAt: z.iso.datetime().nullable(),
+  stoppedAt: z.iso.datetime().nullable(),
+  stopReason: z.string().nullable(),
   requirementsSnapshot: requirementGroups,
   progress: applicationProgressSummary,
   units: z.array(adminApplicationUnitReview),
@@ -350,7 +359,7 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
     createRoute({
       method: "get", path: "/admin/applications", operationId: "listAdminApplications", tags: ["Admin"],
       summary: "Pantau daftar pengajuan yudisium lintas unit",
-      description: "Cari berdasarkan nama atau NIM serta filter berdasarkan periode, Program Studi, dan status keseluruhan (menunggu, ditolak, lengkap).",
+      description: "Cari berdasarkan nama atau NIM serta filter berdasarkan periode, Program Studi, dan status keseluruhan (menunggu, ditolak, lengkap, dihentikan, macet).",
       security: [session],
       request: { query: adminApplicationQuery },
       responses: {
@@ -373,6 +382,32 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
       responses: {
         200: success("Detail pengajuan dan status keenam unit.", adminApplicationDetail),
         401: missingSession, 403: failure("FORBIDDEN"), 404: failure("ADMIN_APPLICATION_NOT_FOUND"), 422: failure("VALIDATION_ERROR"), 503: unavailable,
+      },
+    }),
+    createRoute({
+      method: "post", path: "/admin/applications/stop", operationId: "stopAdminApplications", tags: ["Admin"],
+      summary: "Hentikan satu sampai 20 pengajuan",
+      description: "Keputusan unit dan berkas tidak berubah. Pengajuan yang datanya berubah, sudah dihentikan, atau tidak ditemukan dilewati dan disebutkan di hasil.",
+      parameters: [originParameter], security: [session], request: request(stopApplicationsInput),
+      responses: {
+        200: success("Pengajuan yang dihentikan dan yang dilewati.", z.strictObject({
+          stopped: z.array(z.string()),
+          skipped: z.array(z.strictObject({ applicationId: z.string(), reason: z.enum(["changed", "already_stopped", "not_found"]) })),
+        })),
+        400: failure("BAD_REQUEST"), 401: missingSession, 403: failure("FORBIDDEN", "CSRF_ORIGIN_REJECTED"),
+        415: failure("UNSUPPORTED_MEDIA_TYPE"), 422: failure("VALIDATION_ERROR"), 503: unavailable,
+      },
+    }),
+    createRoute({
+      method: "post", path: "/admin/applications/reactivate", operationId: "reactivateAdminApplication", tags: ["Admin"],
+      summary: "Aktifkan lagi pengajuan yang dihentikan",
+      description: "Ditolak bila mahasiswa sudah punya pengajuan aktif lain. Pengajuan yang sudah aktif tidak berubah.",
+      parameters: [originParameter], security: [session], request: request(reactivateApplicationInput),
+      responses: {
+        200: success("Detail pengajuan terbaru.", adminApplicationDetail),
+        400: failure("BAD_REQUEST"), 401: missingSession, 403: failure("FORBIDDEN", "CSRF_ORIGIN_REJECTED"),
+        404: failure("ADMIN_APPLICATION_NOT_FOUND"), 409: failure("APPLICATION_CHANGED", "ACTIVE_APPLICATION_EXISTS"),
+        415: failure("UNSUPPORTED_MEDIA_TYPE"), 422: failure("VALIDATION_ERROR"), 503: unavailable,
       },
     }),
     createRoute({
@@ -657,7 +692,7 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
     tags: ["Pengajuan Verifikator"], summary: "Simpan review persyaratan unit",
     description: "Alasan wajib setelah trim (1?500 karakter) untuk ditolak; kosong, null, atau dihilangkan untuk menunggu dan disetujui.",
     parameters: [originParameter], security: [session], request: request(requirementReviewInput),
-    responses: { ...verifierReadErrors, 200: success("Review tersimpan.", verifierRequirementReviewResponse), 400: verifierFailure("BAD_REQUEST"), 403: verifierFailure("FORBIDDEN", "ACCOUNT_FROZEN", "CSRF_ORIGIN_REJECTED"), 404: verifierFailure("ADMIN_APPLICATION_NOT_FOUND"), 409: verifierFailure("CONFLICT"), 415: verifierFailure("UNSUPPORTED_MEDIA_TYPE") },
+    responses: { ...verifierReadErrors, 200: success("Review tersimpan.", verifierRequirementReviewResponse), 400: verifierFailure("BAD_REQUEST"), 403: verifierFailure("FORBIDDEN", "ACCOUNT_FROZEN", "CSRF_ORIGIN_REJECTED"), 404: verifierFailure("ADMIN_APPLICATION_NOT_FOUND"), 409: verifierFailure("CONFLICT", "APPLICATION_STOPPED"), 415: verifierFailure("UNSUPPORTED_MEDIA_TYPE") },
   }));
   registry.registerPath(createRoute({
     method: "post", path: "/verifiers/applications/decision", operationId: "recordVerifierApplicationDecision",
@@ -670,7 +705,7 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
       400: verifierFailure("BAD_REQUEST"),
       403: verifierFailure("FORBIDDEN", "ACCOUNT_FROZEN", "CSRF_ORIGIN_REJECTED"),
       404: verifierFailure("ADMIN_APPLICATION_NOT_FOUND"),
-      409: verifierFailure("CONFLICT", "REQUIREMENTS_APPROVAL_CONFLICT", "REQUIREMENTS_REJECTION_CONFLICT"),
+      409: verifierFailure("CONFLICT", "APPLICATION_STOPPED", "REQUIREMENTS_APPROVAL_CONFLICT", "REQUIREMENTS_REJECTION_CONFLICT"),
       415: verifierFailure("UNSUPPORTED_MEDIA_TYPE"),
     },
   }));
@@ -782,7 +817,7 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
       401: missingSession,
       403: failure("CSRF_ORIGIN_REJECTED", "FORBIDDEN"),
       404: failure("YUDISIUM_PERIOD_NOT_FOUND"),
-      409: failure("YUDISIUM_PERIOD_CLOSED", "YUDISIUM_APPLICATION_EXISTS"),
+      409: failure("YUDISIUM_PERIOD_CLOSED", "YUDISIUM_APPLICATION_EXISTS", "ACTIVE_APPLICATION_EXISTS"),
       415: failure("UNSUPPORTED_MEDIA_TYPE"),
       422: failure("VALIDATION_ERROR"),
       429: throttled,
@@ -801,7 +836,7 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
     responses: {
       200: success("Berkas tersimpan sebagai draf.", studentDraftDocument),
       400: failure("BAD_REQUEST"), 401: missingSession, 403: failure("CSRF_ORIGIN_REJECTED", "FORBIDDEN"),
-      409: failure("YUDISIUM_PERIOD_CLOSED", "YUDISIUM_REVISION_CLOSED", "YUDISIUM_APPLICATION_EXISTS"),
+      409: failure("YUDISIUM_PERIOD_CLOSED", "YUDISIUM_REVISION_CLOSED", "YUDISIUM_APPLICATION_EXISTS", "ACTIVE_APPLICATION_EXISTS", "APPLICATION_STOPPED"),
       415: failure("UNSUPPORTED_MEDIA_TYPE"), 422: failure("VALIDATION_ERROR"), 429: throttled, 503: unavailable,
     },
   }));
@@ -813,7 +848,7 @@ export function registerAuthDocs(registry: OpenAPIHono["openAPIRegistry"]) {
     responses: {
       201: success("Unit dikirim ulang.", studentRevisionReceipt),
       400: failure("BAD_REQUEST"), 401: missingSession, 403: failure("CSRF_ORIGIN_REJECTED", "FORBIDDEN"),
-      404: failure("ADMIN_APPLICATION_NOT_FOUND"), 409: failure("YUDISIUM_REVISION_CLOSED"),
+      404: failure("ADMIN_APPLICATION_NOT_FOUND"), 409: failure("YUDISIUM_REVISION_CLOSED", "APPLICATION_STOPPED"),
       415: failure("UNSUPPORTED_MEDIA_TYPE"), 422: failure("VALIDATION_ERROR"), 429: throttled, 503: unavailable,
     },
   }));

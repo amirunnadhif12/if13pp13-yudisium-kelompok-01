@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, or, type SQL } from "drizzle-orm";
 import {
   deriveApplicationProgress,
   type AdminApplicationVerificationEvent,
@@ -96,6 +96,7 @@ export async function recordVerifierDecision(
         studentId: yudisiumApplications.studentId,
         studentStudyProgramCode: users.studyProgramCode,
         completedAt: yudisiumApplications.completedAt,
+        stoppedAt: yudisiumApplications.stoppedAt,
         requirements: yudisiumApplications.requirementsSnapshot,
       })
       .from(yudisiumApplications)
@@ -114,6 +115,8 @@ export async function recordVerifierDecision(
     ) {
       throw new HttpError("FORBIDDEN");
     }
+
+    if (application.stoppedAt) throw new HttpError("APPLICATION_STOPPED");
 
     const now = input.decidedAt ?? new Date();
     const [existingReview] = await tx
@@ -266,6 +269,7 @@ export async function recordStudentResubmission(
         id: yudisiumApplications.id,
         studentId: yudisiumApplications.studentId,
         periodId: yudisiumApplications.periodId,
+        stoppedAt: yudisiumApplications.stoppedAt,
         requirements: yudisiumApplications.requirementsSnapshot,
       })
       .from(yudisiumApplications)
@@ -279,6 +283,8 @@ export async function recordStudentResubmission(
     if (application.studentId !== student.id) {
       throw new HttpError("FORBIDDEN");
     }
+
+    if (application.stoppedAt) throw new HttpError("APPLICATION_STOPPED");
 
     await requireOpenYudisiumPeriod(tx, application.periodId, "revision");
 
@@ -416,11 +422,11 @@ export async function listVerificationEvents(
   applicationId: string,
   unit?: VerifierUnit
 ): Promise<AdminApplicationVerificationEvent[] | null> {
-  const conditions = [
+  const conditions: (SQL | undefined)[] = [
     eq(applicationVerificationEvents.applicationId, yudisiumApplications.id),
   ];
   if (unit) {
-    conditions.push(eq(applicationVerificationEvents.unit, unit));
+    conditions.push(or(eq(applicationVerificationEvents.unit, unit), isNull(applicationVerificationEvents.unit)));
   }
 
   const rows = await db

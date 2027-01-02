@@ -141,6 +141,8 @@ export const yudisiumApplications = pgTable("yudisium_applications", {
   periodId: text("period_id").notNull().references(() => yudisiumPeriods.id, { onDelete: "restrict" }),
   submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
   completedAt: timestamp("completed_at", { withTimezone: true }),
+  /** Set while an application is stopped. Who and why is in the latest "stopped" event. */
+  stoppedAt: timestamp("stopped_at", { withTimezone: true }),
   requirementsSnapshot: jsonb("requirements_snapshot").$type<PeriodRequirements>().notNull().default({}),
   ...auditColumns(),
 }, (t) => [
@@ -191,9 +193,10 @@ export const applicationRequirementReviews = pgTable("application_requirement_re
 export const applicationVerificationEvents = pgTable("application_verification_events", {
   id: text().primaryKey(),
   applicationId: text("application_id").notNull().references(() => yudisiumApplications.id, { onDelete: "cascade" }),
-  unit: text({ enum: verifierUnits }).notNull(),
+  /** Null for events about the whole application. */
+  unit: text({ enum: verifierUnits }),
   eventType: text("event_type", { enum: APPLICATION_VERIFICATION_EVENT_TYPES }).notNull(),
-  decisionStatus: text("decision_status", { enum: APPLICATION_UNIT_STATUSES }).notNull(),
+  decisionStatus: text("decision_status", { enum: APPLICATION_UNIT_STATUSES }),
   reason: text(),
   actorId: text("actor_id").references(() => users.id, { onDelete: "set null" }),
   actorName: text("actor_name").notNull(),
@@ -206,7 +209,8 @@ export const applicationVerificationEvents = pgTable("application_verification_e
   check("application_verification_events_unit_check", sql`${t.unit} IN ('perpustakaan','akademik','kaprodi','keuangan','laboratorium','kemahasiswaan')`),
   check(
     "application_verification_events_type_status_check",
-    sql`((${t.eventType} = 'approved' AND ${t.decisionStatus} = 'disetujui' AND ${t.actorRole} = 'verifikator') OR (${t.eventType} = 'rejected' AND ${t.decisionStatus} = 'ditolak' AND ${t.actorRole} = 'verifikator' AND ${t.reason} IS NOT NULL AND btrim(${t.reason}) <> '') OR (${t.eventType} = 'resubmitted' AND ${t.decisionStatus} = 'menunggu' AND ${t.actorRole} = 'mahasiswa'))`,
+    // A comparison with NULL is not false, so the unit events have to rule it out first.
+    sql`((${t.eventType} IN ('approved','rejected','resubmitted') AND ${t.unit} IS NOT NULL AND ${t.decisionStatus} IS NOT NULL AND ((${t.eventType} = 'approved' AND ${t.decisionStatus} = 'disetujui' AND ${t.actorRole} = 'verifikator') OR (${t.eventType} = 'rejected' AND ${t.decisionStatus} = 'ditolak' AND ${t.actorRole} = 'verifikator' AND ${t.reason} IS NOT NULL AND btrim(${t.reason}) <> '') OR (${t.eventType} = 'resubmitted' AND ${t.decisionStatus} = 'menunggu' AND ${t.actorRole} = 'mahasiswa'))) OR (${t.eventType} = 'stopped' AND ${t.unit} IS NULL AND ${t.decisionStatus} IS NULL AND ${t.actorRole} IN ('admin','mahasiswa') AND ${t.reason} IS NOT NULL AND length(btrim(${t.reason})) BETWEEN 1 AND 500) OR (${t.eventType} = 'reactivated' AND ${t.unit} IS NULL AND ${t.decisionStatus} IS NULL AND ${t.actorRole} = 'admin' AND ${t.reason} IS NULL))`,
   ),
 ]).enableRLS();
 

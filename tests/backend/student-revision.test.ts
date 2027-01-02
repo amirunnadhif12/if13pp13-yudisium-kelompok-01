@@ -15,7 +15,7 @@ const units: UnitReviewState[] = VERIFIER_UNITS.map((unit) => ({
   unit, status: rejectedUnits.includes(unit) ? "ditolak" : "disetujui", note: "Catatan", reviewerName: "Petugas", decidedAt: at, resubmittedAt: null, revisionCount: 0,
 }));
 const application: StudentSubmittedApplication = {
-  id: "app", periodId: "period", periodCode: "P", periodName: "Periode", periodEndsAt: null, canRevise: true, submittedAt: at, completedAt: null,
+  id: "app", periodId: "period", periodCode: "P", periodName: "Periode", periodEndsAt: null, canRevise: true, submittedAt: at, completedAt: null, stoppedAt: null, stopReason: null,
   requirementsSnapshot: {}, units, progress: deriveApplicationProgress(units),
   documents: [draft("lama-0", "perpustakaan", 0), draft("lama-1", "perpustakaan", 1), draft("lama-2", "akademik", 0)]
     .map((document) => ({ ...document, applicationId: "app", version: 1 })),

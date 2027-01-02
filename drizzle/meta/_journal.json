@@ -99,6 +99,13 @@
       "when": 1798471494404,
       "tag": "0013_files_in_storage",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798866159759,
+      "tag": "0014_stop_applications",
+      "breakpoints": true
     }
   ]
 }

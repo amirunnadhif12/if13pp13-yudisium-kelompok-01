@@ -82,10 +82,10 @@ export interface StudentClosedDrafts {
   fileCount: number;
 }
 
-/** A decision or a resend. Who decided and their email stay out. */
+/** A decision, a resend, or a change to the whole application (no unit). Who did it and their email stay out. */
 export interface StudentApplicationActivity {
   id: string;
-  unit: VerifierUnit;
+  unit: VerifierUnit | null;
   eventType: ApplicationVerificationEventType;
   createdAt: string;
 }
@@ -96,10 +96,13 @@ export interface StudentSubmittedApplication {
   periodCode: string;
   periodName: string;
   periodEndsAt: string | null;
-  /** False once the period has closed or every unit has approved. */
+  /** False once the period has closed, every unit has approved, or the application was stopped. */
   canRevise: boolean;
   submittedAt: string;
   completedAt: string | null;
+  stoppedAt: string | null;
+  /** Filled while the application is stopped. */
+  stopReason: string | null;
   requirementsSnapshot: PeriodRequirements;
   progress: ApplicationProgressSummary;
   units: UnitReviewState[];
@@ -146,6 +149,19 @@ export function flattenPeriodRequirements(
     });
   }
   return slots;
+}
+
+/**
+ * True while this application keeps the student from sending a new one. A rejected application that can no
+ * longer be repaired makes room: it stops when the new one is sent. The server applies the same rule.
+ */
+export function blocksNewApplication({ stoppedAt, canRevise, progress }: Pick<StudentSubmittedApplication, "stoppedAt" | "canRevise" | "progress">): boolean {
+  return !stoppedAt && !(progress.overallStatus === "ditolak" && !canRevise);
+}
+
+/** Active applications that stop by themselves when the student sends a new one. */
+export function stuckApplications(applications: readonly StudentSubmittedApplication[]): StudentSubmittedApplication[] {
+  return applications.filter((application) => !application.stoppedAt && !blocksNewApplication(application));
 }
 
 /** Repairs the student can still send. A rejected unit without a rejected file counts as one. */

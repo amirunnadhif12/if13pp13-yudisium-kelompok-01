@@ -83,6 +83,14 @@ function stepCopy(step: StudentNextStep): StepCopy {
         text: "Berkas tidak bisa diganti lagi. Hubungi Admin SIYudisium bila Anda masih perlu memperbaikinya.",
         action: { label: "Lihat berkas ditolak", href: STUDENT_REVISION_PATH },
       };
+    case "dihentikan":
+      return {
+        title: "Pengajuan Dihentikan",
+        text: step.upcoming
+          ? `${step.upcoming.name} dibuka pada ${formatWib(step.upcoming.startsAt)}. Tombol untuk mengajukan akan muncul di sini.`
+          : "Tombol untuk mengajukan akan muncul di sini saat periode berikutnya dibuka.",
+        action: { label: "Lihat pengajuan", href: STUDENT_APPLICATION_PATH, quiet: true },
+      };
     case "tanpa-periode":
       return step.upcoming
         ? { title: step.upcoming.name, text: `Dibuka pada ${formatWib(step.upcoming.startsAt)}. Tombol untuk mengajukan akan muncul di sini.` }
@@ -115,7 +123,7 @@ const applicationHref = (periodId: string) => `${STUDENT_APPLICATION_PATH}?perio
 
 /** Period and closing time. The exact date replaces the days when the countdown is on, so the two never disagree. */
 function periodLine(step: StudentNextStep, now: number, urgent: boolean): string | null {
-  if (step.kind === "tanpa-periode") {
+  if ("upcoming" in step) {
     if (!step.upcoming) return null;
     const days = daysLeft(step.upcoming.startsAt, now) ?? 0;
     return days <= 0 ? "Dibuka hari ini" : days === 1 ? "Dibuka besok" : `Dibuka ${days} hari lagi`;
@@ -125,7 +133,7 @@ function periodLine(step: StudentNextStep, now: number, urgent: boolean): string
 }
 
 function stageDetails(step: StudentNextStep): string[] {
-  if (step.kind === "tanpa-periode") return [];
+  if ("upcoming" in step) return [];
   if ("period" in step) return [`${step.stored} dari ${step.total} berkas`, "", "", ""];
   const { submittedAt, completedAt, progress, documents } = step.application;
   return [documents.length > 0 ? `${documents.length} berkas` : "", formatWibDate(submittedAt), `${progress.approvedCount} dari ${progress.totalUnits} unit`, completedAt ? formatWibDate(completedAt) : ""];
@@ -144,6 +152,20 @@ function CalendarTile({ date }: { date: string }) {
   );
 }
 
+/** What happened, or will happen, to an earlier application. */
+function PreviousNote({ step }: { step: StudentNextStep }) {
+  if (step.kind === "dihentikan") {
+    return <Callout variant="info" title="Alasan dari Admin"><p className="whitespace-pre-line">{step.application.stopReason}</p></Callout>;
+  }
+  const previous = "previous" in step ? step.previous : null;
+  if (!previous) return null;
+  return previous.stoppedAt
+    ? <Callout variant="info" title={`Pengajuan Anda di ${previous.periodName} dihentikan`}><p className="whitespace-pre-line">{previous.stopReason}</p></Callout>
+    : <Callout variant="info" title={`Pengajuan Anda di ${previous.periodName} akan dihentikan saat pengajuan baru dikirim`}>
+        <p>Berkasnya tidak bisa diperbaiki lagi karena periodenya tidak dibuka.</p>
+      </Callout>;
+}
+
 function NextStepCard({ step, now, onReload }: { step: StudentNextStep; now: number; onReload: () => void }) {
   const { title, text, action } = stepCopy(step);
   const endsAt = urgentDeadline(step, now);
@@ -152,7 +174,7 @@ function NextStepCard({ step, now, onReload }: { step: StudentNextStep; now: num
   return (
     <section aria-labelledby="langkah-berikutnya" data-step={step.kind} data-urgent={endsAt ? "" : undefined} className={cn("space-y-8 p-4 sm:p-6", card)}>
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between lg:gap-8">
-        {step.kind === "tanpa-periode" && step.upcoming && <CalendarTile date={step.upcoming.startsAt} />}
+        {"upcoming" in step && step.upcoming && <CalendarTile date={step.upcoming.startsAt} />}
         <div className="min-w-0 space-y-1 lg:flex-1">
           <h2 id="langkah-berikutnya" className="text-xl leading-7 font-semibold tracking-tight text-balance">{title}</h2>
           <p className="max-w-prose text-sm leading-5">{text}</p>
@@ -182,6 +204,7 @@ function NextStepCard({ step, now, onReload }: { step: StudentNextStep; now: num
           )}
         </div>
       </div>
+      <PreviousNote step={step} />
       {stages && <StageTracker states={stages} details={stageDetails(step)} />}
     </section>
   );
@@ -268,7 +291,8 @@ function HomeContent({ overview, onReload }: { overview: StudentApplicationOverv
         </Section>
         <Section order={2}><ActivityTimeline activities={recentActivities(step.application)} now={now} /></Section>
       </> : "application" in step ? <>
-        <Section order={1}><ReviewProgress application={step.application} now={now} /></Section>
+        {/* Nobody checks a stopped application, so waiting times would be wrong. */}
+        {step.kind !== "dihentikan" && <Section order={1}><ReviewProgress application={step.application} now={now} /></Section>}
         <Section order={2}><ActivityTimeline activities={recentActivities(step.application)} now={now} /></Section>
       </> : <>
         {"period" in step && step.total > 0 && (

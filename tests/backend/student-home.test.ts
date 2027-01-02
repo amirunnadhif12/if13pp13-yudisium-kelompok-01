@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { deriveApplicationProgress, normalizeUnitReviews, type ApplicationUnitStatus } from "../../src/lib/admin-applications";
 import { VERIFIER_UNITS, type VerifierUnit } from "../../src/lib/auth-types";
-import type { StudentApplicationOverview, StudentDraftDocument, StudentOpenPeriod, StudentSubmittedApplication } from "../../src/lib/student-applications";
+import { blocksNewApplication, type StudentApplicationOverview, type StudentDraftDocument, type StudentOpenPeriod, type StudentSubmittedApplication } from "../../src/lib/student-applications";
 import {
   STUDENT_ACTIVITY_LIMIT, daysLeft, deadlineText, draftProgress, fileChecklist, relativeDay, studentStages, fullDaysBetween, recentActivities, studentNextStep, studentRejections, timeLeft, timeLeftLabel, urgentDeadline,
 } from "../../src/lib/student-home";
@@ -22,9 +22,15 @@ function application(id: string, status: ApplicationUnitStatus | "campur", canRe
   }));
   return {
     id, periodId: id, periodCode: id, periodName: id, periodEndsAt: null, canRevise, submittedAt: "2027-01-01T00:00:00.000Z",
-    completedAt: status === "disetujui" ? "2027-01-05T00:00:00.000Z" : null, requirementsSnapshot: {},
+    completedAt: status === "disetujui" ? "2027-01-05T00:00:00.000Z" : null, stoppedAt: null, stopReason: null, requirementsSnapshot: {},
     progress: deriveApplicationProgress(units), units, documents: [], rejectedRequirements: [], activities: [],
   };
+}
+/** Stopped by the Admin. The unit decisions stay as they were. */
+function stopped(id: string, status: Parameters<typeof application>[1] = "campur"): StudentSubmittedApplication {
+  const before = application(id, status, false);
+  const stoppedAt = "2027-01-06T00:00:00.000Z";
+  return { ...before, stoppedAt, stopReason: "Salah memilih periode", progress: deriveApplicationProgress(before.units, stoppedAt) };
 }
 const overview = (change: Partial<StudentApplicationOverview>): StudentApplicationOverview => ({
   isOpen: Boolean(change.openPeriods?.length), openPeriods: [], upcomingPeriod: null, closedDrafts: [], applications: [], ...change,
@@ -63,6 +69,37 @@ test("With several periods the most urgent step wins", () => {
   const later = period("jauh", { endsAt: "2027-03-10T00:00:00.000Z" });
   assert.equal(chosen([period("bebas"), later, soon]), "dekat");
   assert.equal(chosen([soon, { ...later, drafts: [draft("keuangan", 0)] }]), "jauh", "The existing draft is continued");
+});
+
+test("A stopped or stuck application makes room for a new one, and the step says so", () => {
+  const openPeriods = [period("baru")];
+  const previous = (change: Partial<StudentApplicationOverview>) => {
+    const step = studentNextStep(overview(change));
+    return "previous" in step ? step.previous?.id ?? null : undefined;
+  };
+  for (const status of ["menunggu", "campur", "disetujui"] as const) assert.equal(kind({ applications: [stopped("a", status)] }), "dihentikan");
+  assert.equal(kind({ openPeriods, applications: [stopped("a")] }), "mulai");
+  assert.equal(kind({ openPeriods, applications: [stopped("a"), application("b", "menunggu")] }), "menunggu");
+  assert.equal(kind({ openPeriods: [period("lama", { alreadySubmitted: true })], applications: [stopped("lama")] }), "dihentikan");
+
+  assert.equal(previous({ openPeriods }), null);
+  assert.equal(previous({ openPeriods, applications: [stopped("a")] }), "a");
+  assert.equal(previous({ openPeriods, applications: [application("a", "campur", false)] }), "a");
+  assert.equal(previous({ openPeriods, applications: [stopped("baru-henti"), application("macet", "campur", false)] }), "macet", "What sending will change comes first");
+
+  const upcoming = { id: "u", code: "u", name: "u", startsAt: "2027-02-01T00:00:00.000Z", endsAt: null };
+  const step = studentNextStep(overview({ upcomingPeriod: upcoming, applications: [stopped("a")] }));
+  assert.deepEqual(step, { kind: "dihentikan", application: stopped("a"), upcoming });
+  assert.equal(studentStages(step), null);
+  assert.equal(urgentDeadline(step, Date.now()), null);
+});
+
+test("Only an application that can still go on blocks a new one", () => {
+  assert.equal(blocksNewApplication(application("a", "menunggu", false)), true);
+  assert.equal(blocksNewApplication(application("a", "disetujui", false)), true);
+  assert.equal(blocksNewApplication(application("a", "campur", true)), true);
+  assert.equal(blocksNewApplication(application("a", "campur", false)), false);
+  for (const status of ["menunggu", "disetujui", "campur"] as const) assert.equal(blocksNewApplication(stopped("a", status)), false);
 });
 
 test("Draft progress counts only files the period asks for", () => {
