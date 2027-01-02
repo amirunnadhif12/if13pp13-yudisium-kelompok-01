@@ -14,6 +14,7 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
 import { VERIFIER_UNIT_LABELS, type VerifierUnit } from "@/lib/auth-types";
+import { reuploadLabel } from "@/lib/file-versions";
 import { cn } from "@/lib/utils";
 import { Callout, DashboardAlert } from "./dashboard-alert";
 import { DashboardShell } from "./dashboard-shell";
@@ -23,16 +24,16 @@ import {
 } from "./verifier-applications-data";
 import { DecisionDialog, type DecisionChoice } from "./verifier-decision-dialog";
 import { ActionStatusBadge, FileProgress, VerifierLoadError, VerifierQueue, WaitingDays } from "./verifier-queue";
+import type { FileCache } from "./document-viewer";
 import { slideChildren } from "./micro-motion";
 import { PageHeader } from "./page-header";
 import { PersonAvatar } from "./person-avatar";
 import { WorkspaceTooltip } from "./workspace-controls";
 
-const DocumentPreview = dynamic(() => import("./verifier-document-preview"), {
-  ssr: false,
-  loading: () => <span role="status" className="sr-only">Membuka pratinjau…</span>,
-});
-const RequirementDialog = dynamic(() => import("./verifier-document-preview").then((module) => module.VerifierRequirementReviewDialog), { ssr: false });
+// Not next/dynamic: React holds back a lazy component for about 300 ms, which made every first preview feel slow.
+const loadPreview = () => import("./verifier-document-preview");
+type PreviewModule = Awaited<ReturnType<typeof loadPreview>>;
+const RequirementDialog = dynamic(() => loadPreview().then((module) => module.VerifierRequirementReviewDialog), { ssr: false });
 const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
 const number = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 });
 const mimeLabel = { "application/pdf": "PDF", "image/jpeg": "JPEG", "image/png": "PNG" };
@@ -81,7 +82,8 @@ function ChecklistDetail({ unitLabel, query, filters, denied, onBack, onSaved, o
   onBack: () => void; onSaved: () => void; onNext: (id: string) => void;
   viewed: ReadonlySet<string>; markViewed: (id: string) => void; onAccessError: (error: VerifierRequestError) => void;
 }) {
-  const [preview, setPreview] = useState<{ document: Document; trigger: HTMLElement }>();
+  const [preview, setPreview] = useState<{ Dialog: PreviewModule["default"]; cache: FileCache; document: Document; trigger: HTMLElement }>();
+  const files = useRef<FileCache | null>(null);
   const [mutatingIndex, setMutatingIndex] = useState<number | null>(null);
   const [mutationError, setMutationError] = useState("");
   const mutationRef = useRef(false);
@@ -101,6 +103,26 @@ function ChecklistDetail({ unitLabel, query, filters, denied, onBack, onSaved, o
   const candidate = next.data?.items.find((item) => item.applicationId !== saved?.applicationId);
 
   useEffect(() => { backButton.current?.focus(); }, []);
+  // The viewer downloads in the background, so the first file opens without waiting for it.
+  useEffect(() => {
+    if (!uploadedCount) return;
+    const timer = setTimeout(() => void loadPreview().then((viewer) => { viewer.warmUpViewer(); }, () => undefined), 300);
+    return () => clearTimeout(timer);
+  }, [uploadedCount]);
+  useEffect(() => () => { files.current?.clear(); files.current = null; }, []);
+  function filesOf(viewer: PreviewModule) { return files.current ??= viewer.createFileCache(); }
+  /** Starts the download when the pointer or the focus reaches the button, before the click. */
+  function prepare(item: VerifierDetail["checklist"][number]) {
+    void loadPreview().then((viewer) => {
+      for (const entry of [item.document, item.previousVersions[0]]) if (entry) filesOf(viewer).load(entry).catch(() => undefined);
+    }, () => undefined);
+  }
+  function openPreview(file: Document, trigger: HTMLElement) {
+    loadPreview().then((viewer) => {
+      markViewed(`${application?.applicationId}:${file.id}`);
+      setPreview({ Dialog: viewer.default, cache: filesOf(viewer), document: file, trigger });
+    }, () => notify({ variant: "error", title: "Pratinjau gagal dibuka. Muat ulang halaman, lalu coba lagi." }));
+  }
 
   function onReviewed(result: VerifierRequirementReview) {
     if (!query.data || result.applicationId !== query.data.application.applicationId) return;
@@ -196,15 +218,15 @@ function ChecklistDetail({ unitLabel, query, filters, denied, onBack, onSaved, o
                 {item.review.status === "ditolak" && item.review.reason && <Callout variant="error" title="Alasan Revisi"><p className="whitespace-pre-wrap">{item.review.reason}</p></Callout>}
                 {file ? <div className="flex flex-wrap items-center gap-2">
                   <p className="min-w-0 text-xs/5 tabular-nums wrap-anywhere">{file.fileName} <span aria-hidden className="mx-2 inline-block h-1 w-1 rounded-full bg-current/40 align-middle" /> {mimeLabel[file.mimeType]} <span aria-hidden className="mx-2 inline-block h-1 w-1 rounded-full bg-current/40 align-middle" /> {number.format(file.sizeBytes / 1024)} KB</p>
-                  {item.previousVersions.length > 0 && <Badge variant="outline" className="gap-1 border-transparent bg-secondary text-xs text-foreground tabular-nums"><History className="size-3" aria-hidden /> v{file.version} · {item.previousVersions.length} versi lama</Badge>}
+                  {item.previousVersions.length > 0 && <Badge variant="outline" className="gap-1 border-transparent bg-secondary text-xs text-foreground tabular-nums"><History className="size-3" aria-hidden /> {reuploadLabel(item.previousVersions.length)}</Badge>}
                 </div> : <p className="flex items-center gap-2 text-xs text-muted-foreground"><FileText className="size-4" aria-hidden /> Belum diunggah</p>}
                 {file && item.previousVersions.length > 0 && item.previousVersions[0].rejectionReason && item.review.status !== "ditolak" && (
-                  <Callout variant="warning" title={`Alasan penolakan sebelumnya (v${item.previousVersions[0].version})`}>
+                  <Callout variant="info" title="Yang diminta diperbaiki">
                     <p className="whitespace-pre-wrap text-xs leading-5">{item.previousVersions[0].rejectionReason}</p>
                   </Callout>
                 )}
                 <div className="flex flex-wrap items-center gap-2">
-                  {file && <Button variant="outline" size="sm" className="min-h-11 md:min-h-8" aria-label={`Pratinjau ${file.fileName}`} onClick={(event) => { markViewed(`${application.applicationId}:${file.id}`); setPreview({ document: file, trigger: event.currentTarget }); }}><Eye aria-hidden /> Pratinjau</Button>}
+                  {file && <Button variant="outline" size="sm" className="min-h-11 md:min-h-8" aria-label={`Pratinjau ${file.fileName}`} onPointerEnter={() => prepare(item)} onFocus={() => prepare(item)} onClick={(event) => openPreview(file, event.currentTarget)}><Eye aria-hidden /> Pratinjau</Button>}
                   {file && data.capabilities.lockReason !== "completed" && <span aria-hidden className="hidden h-5 w-px bg-border sm:block" />}
                   {data.capabilities.lockReason !== "completed" && <div className="flex min-w-0 flex-wrap gap-2">
                     <Button variant="outline" size="sm" className={cn("min-h-11 rounded-md text-sm font-medium md:min-h-8", item.review.status === "disetujui" ? "border-emerald-700 bg-emerald-700 text-white hover:bg-emerald-800 hover:text-white dark:border-emerald-600 dark:bg-emerald-700 dark:text-white dark:hover:bg-emerald-600" : "border-border bg-control-surface text-foreground hover:bg-muted")} aria-pressed={item.review.status === "disetujui"} disabled={mutatingIndex === item.requirementIndex} pending={mutatingIndex === item.requirementIndex} onClick={() => { if (item.review.status !== "disetujui") void updateItem(item.requirementIndex, "disetujui"); }}><Check aria-hidden strokeWidth={2.25} className={item.review.status === "disetujui" ? "text-white" : undefined} /> Sesuai</Button>
@@ -218,7 +240,9 @@ function ChecklistDetail({ unitLabel, query, filters, denied, onBack, onSaved, o
       </section>
       <DecisionHistory events={data.decisionHistory} />
     </>}
-    {preview && !restricted && data && <DocumentPreview document={preview.document} trigger={preview.trigger} items={data.checklist.filter((item) => item.document !== null)} onClose={() => setPreview(undefined)} />}
+    {preview && !restricted && data && <preview.Dialog document={preview.document} cache={preview.cache} trigger={preview.trigger} items={data.checklist.filter((item) => item.document !== null)}
+      review={{ applicationId: data.application.applicationId, locked: data.capabilities.lockReason === "completed", savingIndex: mutatingIndex, error: mutationError, onApprove: (index) => void updateItem(index, "disetujui"), onReviewed }}
+      onClose={() => setPreview(undefined)} />}
     {fallback && !restricted && data && data.checklist.find((item) => item.requirementIndex === fallback.index) && <RequirementDialog item={data.checklist.find((item) => item.requirementIndex === fallback.index)!} applicationId={data.application.applicationId} locked={data.capabilities.lockReason === "completed"} trigger={fallback.trigger} onReviewed={onReviewed} onClose={() => setFallback(undefined)} />}
     {decision && !restricted && <DecisionDialog {...decision} unitLabel={unitLabel} data={data}
       refreshing={query.pending} refreshFailed={Boolean(error)} onRefresh={query.retry}

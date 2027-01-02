@@ -25,6 +25,12 @@ paths:
 
 `workspace-shell.tsx` hanya merender `/auth/link`, tetapi juga mengekspor menu dan palet perintah Admin yang dipakai `dashboard-shell.tsx`.
 
+## Pratinjau berkas
+
+- `dashboard/document-viewer.tsx` memakai EmbedPDF (PDFium) untuk PDF dan gambar. Gambar digambar di atas PDF kosong satu halaman supaya zoom, geser, dan gerak bersamanya sama dengan dokumen. Jangan pakai `<iframe>`.
+- `verifier-document-preview.tsx` memegang dialog, toolbar, mode Bandingkan, dan penilaian. Mahasiswa memakai dialog yang sama tanpa `items` dan `review`.
+- Di UI, sebut berkas dengan kata (`src/lib/file-versions.ts`), bukan kode versi seperti "v1".
+
 ## Pola data
 
 - Komponen client memakai `fetch` langsung ke `/api/...`. Tidak ada React Query atau SWR. Respons berbentuk `{ data }` atau `{ error: { code, message } }`.
