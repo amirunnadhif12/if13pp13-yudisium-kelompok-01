@@ -381,12 +381,12 @@ export async function verifierApplicationCases(db: Database, config: AuthConfig)
       await db.update(periods).set({ isActive: false }).where(inArray(periods.id, [period, secondPeriod]));
       const allPeriodsClosed = (await call("", 200, perpus, { status: "menunggu" })).data;
       assert.ok(allPeriodsClosed.items.some((item: { applicationId: string }) => item.applicationId === secondApp));
-      assert.ok(allPeriodsClosed.items.some((item: { applicationId: string }) => item.applicationId === pending));
+      assert.ok(allPeriodsClosed.items.some((item: { applicationId: string }) => item.applicationId === resubmitId));
       // Open both periods: still returns both periods without periodId.
       await db.update(periods).set({ isActive: true }).where(inArray(periods.id, [period, secondPeriod]));
       const allPeriodsOpen = (await call("", 200, perpus, { status: "menunggu" })).data;
       assert.ok(allPeriodsOpen.items.some((item: { applicationId: string }) => item.applicationId === secondApp));
-      assert.ok(allPeriodsOpen.items.some((item: { applicationId: string }) => item.applicationId === pending));
+      assert.ok(allPeriodsOpen.items.some((item: { applicationId: string }) => item.applicationId === resubmitId));
       // Selecting one period filters strictly to that period.
       const onlySecond = (await call("", 200, perpus, { periodId: secondPeriod })).data;
       assert.deepEqual(onlySecond.items.map((item: { applicationId: string }) => item.applicationId), [secondApp]);
