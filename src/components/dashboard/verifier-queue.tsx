@@ -8,7 +8,7 @@ import { Slide } from "@animate-ui/react/primitives/effects/slide";
 import { Root as Pagination } from "@animate-ui/react/primitives/pagination";
 import { SlidingNumber } from "@animate-ui/react/primitives/texts/sliding-number";
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import { CheckCircle2, ChevronDown, CircleX, Clock, Search, SlidersHorizontal, X } from "lucide-react";
+import { CheckCircle2, ChevronDown, CircleX, Clock, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
@@ -31,7 +31,8 @@ import { PersonAvatar } from "./person-avatar";
 import { SortField, SortHead } from "./table-sort";
 import { WorkspaceTooltip } from "./workspace-controls";
 
-const labels = { all: "Total", menunggu: "Menunggu", disetujui: "Disetujui", ditolak: "Ditolak" };
+const labels = { all: "Total", menunggu: "Menunggu", resubmitted: "Sudah diperbaiki", disetujui: "Disetujui", ditolak: "Ditolak" };
+const ALL_PERIODS_VALUE = "__all__";
 const statusStyle = {
   menunggu: { icon: Clock, className: "bg-revision-surface text-revision-text" },
   disetujui: { icon: CheckCircle2, className: "bg-verified-surface text-verified-text" },
@@ -46,6 +47,30 @@ const sortColumns: { value: VerifierQueueSortField; label: string; className: st
   { value: "waitingDays", label: "Lama menunggu", className: "w-[14%] text-center" },
 ];
 const statusOptions = queueStatuses.map((value) => ({ value, label: value === "all" ? "Semua" : labels[value] }));
+
+function buildPeriodOptions(periods: VerifierList["periods"] | undefined, selectedPeriodId: string) {
+  const options = [
+    { value: ALL_PERIODS_VALUE, label: "Semua periode" },
+    ...(periods ?? []).map((period) => ({
+      value: period.id,
+      label: period.isOpen ? period.name : `${period.name} (Ditutup)`,
+    })),
+  ];
+  if (selectedPeriodId && !options.some((option) => option.value === selectedPeriodId)) {
+    options.push({ value: selectedPeriodId, label: "Periode dipilih" });
+  }
+  return options;
+}
+
+function RevisionBadge({ row }: { row: Row }) {
+  if (row.status !== "menunggu" || !row.resubmittedAt || row.revisionCount <= 0) return null;
+  return (
+    <Badge variant="outline" className="gap-1 border-transparent bg-waiting-surface text-xs text-waiting-text tabular-nums">
+      <RotateCcw className="size-3" aria-hidden />
+      Perbaikan ke-{row.revisionCount}
+    </Badge>
+  );
+}
 
 export function ActionStatusBadge({ status }: { status: UnitStatus }) {
   const { icon: Icon, className } = statusStyle[status];
@@ -78,23 +103,23 @@ export function FileProgress({ uploaded, total }: { uploaded: number; total: num
   } />;
 }
 
-function FilterSelect<T extends string>({ id, label, value, options, onChange }: {
-  id: string; label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void;
+function FilterSelect<T extends string>({ id, label, value, options, onChange, className, stacked = false }: {
+  id: string; label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; className?: string; stacked?: boolean;
 }) {
   const reduced = useReducedMotion();
-  return <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+  return <div className={cn("min-w-0 text-sm", stacked ? "flex flex-col gap-1" : "flex flex-wrap items-center gap-2")}>
     <Label id={`${id}-label`} htmlFor={id}>{label}</Label>
     <Select.Root<T> items={options} value={value} modal={false} onValueChange={(choice) => { if (choice !== null) onChange(choice); }}>
-      <Select.Trigger id={id} aria-labelledby={`${id}-label`} className="control-focus inline-flex min-h-11 min-w-16 items-center justify-between gap-2 rounded-md border border-input bg-surface px-2 md:min-h-8">
-        <Select.Value /> <Select.Icon render={<ChevronDown className="size-3.5" aria-hidden />} />
+      <Select.Trigger id={id} aria-labelledby={`${id}-label`} className={cn("control-focus inline-flex min-h-11 min-w-16 items-center justify-between gap-2 rounded-md border border-input bg-surface px-2 md:min-h-8", className)}>
+        <Select.Value className="truncate" /> <Select.Icon render={<ChevronDown className="size-3.5 shrink-0" aria-hidden />} />
       </Select.Trigger>
       <Select.Portal>
         <Select.Positioner alignItemWithTrigger={false} sideOffset={4} collisionPadding={8} className="z-[60]">
-          <Select.Popup transition={{ duration: reduced ? 0 : 0.16, ease: "easeOut" }} className="min-w-(--anchor-width) rounded-md border bg-popover p-1 text-sm shadow-overlay">
+          <Select.Popup transition={{ duration: reduced ? 0 : 0.16, ease: "easeOut" }} className="max-h-72 min-w-(--anchor-width) overflow-y-auto rounded-md border bg-popover p-1 text-sm shadow-overlay">
             <Select.List aria-labelledby={`${id}-label`}>
               {options.map((option) => <Select.Item key={option.value} value={option.value} label={option.label}
                 className="flex min-h-11 cursor-default items-center gap-2 rounded-sm px-2 outline-none data-highlighted:bg-selection-surface data-selected:font-semibold md:min-h-8">
-                <Select.ItemIndicator><CheckCircle2 className="size-3.5" aria-hidden /></Select.ItemIndicator>
+                <Select.ItemIndicator><CheckCircle2 className="size-3.5 shrink-0" aria-hidden /></Select.ItemIndicator>
                 <Select.ItemText>{option.label}</Select.ItemText>
               </Select.Item>)}
             </Select.List>
@@ -105,12 +130,9 @@ function FilterSelect<T extends string>({ id, label, value, options, onChange }:
   </div>;
 }
 
-function PeriodBadge({ selected }: { selected: boolean }) {
-  return <Badge variant="outline">{selected ? "Periode dipilih" : "Periode aktif"}</Badge>;
-}
-
-function MobileFilters({ filters, resettable, onApply }: {
+function MobileFilters({ filters, periods, resettable, onApply }: {
   filters: QueueFilters;
+  periods: VerifierList["periods"] | undefined;
   resettable: boolean;
   onApply: (draft: QueueFilters, resetSearch: boolean) => void;
 }) {
@@ -120,6 +142,7 @@ function MobileFilters({ filters, resettable, onApply }: {
   const trigger = useRef<HTMLButtonElement>(null);
   const reduced = useReducedMotion();
   const count = Number(filters.status !== "all") + Number(Boolean(filters.periodId));
+  const periodOptions = buildPeriodOptions(periods, draft.periodId);
 
   useEffect(() => {
     const desktop = matchMedia("(min-width: 48rem)");
@@ -145,11 +168,10 @@ function MobileFilters({ filters, resettable, onApply }: {
             <Dialog.Title className="text-base font-semibold">Filter Antrean</Dialog.Title>
             <Dialog.Close render={<Button variant="ghost" size="icon" className="min-h-11 min-w-11" aria-label="Tutup filter" />}><X aria-hidden /></Dialog.Close>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <PeriodBadge selected={Boolean(draft.periodId)} />
-            {draft.periodId && <Button size="sm" variant="ghost" className="min-h-11" onClick={() => setDraft({ ...draft, periodId: "" })}>Kembali ke periode aktif</Button>}
-          </div>
-          <FilterSelect id="verifier-mobile-status" label="Status" options={statusOptions} value={draft.status} onChange={(status) => setDraft({ ...draft, status })} />
+          <FilterSelect id="verifier-mobile-period" label="Periode" stacked className="w-full" options={periodOptions}
+            value={draft.periodId || ALL_PERIODS_VALUE}
+            onChange={(choice) => setDraft({ ...draft, periodId: choice === ALL_PERIODS_VALUE ? "" : choice })} />
+          <FilterSelect id="verifier-mobile-status" label="Status" stacked className="w-full" options={statusOptions} value={draft.status} onChange={(status) => setDraft({ ...draft, status })} />
           <div className="flex flex-wrap justify-end gap-2">
             {(resettable || draft.status !== "all" || draft.periodId) && <Button variant="ghost" className="min-h-11" onClick={() => { setDraft(defaultFilters); setResetSearch(true); }}>Atur ulang filter</Button>}
             <Button className="min-h-11" onClick={() => {
@@ -176,7 +198,7 @@ export function VerifierLoadError({ error, queue = false, retry }: { error: Veri
     <DashboardAlert variant="error">{message}</DashboardAlert>
     {error.status === 401 ? <a href="/sign-in" className={buttonVariants({ variant: "outline", className: "min-h-11" })}
       onClick={() => { if (user) rememberVerifierReturn(user.id); }}>Masuk kembali</a>
-      : periodMissing ? <Button variant="outline" onClick={() => updateQueueUrl({ periodId: "", page: 1 })}>Kembali ke periode aktif</Button>
+      : periodMissing ? <Button variant="outline" onClick={() => updateQueueUrl({ periodId: "", page: 1 })}>Kembali ke semua periode</Button>
         : error.status === 0 || error.status >= 500 ? <Button variant="outline" onClick={retry}>Coba lagi</Button> : null}
   </div>;
 }
@@ -246,7 +268,7 @@ export function VerifierQueue({ filters, revision, onOpen }: {
       {data?.scope.studyProgramCode && <Badge variant="outline">Prodi: <span className="font-mono">{data.scope.studyProgramCode}</span></Badge>}
     </div>
     <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-md border bg-border text-xs md:hidden" aria-label="Ringkasan antrean">
-      {queueStatuses.map((status) => <div key={status} className="flex min-w-0 justify-between gap-1 bg-surface px-2 py-2">
+      {queueStatuses.map((status) => <div key={status} className={cn("flex min-w-0 justify-between gap-1 bg-surface px-2 py-2", status === "all" && "col-span-2")}>
         <dt className="text-muted-foreground">{labels[status]}</dt>
         <dd className="font-semibold tabular-nums">{data?.summary[status === "all" ? "total" : status] ?? "—"}</dd>
       </div>)}
@@ -255,14 +277,14 @@ export function VerifierQueue({ filters, revision, onOpen }: {
       if (queueStatuses.some((value) => value === status)) updateQueueUrl({ status: status as QueueStatus, page: 1 });
     }} className="min-w-0 space-y-3">
       <Tabs.List aria-label="Filter status pengajuan" activateOnFocus={false} transition={{ duration: reduced ? 0 : 0.18, ease: "easeOut" }}
-        className="relative hidden grid-cols-4 gap-1 rounded-lg bg-muted p-1 md:grid">
+        className="relative hidden grid-cols-5 gap-1 rounded-lg bg-muted p-1 md:grid">
         {queueStatuses.map((status) => {
           const count = data?.summary[status === "all" ? "total" : status];
-          return <Tabs.Tab value={status} key={status} className="control-focus relative flex min-w-0 cursor-pointer items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground data-active:text-foreground">
+          return <Tabs.Tab value={status} key={status} className="control-focus relative flex min-w-0 cursor-pointer items-center justify-center gap-2 rounded-md px-2 py-2 text-sm font-medium text-muted-foreground hover:text-foreground data-active:text-foreground">
             {filters.status === status && <motion.span aria-hidden layoutId="queue-status" layoutDependency={status} transition={highlightSpring}
               className="absolute inset-0 rounded-md bg-[light-dark(#fff,oklch(0.42_0.01_285.9))] shadow-card" />}
-            <span className="relative">{labels[status]}</span>
-            <span className="relative font-semibold tabular-nums">
+            <span className="relative truncate">{labels[status]}</span>
+            <span className="relative shrink-0 font-semibold tabular-nums">
               {count === undefined ? <Skeleton className={cn(shimmer, "h-4 w-5 motion-safe:animate-none")} />
                 : reduced ? count : <SlidingNumber number={count} initiallyStable transition={{ duration: 0.2, bounce: 0 }} />}
             </span>
@@ -291,26 +313,33 @@ export function VerifierQueue({ filters, revision, onOpen }: {
             </Button>}
           </div>
         </form>
-        <MobileFilters filters={filters} resettable={resettable} onApply={(values, resetSearch) => {
+        <MobileFilters filters={filters} periods={data?.periods} resettable={resettable} onApply={(values, resetSearch) => {
           if (resetSearch) {
             clearTimeout(timer.current);
             setDraft({ source: "", value: "" });
           }
           updateQueueUrl({ ...(resetSearch ? { q: "" } : {}), status: values.status, pageSize: "20", periodId: values.periodId, page: 1 });
         }} />
-        <div className="hidden flex-wrap items-center gap-2 md:flex">
-          {filters.periodId && <PeriodBadge selected />}
-          {filters.periodId && <Button size="sm" variant="ghost" onClick={() => updateQueueUrl({ periodId: "", page: 1 })}>Kembali ke periode aktif</Button>}
+        <div className="hidden flex-wrap items-end gap-2 md:flex">
+          <FilterSelect
+            id="verifier-desktop-period"
+            label="Periode"
+            stacked
+            className="min-w-48 max-w-72"
+            options={buildPeriodOptions(data?.periods, filters.periodId)}
+            value={filters.periodId || ALL_PERIODS_VALUE}
+            onChange={(choice) => updateQueueUrl({ periodId: choice === ALL_PERIODS_VALUE ? "" : choice, page: 1 })}
+          />
+          {resettable && <Button size="sm" variant="ghost" className="min-h-8" onClick={() => { clearTimeout(timer.current); setDraft({ source: "", value: "" }); updateQueueUrl(defaultFilters); }}>Reset filter</Button>}
         </div>
       </div>
-      {filters.periodId && <div className="md:hidden"><PeriodBadge selected /></div>}
 
       <Tabs.Panel value={filters.status} render={<div ref={rowMotion} />} className="min-w-0 space-y-3" aria-busy={queue.pending}>
         {queue.pending && <span className="sr-only" role="status">Memuat antrean…</span>}
         {queue.pending && !data && <div className="grid gap-2" aria-hidden>{[0, 1, 2].map((index) => <Skeleton key={index} className={cn(shimmer, "h-24 motion-safe:animate-none md:h-12")} />)}</div>}
         {queue.error && !queue.pending && <VerifierLoadError error={queue.error} queue retry={queue.retry} />}
         {data && !queue.pending && !rows.length && (pagination?.totalItems ?? 0) === 0 && <Empty className="border border-hairline">
-          <EmptyTitle>{data.summary.total ? "Tidak ada pengajuan yang cocok." : "Belum ada pengajuan untuk periode ini."}</EmptyTitle>
+          <EmptyTitle>{data.summary.total ? "Tidak ada pengajuan yang cocok." : filters.periodId ? "Belum ada pengajuan untuk periode ini." : "Belum ada pengajuan."}</EmptyTitle>
           {data.summary.total > 0 && resettable && <Button variant="outline" onClick={() => { clearTimeout(timer.current); setDraft({ source: "", value: "" }); updateQueueUrl(defaultFilters); }}>Atur ulang filter</Button>}
         </Empty>}
         {rows.length > 0 && <>
@@ -328,7 +357,7 @@ export function VerifierQueue({ filters, revision, onOpen }: {
                 <TableCell className="whitespace-normal"><StudentIdentity student={row.student} /></TableCell>
                 <TableCell className="whitespace-normal wrap-anywhere">{row.period.name}</TableCell>
                 <TableCell className="text-center whitespace-normal"><FileProgress uploaded={row.uploadedFilesCount} total={row.requiredFilesCount} /></TableCell>
-                <TableCell className="whitespace-normal"><ActionStatusBadge status={row.status} /></TableCell>
+                <TableCell className="whitespace-normal"><div className="flex flex-col items-start gap-1"><ActionStatusBadge status={row.status} /><RevisionBadge row={row} /></div></TableCell>
                 <TableCell className="text-center whitespace-normal"><WaitingDays days={row.waitingDays} /></TableCell>
                 <TableCell className="p-1 text-center">{rowAction(row)}</TableCell>
               </TableRow>)}</TableBody>
@@ -341,7 +370,7 @@ export function VerifierQueue({ filters, revision, onOpen }: {
             {rows.map((row) => <li key={row.applicationId} data-row={row.applicationId} className="min-w-0 space-y-2 rounded-xl border border-hairline bg-surface p-4 text-sm shadow-card">
               <div className="grid grid-cols-2 items-start gap-2">
                 <StudentIdentity student={row.student} />
-                <div className="min-w-0 justify-self-end"><ActionStatusBadge status={row.status} /></div>
+                <div className="flex min-w-0 flex-col items-end gap-1 justify-self-end"><ActionStatusBadge status={row.status} /><RevisionBadge row={row} /></div>
               </div>
               <p className="wrap-anywhere">{row.period.name}</p>
               <dl className="grid grid-cols-2 gap-2 text-xs">

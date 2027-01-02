@@ -977,7 +977,7 @@ paths:
       tags:
         - Pengajuan Verifikator
       summary: Cari antrean pengajuan unit penugasan
-      description: Tanpa periodId, gunakan periode terbuka terbaru. Ringkasan tidak dipengaruhi pencarian atau filter status.
+      description: Tanpa periodId, kembalikan pengajuan dari semua periode dalam cakupan unit (dan Program Studi untuk Kaprodi). Filter status resubmitted menampilkan pengajuan Menunggu dengan resubmittedAt terisi. Ringkasan tidak dipengaruhi pencarian atau filter status.
       security:
         - sessionCookie: []
       parameters:
@@ -992,6 +992,7 @@ paths:
             enum:
               - all
               - menunggu
+              - resubmitted
               - disetujui
               - ditolak
             default: all
@@ -1072,6 +1073,9 @@ paths:
                           menunggu:
                             type: integer
                             minimum: 0
+                          resubmitted:
+                            type: integer
+                            minimum: 0
                           disetujui:
                             type: integer
                             minimum: 0
@@ -1081,9 +1085,26 @@ paths:
                         required:
                           - total
                           - menunggu
+                          - resubmitted
                           - disetujui
                           - ditolak
                         additionalProperties: false
+                      periods:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            name:
+                              type: string
+                            isOpen:
+                              type: boolean
+                          required:
+                            - id
+                            - name
+                            - isOpen
+                          additionalProperties: false
                       items:
                         type: array
                         items:
@@ -1152,6 +1173,14 @@ paths:
                                 - integer
                                 - "null"
                               minimum: 0
+                            resubmittedAt:
+                              type:
+                                - string
+                                - "null"
+                              format: date-time
+                            revisionCount:
+                              type: integer
+                              minimum: 0
                           required:
                             - applicationId
                             - student
@@ -1163,6 +1192,8 @@ paths:
                             - verified
                             - actionStatus
                             - waitingDays
+                            - resubmittedAt
+                            - revisionCount
                           additionalProperties: false
                       pagination:
                         type: object
@@ -1188,6 +1219,7 @@ paths:
                     required:
                       - scope
                       - summary
+                      - periods
                       - items
                       - pagination
                     additionalProperties: false

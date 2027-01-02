@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { userAvatarUrl } from "../../lib/account-settings";
 import { APPLICATION_UNIT_STATUSES, APPLICATION_VERIFICATION_EVENT_TYPES } from "../../lib/admin-applications";
@@ -25,7 +25,7 @@ const timestamp = z.iso.datetime();
 const actionStatus = z.enum(["belum_diverifikasi", "sudah_diverifikasi"]);
 export const verifierApplicationsQuery = z.strictObject({
   q: z.string().max(100).trim().refine((value) => !value.includes("\0")).optional(),
-  status: z.enum(["all", ...APPLICATION_UNIT_STATUSES]).default("all"),
+  status: z.enum(["all", ...APPLICATION_UNIT_STATUSES, "resubmitted"]).default("all"),
   periodId: id.optional(),
   page: z.coerce.number().int().min(1).max(10000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
@@ -61,11 +61,13 @@ function reviewState(total: number, unitStatus: z.infer<typeof status>, _decided
 const student = z.strictObject({ name: z.string(), avatarUrl: z.string().nullable(), nim: z.string().nullable(), studyProgramCode: z.string().nullable() });
 export const verifierApplicationsResponse = z.strictObject({
   scope: z.strictObject({ unit: z.enum(verifierUnits), studyProgramCode: z.string().optional() }),
-  summary: z.strictObject({ total: count, menunggu: count, disetujui: count, ditolak: count }),
+  summary: z.strictObject({ total: count, menunggu: count, resubmitted: count, disetujui: count, ditolak: count }),
+  periods: z.array(z.strictObject({ id: z.string(), name: z.string(), isOpen: z.boolean() })),
   items: z.array(z.strictObject({
     applicationId: z.string(), student, period: z.strictObject({ id: z.string(), name: z.string() }),
     submittedAt: timestamp, uploadedFilesCount: count, requiredFilesCount: count,
     status, verified: z.boolean(), actionStatus, waitingDays: count.nullable(),
+    resubmittedAt: timestamp.nullable(), revisionCount: count,
   })),
   pagination: z.strictObject({ page: count, pageSize: count, totalItems: count, totalPages: count }),
 });
@@ -130,25 +132,33 @@ export function createVerifierApplicationRoutes(db: Database, config: AuthConfig
       const { scope } = await authorize(request);
       const query = queryInput(request, verifierApplicationsQuery);
       const { page, pageSize } = query;
-      const [period] = await db.select({ id: periods.id }).from(periods)
-        .where(query.periodId ? eq(periods.id, query.periodId) : isYudisiumPeriodOpen)
-        .orderBy(sql`${periods.startsAt} desc nulls last`, desc(periods.createdAt), desc(periods.id)).limit(1);
-      if (query.periodId && !period) throw new HttpError("YUDISIUM_PERIOD_NOT_FOUND");
+      const allPeriods = await db.select({ id: periods.id, name: periods.name, isOpen: isYudisiumPeriodOpen })
+        .from(periods)
+        .orderBy(sql`${periods.startsAt} desc nulls last`, desc(periods.createdAt), desc(periods.id));
+      if (query.periodId && !allPeriods.some((period) => period.id === query.periodId)) {
+        throw new HttpError("YUDISIUM_PERIOD_NOT_FOUND");
+      }
 
       const pagination = { page, pageSize, totalItems: 0, totalPages: 0 };
-      if (!period) return ok({ scope, summary: { total: 0, menunggu: 0, disetujui: 0, ditolak: 0 }, items: [], pagination });
-
       const unitReview = and(eq(reviews.applicationId, applications.id), eq(reviews.unit, scope.unit));
-      const base = and(eq(applications.periodId, period.id),
-        scope.studyProgramCode ? eq(users.studyProgramCode, scope.studyProgramCode) : undefined);
+      const base = and(
+        query.periodId ? eq(applications.periodId, query.periodId) : undefined,
+        scope.studyProgramCode ? eq(users.studyProgramCode, scope.studyProgramCode) : undefined,
+      );
       const pattern = query.q ? `%${query.q.replace(/[\\%_]/g, "\\$&")}%` : undefined;
+      const statusFilter = query.status === "all"
+        ? undefined
+        : query.status === "resubmitted"
+          ? and(eq(reviews.status, "menunggu"), isNotNull(reviews.resubmittedAt))
+          : eq(reviews.status, query.status);
       const filters = and(
         pattern ? or(ilike(users.name, pattern), ilike(users.nim, pattern)) : undefined,
-        query.status === "all" ? undefined : eq(reviews.status, query.status),
+        statusFilter,
       );
       const [counts] = await db.select({
         total: sql<number>`count(*)`.mapWith(Number),
         menunggu: sql<number>`count(*) filter (where ${reviews.status} = 'menunggu')`.mapWith(Number),
+        resubmitted: sql<number>`count(*) filter (where ${reviews.status} = 'menunggu' and ${reviews.resubmittedAt} is not null)`.mapWith(Number),
         disetujui: sql<number>`count(*) filter (where ${reviews.status} = 'disetujui')`.mapWith(Number),
         ditolak: sql<number>`count(*) filter (where ${reviews.status} = 'ditolak')`.mapWith(Number),
         totalItems: sql<number>`count(*) filter (where ${filters ?? sql`true`})`.mapWith(Number),
@@ -175,6 +185,7 @@ export function createVerifierApplicationRoutes(db: Database, config: AuthConfig
         avatarUpdatedAt: userProfiles.avatarUpdatedAt,
         period: { id: periods.id, name: periods.name },
         status: reviews.status, waitingDays: verifierWaitingDays,
+        resubmittedAt: reviews.resubmittedAt, revisionCount: reviews.revisionCount,
         requiredFilesCount: requiredFiles,
       }).from(applications).innerJoin(users, eq(users.id, applications.studentId))
         .innerJoin(reviews, unitReview).innerJoin(periods, eq(periods.id, applications.periodId))
@@ -188,13 +199,14 @@ export function createVerifierApplicationRoutes(db: Database, config: AuthConfig
       }).from(documents).where(and(eq(documents.unit, scope.unit), isNull(documents.supersededAt), inArray(documents.applicationId, rows.map((row) => row.applicationId))))
         .groupBy(documents.applicationId) : [];
       const uploaded = new Map(files.map((file) => [file.applicationId, file.count]));
-      const items = rows.map(({ avatarUpdatedAt, student: { id, ...identity }, ...row }) => ({
+      const items = rows.map(({ avatarUpdatedAt, resubmittedAt, student: { id, ...identity }, ...row }) => ({
         ...row, student: { ...identity, avatarUrl: userAvatarUrl(id, avatarUpdatedAt) }, submittedAt: row.submittedAt.toISOString(),
         uploadedFilesCount: uploaded.get(row.applicationId) ?? 0,
         verified: row.status !== "menunggu",
         actionStatus: row.status === "menunggu" ? "belum_diverifikasi" : "sudah_diverifikasi",
+        resubmittedAt: resubmittedAt?.toISOString() ?? null,
       }));
-      return ok({ scope, summary, items, pagination });
+      return ok({ scope, summary, periods: allPeriods, items, pagination });
     }, false, true),
 
     verifierApplicationDetail: endpoint(async (request) => {
