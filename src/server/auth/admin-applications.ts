@@ -1,9 +1,11 @@
-import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   ADMIN_APPLICATIONS_PAGE_SIZE,
   ADMIN_APPLICATION_SEARCH_MAX_LENGTH,
-  APPLICATION_OVERALL_STATUSES,
+  ADMIN_APPLICATION_STATUS_FILTERS,
+  STOP_APPLICATIONS_MAX,
+  STOP_REASON_MAX,
   deriveApplicationProgress,
   normalizeUnitReviews,
   type AdminApplicationDetail,
@@ -11,6 +13,7 @@ import {
   type AdminApplicationListItem,
   type AdminApplicationPage,
   type ApplicationProgressSummary,
+  type StopApplicationsResult,
   type UnitReviewState,
 } from "../../lib/admin-applications";
 import { userAvatarUrl } from "../../lib/account-settings";
@@ -19,15 +22,20 @@ import { ADMIN_APPLICATION_SORT_FIELDS, SORT_DIRECTIONS } from "../../lib/table-
 import type { Database } from "../db";
 import {
   applicationUnitReviews,
+  applicationVerificationEvents,
   userProfiles,
   users,
   yudisiumApplications,
   yudisiumPeriods,
 } from "../db/schema";
+import { stuckApplicationIds } from "../yudisium/application-state";
 import { isYudisiumPeriodOpen } from "../yudisium/period-status";
+import { scheduleStatusEmails, type ResultEmailDelivery } from "../yudisium/result-email";
+import { findOtherActiveApplication, reactivateApplication, stopApplication } from "../yudisium/stop-application";
 import { listVerificationEvents } from "../yudisium/verification-history";
-import { endpoint, HttpError, ok } from "./http";
-import { canMonitorApplicants, verifierUnits } from "./policy";
+import type { AuthConfig } from "./config";
+import { audit, endpoint, HttpError, ok, readInput } from "./http";
+import { canMonitorApplicants, verifierUnits, type AuthUser } from "./policy";
 import { requireSession } from "./require-session";
 import type { SessionService } from "./session";
 
@@ -53,8 +61,8 @@ export const adminApplicationQuery = z.object({
     .describe("Filter berdasarkan kode Program Studi resmi.")
     .optional(),
   status: z
-    .enum(APPLICATION_OVERALL_STATUSES)
-    .describe("Filter berdasarkan status pengajuan keseluruhan (menunggu, ditolak, lengkap).")
+    .enum(ADMIN_APPLICATION_STATUS_FILTERS)
+    .describe("Filter berdasarkan status keseluruhan. macet berarti ada unit yang menolak dan periodenya tidak terbuka.")
     .optional(),
   page: z.coerce.number().int().min(1).max(100000).default(1),
   sort: z.enum(ADMIN_APPLICATION_SORT_FIELDS).default("submittedAt"),
@@ -77,6 +85,29 @@ export const adminApplicationHistoryQuery = z.object({
     .describe("Filter riwayat keputusan berdasarkan unit verifikator tertentu.")
     .optional(),
 });
+
+const applicationVersion = z.strictObject({
+  applicationId: z.string().trim().min(1).max(128),
+  expectedUpdatedAt: z.iso.datetime().describe("Nilai updatedAt yang terakhir dilihat Admin."),
+});
+
+export const stopApplicationsInput = z.strictObject({
+  applications: z
+    .array(applicationVersion)
+    .min(1)
+    .max(STOP_APPLICATIONS_MAX)
+    .refine((items) => new Set(items.map(({ applicationId }) => applicationId)).size === items.length)
+    .describe("Setiap pengajuan hanya boleh muncul satu kali."),
+  reason: z
+    .string()
+    .trim()
+    .min(1)
+    .max(STOP_REASON_MAX)
+    .refine((value) => !value.includes("\u0000"))
+    .describe("Dibaca Admin dan mahasiswa."),
+});
+
+export const reactivateApplicationInput = applicationVersion;
 
 function escapeLike(value: string) {
   return value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
@@ -122,6 +153,7 @@ const studyProgramName = sql`lower(case ${users.studyProgramCode} ${sql.join(
   Object.entries(STUDY_PROGRAM_NAMES).map(([code, name]) => sql`when ${code} then ${name}`), sql` `,
 )} else ${users.studyProgramCode} end)`;
 // Read from the "scoped" and "progress" steps of the list query.
+const listStatus = sql`case when scoped.stopped_at is not null then 'dihentikan' else coalesce(progress.status, 'menunggu') end`;
 const sortKeys = {
   studentName: sql`scoped.student_name`,
   studyProgramCode: sql`scoped.study_program`,
@@ -129,7 +161,7 @@ const sortKeys = {
   submittedAt: sql`scoped.submitted_at`,
   // More approvals first, then fewer rejections.
   progress: sql`coalesce(progress.approved * 10 - progress.rejected, 0)`,
-  overallStatus: sql`array_position(array['menunggu', 'ditolak', 'lengkap'], coalesce(progress.status, 'menunggu'))`,
+  overallStatus: sql`array_position(array['menunggu', 'ditolak', 'lengkap', 'dihentikan'], ${listStatus})`,
 };
 
 type ApplicationPageRow = Omit<AdminApplicationListItem, keyof ApplicationProgressSummary | "nim" | "studyProgramCode"> & {
@@ -140,8 +172,98 @@ type ApplicationPageRow = Omit<AdminApplicationListItem, keyof ApplicationProgre
 
 export function createAdminApplicationRoutes(
   db: Database,
-  auth: SessionService
+  config: AuthConfig,
+  auth: SessionService,
+  resultDelivery?: ResultEmailDelivery
 ) {
+  async function readStop(applicationId: string): Promise<AdminApplicationDetail["stop"]> {
+    const [event] = await db
+      .select({
+        at: applicationVerificationEvents.createdAt,
+        reason: applicationVerificationEvents.reason,
+        actorName: applicationVerificationEvents.actorName,
+        actorRole: applicationVerificationEvents.actorRole,
+      })
+      .from(applicationVerificationEvents)
+      .where(and(eq(applicationVerificationEvents.applicationId, applicationId), eq(applicationVerificationEvents.eventType, "stopped")))
+      .orderBy(desc(applicationVerificationEvents.createdAt), desc(applicationVerificationEvents.id))
+      .limit(1);
+    if (!event) return null;
+    return {
+      at: event.at.toISOString(),
+      reason: event.reason ?? "",
+      actorName: event.actorName,
+      actorRole: event.actorRole === "mahasiswa" ? "mahasiswa" : "admin",
+    };
+  }
+
+  async function readDetail(applicationId: string, principal: AuthUser): Promise<AdminApplicationDetail> {
+    const rows = await db
+      .select({
+        id: yudisiumApplications.id,
+        studentId: yudisiumApplications.studentId,
+        studentName: users.name,
+        studentEmail: users.email,
+        avatarUpdatedAt: userProfiles.avatarUpdatedAt,
+        nim: users.nim,
+        studyProgramCode: users.studyProgramCode,
+        periodId: yudisiumApplications.periodId,
+        periodCode: yudisiumPeriods.code,
+        periodName: yudisiumPeriods.name,
+        submittedAt: yudisiumApplications.submittedAt,
+        completedAt: yudisiumApplications.completedAt,
+        stoppedAt: yudisiumApplications.stoppedAt,
+        updatedAt: yudisiumApplications.updatedAt,
+        review: applicationUnitReviews,
+      })
+      .from(yudisiumApplications)
+      .innerJoin(users, eq(users.id, yudisiumApplications.studentId))
+      .leftJoin(userProfiles, eq(userProfiles.userId, users.id))
+      .innerJoin(
+        yudisiumPeriods,
+        eq(yudisiumPeriods.id, yudisiumApplications.periodId)
+      )
+      .leftJoin(applicationUnitReviews, eq(applicationUnitReviews.applicationId, yudisiumApplications.id))
+      .where(eq(yudisiumApplications.id, applicationId));
+
+    const [row] = rows;
+    if (!row) {
+      throw new HttpError("ADMIN_APPLICATION_NOT_FOUND");
+    }
+
+    const units = normalizeUnitReviews(rows.flatMap(({ review }) => review ? [toUnitReviewState(review)] : []));
+    const progress = deriveApplicationProgress(units, row.stoppedAt);
+    const [stop, otherActive] = row.stoppedAt
+      ? await Promise.all([readStop(row.id), findOtherActiveApplication(db, row.studentId, row.id)])
+      : [null, null];
+
+    return {
+      id: row.id,
+      studentId: row.studentId,
+      studentName: row.studentName,
+      studentEmail: row.studentEmail,
+      studentAvatarUrl: userAvatarUrl(row.studentId, row.avatarUpdatedAt),
+      nim: row.nim ?? "-",
+      studyProgramCode: row.studyProgramCode ?? "-",
+      periodId: row.periodId,
+      periodCode: row.periodCode,
+      periodName: row.periodName,
+      submittedAt: row.submittedAt.toISOString(),
+      completedAt: row.completedAt ? row.completedAt.toISOString() : null,
+      stoppedAt: row.stoppedAt ? row.stoppedAt.toISOString() : null,
+      updatedAt: row.updatedAt.toISOString(),
+      ...progress,
+      units,
+      stop,
+      otherActive,
+      permissions: {
+        canReadSummary: true,
+        canReadDocuments: principal.role === "admin",
+        canDecide: principal.role === "admin",
+      },
+    };
+  }
+
   return {
     adminApplications: endpoint(async (request) => {
       const { principal } = await requireSession(auth, request.headers, "admin");
@@ -167,13 +289,17 @@ export function createAdminApplicationRoutes(
         if (searchCondition) conditions.push(searchCondition);
       }
 
+      // "macet" is a condition of its own, next to the status shown in the list.
+      const status = query.status === "macet" ? undefined : query.status;
+      if (query.status === "macet") conditions.push(inArray(yudisiumApplications.id, stuckApplicationIds));
+
       const size = ADMIN_APPLICATIONS_PAGE_SIZE;
       const direction = query.direction === "desc" ? sql`desc` : sql`asc`;
       const order = (step: string) => {
         const from = sql.identifier(step);
         return sql`${from}.sort_key ${direction} nulls last, ${from}.submitted_at desc, ${from}.updated_at desc, ${from}.id desc`;
       };
-      const progress = query.status || query.sort === "progress" || query.sort === "overallStatus" ? sql`
+      const progress = status || query.sort === "progress" || query.sort === "overallStatus" ? sql`
         left join (
           select application_id,
             count(*) filter (where status = 'disetujui') as approved,
@@ -187,7 +313,7 @@ export function createAdminApplicationRoutes(
           group by application_id
         ) progress on progress.application_id = scoped.id
       ` : sql``;
-      const statusFilter = query.status ? sql`where coalesce(progress.status, 'menunggu') = ${query.status}` : sql``;
+      const statusFilter = status ? sql`where ${listStatus} = ${status}` : sql``;
 
       const [periods, { rows: [summary] }] = await Promise.all([
         db
@@ -205,7 +331,7 @@ export function createAdminApplicationRoutes(
           ),
         db.execute<{ total: number; page: number; totalPages: number; applications: ApplicationPageRow[] }>(sql`
           with scoped as (
-            select ${yudisiumApplications.id}, ${yudisiumApplications.submittedAt}, ${yudisiumApplications.updatedAt},
+            select ${yudisiumApplications.id}, ${yudisiumApplications.submittedAt}, ${yudisiumApplications.updatedAt}, ${yudisiumApplications.stoppedAt},
               lower(${users.name}) as student_name, ${studyProgramName} as study_program, lower(${yudisiumPeriods.name}) as period_name
             from ${yudisiumApplications} join ${users} on ${users.id} = ${yudisiumApplications.studentId}
               join ${yudisiumPeriods} on ${yudisiumPeriods.id} = ${yudisiumApplications.periodId}
@@ -233,7 +359,7 @@ export function createAdminApplicationRoutes(
                 'nim', ${users.nim}, 'studyProgramCode', ${users.studyProgramCode},
                 'periodId', ${yudisiumPeriods.id}, 'periodCode', ${yudisiumPeriods.code}, 'periodName', ${yudisiumPeriods.name},
                 'submittedAt', ${yudisiumApplications.submittedAt}, 'completedAt', ${yudisiumApplications.completedAt},
-                'updatedAt', ${yudisiumApplications.updatedAt}, 'reviews', coalesce(page_reviews.reviews, '[]'::jsonb)
+                'stoppedAt', ${yudisiumApplications.stoppedAt}, 'updatedAt', ${yudisiumApplications.updatedAt}, 'reviews', coalesce(page_reviews.reviews, '[]'::jsonb)
               ) order by ${order("selected")})
               from selected
               join ${yudisiumApplications} on ${yudisiumApplications.id} = selected.id
@@ -254,8 +380,9 @@ export function createAdminApplicationRoutes(
           studyProgramCode: row.studyProgramCode ?? "-",
           submittedAt: new Date(row.submittedAt).toISOString(),
           completedAt: row.completedAt ? new Date(row.completedAt).toISOString() : null,
+          stoppedAt: row.stoppedAt ? new Date(row.stoppedAt).toISOString() : null,
           updatedAt: new Date(row.updatedAt).toISOString(),
-          ...deriveApplicationProgress(reviews),
+          ...deriveApplicationProgress(reviews, row.stoppedAt),
         })),
       };
       return ok(response);
@@ -269,65 +396,39 @@ export function createAdminApplicationRoutes(
 
       const query = parseQuery(request, adminApplicationDetailQuery);
 
-      const rows = await db
-        .select({
-          id: yudisiumApplications.id,
-          studentId: yudisiumApplications.studentId,
-          studentName: users.name,
-          studentEmail: users.email,
-          avatarUpdatedAt: userProfiles.avatarUpdatedAt,
-          nim: users.nim,
-          studyProgramCode: users.studyProgramCode,
-          periodId: yudisiumApplications.periodId,
-          periodCode: yudisiumPeriods.code,
-          periodName: yudisiumPeriods.name,
-          submittedAt: yudisiumApplications.submittedAt,
-          completedAt: yudisiumApplications.completedAt,
-          updatedAt: yudisiumApplications.updatedAt,
-          review: applicationUnitReviews,
-        })
-        .from(yudisiumApplications)
-        .innerJoin(users, eq(users.id, yudisiumApplications.studentId))
-        .leftJoin(userProfiles, eq(userProfiles.userId, users.id))
-        .innerJoin(
-          yudisiumPeriods,
-          eq(yudisiumPeriods.id, yudisiumApplications.periodId)
-        )
-        .leftJoin(applicationUnitReviews, eq(applicationUnitReviews.applicationId, yudisiumApplications.id))
-        .where(eq(yudisiumApplications.id, query.applicationId));
+      return ok(await readDetail(query.applicationId, principal));
+    }),
 
-      const [row] = rows;
-      if (!row) {
-        throw new HttpError("ADMIN_APPLICATION_NOT_FOUND");
+    stopAdminApplications: endpoint(async (request, id) => {
+      const { principal } = await requireSession(auth, request.headers, "admin");
+      const input = await readInput(request, config.origin, stopApplicationsInput);
+
+      const result: StopApplicationsResult = { stopped: [], skipped: [] };
+      // One transaction each, so a change in one application does not undo the others.
+      try {
+        for (const application of input.applications) {
+          const { applicationId } = application;
+          const outcome = await stopApplication(db, { ...application, reason: input.reason, actor: { ...principal, role: "admin" } });
+          if (outcome === "stopped") result.stopped.push(applicationId);
+          else result.skipped.push({ applicationId, reason: outcome });
+        }
+      } finally {
+        // Also when a later one failed: trying again finds these stopped already and would tell nobody.
+        if (result.stopped.length > 0) audit("APPLICATIONS_STOPPED", id, principal.id);
+        scheduleStatusEmails(db, resultDelivery, config.origin, id, { kind: "stopped", reason: input.reason }, result.stopped);
       }
+      return ok(result);
+    }),
 
-      const units = normalizeUnitReviews(rows.flatMap(({ review }) => review ? [toUnitReviewState(review)] : []));
-      const progress = deriveApplicationProgress(units);
-
-      const detail: AdminApplicationDetail = {
-        id: row.id,
-        studentId: row.studentId,
-        studentName: row.studentName,
-        studentEmail: row.studentEmail,
-        studentAvatarUrl: userAvatarUrl(row.studentId, row.avatarUpdatedAt),
-        nim: row.nim ?? "-",
-        studyProgramCode: row.studyProgramCode ?? "-",
-        periodId: row.periodId,
-        periodCode: row.periodCode,
-        periodName: row.periodName,
-        submittedAt: row.submittedAt.toISOString(),
-        completedAt: row.completedAt ? row.completedAt.toISOString() : null,
-        updatedAt: row.updatedAt.toISOString(),
-        ...progress,
-        units,
-        permissions: {
-          canReadSummary: true,
-          canReadDocuments: principal.role === "admin",
-          canDecide: principal.role === "admin",
-        },
-      };
-
-      return ok(detail);
+    reactivateAdminApplication: endpoint(async (request, id) => {
+      const { principal } = await requireSession(auth, request.headers, "admin");
+      const input = await readInput(request, config.origin, reactivateApplicationInput);
+      const changed = await reactivateApplication(db, { ...input, actor: { ...principal, role: "admin" } });
+      if (changed) {
+        audit("APPLICATION_REACTIVATED", id, principal.id);
+        scheduleStatusEmails(db, resultDelivery, config.origin, id, { kind: "reactivated" }, [input.applicationId]);
+      }
+      return ok(await readDetail(input.applicationId, principal));
     }),
 
     adminApplicationHistory: endpoint(async (request) => {

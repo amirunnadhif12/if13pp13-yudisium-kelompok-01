@@ -8,7 +8,7 @@ Aplikasi pengajuan dan verifikasi yudisium. Satu aplikasi Next.js 16 (App Router
 |---|---|
 | `src/app/api/**/route.ts` | Pembungkus tipis, umumnya hanya memanggil `runAuthRoute` / `runAuthMetaRoute` |
 | `src/server/auth/` | Semua handler API (bukan hanya auth), sesi, RBAC, helper HTTP |
-| `src/server/yudisium/` | Transaksi domain: kirim pengajuan, keputusan, riwayat, status periode |
+| `src/server/yudisium/` | Transaksi domain: kirim pengajuan, keputusan, hentikan pengajuan, riwayat, status periode |
 | `src/server/db/schema.ts` | Seluruh tabel. Migrasi di `drizzle/` |
 | `src/server/storage/` | Isi berkas dan foto profil di bucket privat Supabase. Perlu `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_STORAGE_BUCKET` di `.env.local` |
 | `src/server/api/` | Dokumentasi OpenAPI/Scalar (`/api/docs`), bukan handler bisnis |
@@ -24,6 +24,7 @@ Detail pola kode: `.claude/rules/backend.md` dan `.claude/rules/frontend.md`.
 - Role: `mahasiswa`, `verifikator`, `admin`. Verifikator punya satu dari 6 unit: perpustakaan, akademik, kaprodi, keuangan, laboratorium, kemahasiswaan. Kaprodi juga dibatasi Program Studi.
 - Alur: Admin membuat periode dan persyaratan → Mahasiswa mengirim berkas (satu pengajuan per periode) → tiap unit menilai per persyaratan, lalu memutuskan → 6/6 `disetujui` mengisi `completedAt`.
 - Status unit: `menunggu`, `disetujui`, `ditolak`.
+- Pengajuan bisa dihentikan (`stoppedAt`) dan diaktifkan lagi oleh Admin. Mahasiswa hanya punya satu pengajuan aktif. "Macet" (di UI: Tidak Bisa Dilanjutkan) berarti ada unit yang menolak dan periodenya tidak dibuka lagi.
 
 ## Perintah
 

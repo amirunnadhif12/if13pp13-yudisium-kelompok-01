@@ -5,6 +5,7 @@ import {
 } from "../../lib/admin-applications";
 import type { Database } from "../db";
 import { applicationUnitReviews, applicationVerificationEvents, users, yudisiumApplications, yudisiumPeriods } from "../db/schema";
+import { stuckApplicationIds } from "../yudisium/application-state";
 import { isYudisiumPeriodOpen } from "../yudisium/period-status";
 import { endpoint, HttpError, ok } from "./http";
 import { verifierUnits } from "./policy";
@@ -19,15 +20,18 @@ const count = z.number().int().nonnegative();
 const timestamp = z.iso.datetime({ offset: true });
 export const adminDashboardResponse = z.strictObject({
   period: z.strictObject({ id: z.string(), code: z.string(), name: z.string(), isActive: z.boolean() }).nullable(),
-  statistics: z.strictObject({ total: count, menunggu: count, ditolak: count, lengkap: count }),
+  /** total adds up menunggu, ditolak and lengkap. Stopped applications are counted apart. */
+  statistics: z.strictObject({ total: count, menunggu: count, ditolak: count, lengkap: count, dihentikan: count }),
+  /** Over every period, because these wait in periods that are not open. */
+  stuckApplications: count,
   unitQueues: z.array(z.strictObject({ unit: z.enum(verifierUnits), menunggu: count })).length(verifierUnits.length),
   unattendedApplications: z.array(z.strictObject({
     applicationId: z.string(), studentName: z.string(), nim: z.string().nullable(),
     submittedAt: timestamp, waitingDays: count, status: z.literal("menunggu"),
   })).max(20),
   recentActivities: z.array(z.strictObject({
-    id: z.string(), applicationId: z.string(), unit: z.enum(verifierUnits),
-    eventType: z.enum(APPLICATION_VERIFICATION_EVENT_TYPES), decisionStatus: z.enum(APPLICATION_UNIT_STATUSES),
+    id: z.string(), applicationId: z.string(), unit: z.enum(verifierUnits).nullable(),
+    eventType: z.enum(APPLICATION_VERIFICATION_EVENT_TYPES), decisionStatus: z.enum(APPLICATION_UNIT_STATUSES).nullable(),
     actorName: z.string(), actorRole: z.enum(APPLICATION_VERIFICATION_ACTOR_ROLES), createdAt: timestamp,
   })).max(10),
 });
@@ -47,13 +51,16 @@ export function adminDashboardStatement(periodId?: string) {
       limit 1
     ),
     selected_applications as (
-      select a.id, a.student_id, a.submitted_at
+      select a.id, a.student_id, a.submitted_at, a.stopped_at
       from ${yudisiumApplications} a join selected_period p on p.id = a.period_id
+    ),
+    active_applications as (
+      select id, student_id, submitted_at from selected_applications where stopped_at is null
     ),
     selected_reviews as (
       select r.application_id, r.unit, r.status,
         (r.status <> 'menunggu' or r.decided_at is not null or r.resubmitted_at is not null) as acted
-      from ${applicationUnitReviews} r join selected_applications a on a.id = r.application_id
+      from ${applicationUnitReviews} r join active_applications a on a.id = r.application_id
     ),
     review_progress as (
       select application_id, count(*) filter (where status = 'disetujui') as approvals,
@@ -68,7 +75,7 @@ export function adminDashboardStatement(periodId?: string) {
           when r.rejected then 'ditolak'
           else 'menunggu'
         end as status
-      from selected_applications a left join review_progress r on r.application_id = a.id
+      from active_applications a left join review_progress r on r.application_id = a.id
     ),
     unit_decisions as (
       select unit, count(*) as total
@@ -78,7 +85,7 @@ export function adminDashboardStatement(periodId?: string) {
       select a.id, a.student_id, a.submitted_at
       from application_statuses a
       where a.status = 'menunggu' and not a.acted and not exists (
-        select 1 from ${applicationVerificationEvents} e where e.application_id = a.id
+        select 1 from ${applicationVerificationEvents} e where e.application_id = a.id and e.unit is not null
       )
       order by a.submitted_at, a.id
       limit 20
@@ -94,8 +101,10 @@ export function adminDashboardStatement(periodId?: string) {
         from selected_period) as period,
       (select jsonb_build_object(
           'total', count(*), 'menunggu', count(*) filter (where status = 'menunggu'),
-          'ditolak', count(*) filter (where status = 'ditolak'), 'lengkap', count(*) filter (where status = 'lengkap'))
+          'ditolak', count(*) filter (where status = 'ditolak'), 'lengkap', count(*) filter (where status = 'lengkap'),
+          'dihentikan', (select count(*) from selected_applications where stopped_at is not null))
         from application_statuses) as statistics,
+      (select count(*)::integer from ${stuckApplicationIds} stuck) as "stuckApplications",
       coalesce((select jsonb_object_agg(unit, total) from unit_decisions), '{}'::jsonb) as "unitDecisions",
       coalesce((select jsonb_agg(jsonb_build_object(
           'applicationId', a.id, 'studentName', u.name, 'nim', u.nim, 'submittedAt', a.submitted_at,

@@ -21,6 +21,7 @@
 | Berkas / ajukan | Milik sendiri, profil lengkap | Ditolak | Semua pengajuan |
 | Berkas / tinjau, verifikasi, setujui, tolak | Ditolak | Berkas yang ditugaskan ke unit, dengan batas Program Studi untuk Kaprodi dan status yang mengizinkan transisi | Semua unit dan Program Studi |
 | Data pendaftar / pantau ringkasan status | Ditolak untuk cakupan lintas pendaftar | Ditolak untuk cakupan lintas unit | Semua pendaftar, hanya data dan status yang perlu untuk pemantauan |
+| Pengajuan / hentikan dan aktifkan lagi | Ditolak. Pengajuan yang tidak bisa dilanjutkan berhenti otomatis saat mahasiswa mengirim yang baru. | Ditolak | Semua pengajuan, satu per satu atau sampai 20 sekaligus, dengan alasan yang dikirim ke mahasiswa |
 | Periode yudisium / lihat daftar, buat, buka, dan tutup | Ditolak | Ditolak | Diizinkan. Perubahan status memerlukan konfirmasi. |
 | Penerimaan yudisium / lihat ketersediaan di portal Mahasiswa | Diizinkan | Ditolak | Status per periode tersedia di dashboard Admin |
 | Berkas / baca isi lintas pendaftar di luar hak unit | Ditolak | Ditolak | Diizinkan |

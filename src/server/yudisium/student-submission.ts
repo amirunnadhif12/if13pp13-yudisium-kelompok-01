@@ -37,8 +37,10 @@ import {
   yudisiumPeriods,
 } from "../db/schema";
 import { discardFiles, documentKey, fileStore } from "../storage";
+import type { Transaction } from "./application-state";
 import { isYudisiumPeriodOpen, yudisiumPeriodStatus } from "./period-status";
 import { isDraftForRejection, listRejectedRequirements } from "./rejected-requirements";
+import { checkRoomForApplication, resolveActiveApplication } from "./stop-application";
 import { requireOpenYudisiumPeriod } from "./submission";
 
 export interface UploadedRequirementFile {
@@ -209,6 +211,9 @@ export async function submitStudentApplicationWithDocuments(
   const submitted = await db.transaction(async (tx) => {
     const [student] = await tx
       .select({
+        id: users.id,
+        name: users.name,
+        email: users.email,
         role: users.role,
         frozen: users.frozen,
         nim: users.nim,
@@ -218,7 +223,8 @@ export async function submitStudentApplicationWithDocuments(
       })
       .from(users)
       .where(eq(users.id, input.studentId))
-      .for("share");
+      // One submission at a time for each student, also across periods.
+      .for("no key update");
 
     if (
       !student ||
@@ -245,7 +251,7 @@ export async function submitStudentApplicationWithDocuments(
       throw new HttpError("YUDISIUM_PERIOD_NOT_FOUND");
     }
 
-    const requirementsSnapshot = await requireOpenYudisiumPeriod(
+    const { requirements: requirementsSnapshot } = await requireOpenYudisiumPeriod(
       tx,
       input.periodId,
       "submission"
@@ -274,6 +280,7 @@ export async function submitStudentApplicationWithDocuments(
         .filter((draft) => !sentKeys.has(draft.slotKey)),
     ]);
 
+    await resolveActiveApplication(tx, { student, periodId: period.id, periodName: period.name });
     const [application] = await tx
       .insert(yudisiumApplications)
       .values({
@@ -282,9 +289,7 @@ export async function submitStudentApplicationWithDocuments(
         periodId: input.periodId,
         requirementsSnapshot,
       })
-      .onConflictDoNothing({
-        target: [yudisiumApplications.studentId, yudisiumApplications.periodId],
-      })
+      .onConflictDoNothing()
       .returning();
 
     if (!application) {
@@ -345,6 +350,8 @@ export async function submitStudentApplicationWithDocuments(
       completedAt: application.completedAt
         ? application.completedAt.toISOString()
         : null,
+      stoppedAt: null,
+      stopReason: null,
       requirementsSnapshot,
       progress,
       units,
@@ -359,8 +366,6 @@ export async function submitStudentApplicationWithDocuments(
   await discardFiles(unusedKeys);
   return submitted;
 }
-
-type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
 /** Drafts from before the move to Storage still hold their bytes. The copy follows the file when it is sent. */
 export async function keepDatabaseCopies(tx: Transaction, draftIds: string[]) {
@@ -439,6 +444,7 @@ export async function saveStudentDraftDocument(
     const [submitted] = await tx
       .select({
         id: yudisiumApplications.id,
+        stoppedAt: yudisiumApplications.stoppedAt,
         requirements: yudisiumApplications.requirementsSnapshot,
       })
       .from(yudisiumApplications)
@@ -449,11 +455,13 @@ export async function saveStudentDraftDocument(
         )
       )
       .for("share");
-    const periodRequirements = await requireOpenYudisiumPeriod(
+    if (submitted?.stoppedAt) throw new HttpError("APPLICATION_STOPPED");
+    const { requirements: periodRequirements } = await requireOpenYudisiumPeriod(
       tx,
       input.periodId,
       submitted ? "revision" : "submission"
     );
+    if (!submitted) await checkRoomForApplication(tx, input.studentId, input.periodId);
     const slot = flattenPeriodRequirements(
       submitted?.requirements ?? periodRequirements
     ).find((item) => item.key === slotKey);
@@ -599,6 +607,7 @@ export async function getStudentApplicationOverview(
         canRevise: isYudisiumPeriodOpen,
         submittedAt: yudisiumApplications.submittedAt,
         completedAt: yudisiumApplications.completedAt,
+        stoppedAt: yudisiumApplications.stoppedAt,
         requirementsSnapshot: yudisiumApplications.requirementsSnapshot,
       })
       .from(yudisiumApplications)
@@ -645,6 +654,7 @@ export async function getStudentApplicationOverview(
               applicationId: applicationVerificationEvents.applicationId,
               unit: applicationVerificationEvents.unit,
               eventType: applicationVerificationEvents.eventType,
+              reason: applicationVerificationEvents.reason,
               createdAt: applicationVerificationEvents.createdAt,
             })
             .from(applicationVerificationEvents)
@@ -671,7 +681,11 @@ export async function getStudentApplicationOverview(
   }
 
   const activitiesByApp = new Map<string, StudentApplicationActivity[]>();
-  for (const { applicationId, createdAt, ...event } of eventRows) {
+  const stopReasonByApp = new Map<string, string>();
+  for (const { applicationId, createdAt, reason, ...event } of eventRows) {
+    if (event.eventType === "stopped" && reason && !stopReasonByApp.has(applicationId)) {
+      stopReasonByApp.set(applicationId, reason);
+    }
     const list = activitiesByApp.get(applicationId) ?? [];
     if (list.length < STUDENT_ACTIVITY_LIMIT) {
       list.push({ ...event, createdAt: createdAt.toISOString() });
@@ -727,11 +741,13 @@ export async function getStudentApplicationOverview(
       periodCode: row.periodCode,
       periodName: row.periodName,
       periodEndsAt: row.periodEndsAt?.toISOString() ?? null,
-      canRevise: row.canRevise && !row.completedAt,
+      canRevise: row.canRevise && !row.completedAt && !row.stoppedAt,
       submittedAt: row.submittedAt.toISOString(),
       completedAt: row.completedAt ? row.completedAt.toISOString() : null,
+      stoppedAt: row.stoppedAt ? row.stoppedAt.toISOString() : null,
+      stopReason: row.stoppedAt ? stopReasonByApp.get(row.id) ?? null : null,
       requirementsSnapshot: row.requirementsSnapshot,
-      progress: deriveApplicationProgress(units),
+      progress: deriveApplicationProgress(units, row.stoppedAt),
       units,
       documents,
       rejectedRequirements: rejectedRows

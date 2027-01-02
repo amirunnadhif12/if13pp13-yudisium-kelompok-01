@@ -54,7 +54,7 @@ export async function adminDashboardCases(db: Database, config: AuthConfig, acco
   await get(422, "admin", "?periodId=a&periodId=b");
   const empty = await dashboard();
   assert.deepEqual(empty, {
-    period: null, statistics: { total: 0, menunggu: 0, ditolak: 0, lengkap: 0 },
+    period: null, statistics: { total: 0, menunggu: 0, ditolak: 0, lengkap: 0, dihentikan: 0 }, stuckApplications: 0,
     unitQueues: verifierUnits.map((unit) => ({ unit, menunggu: 0 })),
     unattendedApplications: [], recentActivities: [],
   });
@@ -67,7 +67,7 @@ export async function adminDashboardCases(db: Database, config: AuthConfig, acco
   const scheduledId = "dashboard-scheduled";
   const periodIds = [periodId, pastId, scheduledId];
   const untreated = Array.from({ length: 21 }, (_, index) => `untouched-${String(index).padStart(2, "0")}`);
-  const appIds = [...untreated, "partial", "rejected", "complete", "legacy", "resubmitted", "historical"].map((id) => "dashboard-" + id);
+  const appIds = [...untreated, "partial", "rejected", "complete", "legacy", "resubmitted", "historical", "stopped"].map((id) => "dashboard-" + id);
   const studentIds = appIds.map((id) => id + "-student");
   try {
     await db.insert(yudisiumPeriods).values([
@@ -78,18 +78,24 @@ export async function adminDashboardCases(db: Database, config: AuthConfig, acco
     await db.insert(users).values(studentIds.map((id) => ({ id, email: id + "@example.test", name: id, role: "mahasiswa" as const })));
     await db.insert(yudisiumApplications).values(appIds.map((id, index) => ({
       id, studentId: studentIds[index], periodId: id.endsWith("historical") ? pastId : periodId, submittedAt: back(25 - index),
+      stoppedAt: id.endsWith("stopped") ? back(1) : null,
     })));
     await db.insert(applicationUnitReviews).values([
       ...verifierUnits.map((unit) => ({ id: "dashboard-complete-" + unit, applicationId: "dashboard-complete", unit, status: "disetujui" as const })),
       { id: "dashboard-partial-review", applicationId: "dashboard-partial", unit: "akademik", status: "disetujui" },
       { id: "dashboard-rejected-review", applicationId: "dashboard-rejected", unit: "perpustakaan", status: "ditolak" },
       { id: "dashboard-legacy-review", applicationId: "dashboard-legacy", unit: "keuangan", decidedAt: back(1) },
+      ...verifierUnits.map((unit) => ({ id: "dashboard-stopped-" + unit, applicationId: "dashboard-stopped", unit, status: unit === "akademik" ? "ditolak" as const : "disetujui" as const })),
     ]);
     await db.insert(applicationVerificationEvents).values([
       ...Array.from({ length: 11 }, (_, index) => ({
         id: `dashboard-event-${String(index).padStart(2, "0")}`, applicationId: "dashboard-resubmitted", unit: "perpustakaan" as const,
         eventType: "resubmitted" as const, decisionStatus: "menunggu" as const, actorName: "Mahasiswa QA", actorRole: "mahasiswa" as const, createdAt: back(0),
       })),
+      {
+        id: "dashboard-event-stop", applicationId: "dashboard-stopped", eventType: "stopped", reason: "Atas permintaan mahasiswa",
+        actorName: "Admin QA", actorRole: "admin", createdAt: new Date(now),
+      },
       {
         id: "dashboard-event-old", applicationId: "dashboard-historical", unit: "perpustakaan", eventType: "approved",
         decisionStatus: "disetujui", actorName: "Verifikator QA", actorRole: "verifikator", createdAt: new Date(now),
@@ -98,14 +104,15 @@ export async function adminDashboardCases(db: Database, config: AuthConfig, acco
 
     const data = await dashboard();
     assert.deepEqual(data.period, { id: periodId, name: "Aktif", code: "DASH-A", isActive: true });
-    assert.deepEqual(data.statistics, { total: 26, menunggu: 24, ditolak: 1, lengkap: 1 });
+    assert.deepEqual(data.statistics, { total: 26, menunggu: 24, ditolak: 1, lengkap: 1, dihentikan: 1 });
+    assert.equal(data.stuckApplications, 0);
     assert.deepEqual(data.unitQueues, verifierUnits.map((unit) => ({
       unit, menunggu: unit === "perpustakaan" || unit === "akademik" ? 24 : 25,
     })));
     assert.deepEqual(data.unattendedApplications.map(({ applicationId, waitingDays, status }) =>
       [applicationId, waitingDays, status]), untreated.slice(0, 20).map((id, index) => ["dashboard-" + id, 25 - index, "menunggu"]));
     assert.deepEqual(data.recentActivities.map(({ id, applicationId }) => [id, applicationId]),
-      Array.from({ length: 10 }, (_, index) => [`dashboard-event-${String(10 - index).padStart(2, "0")}`, "dashboard-resubmitted"]));
+      [["dashboard-event-stop", "dashboard-stopped"], ...Array.from({ length: 9 }, (_, index) => [`dashboard-event-${String(10 - index).padStart(2, "0")}`, "dashboard-resubmitted"])]);
 
     const historical = await dashboard("?periodId=" + pastId);
     assert.equal(historical.period?.isActive, false);

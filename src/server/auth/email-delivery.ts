@@ -4,10 +4,12 @@ import { VERIFIER_UNIT_LABELS, type VerifierUnit } from "../../lib/auth-types";
 export type SendVerificationCode = (email: string, code: string) => Promise<void>;
 export type SendPasswordReset = (email: string, url: URL, minutes: number) => Promise<void>;
 
-/** A unit's rejection, or `completed` once all six units have approved. */
+/** A unit's rejection, `completed` once all six units have approved, or what the Admin did to the whole application. */
 export type VerificationResult =
   | { kind: "rejected"; unit: VerifierUnit; reason: string; periodName: string; url: URL }
-  | { kind: "completed"; periodName: string; url: URL };
+  | { kind: "completed"; periodName: string; url: URL }
+  | { kind: "stopped"; reason: string; periodName: string; url: URL }
+  | { kind: "reactivated"; periodName: string; url: URL };
 export type SendVerificationResult = (email: string, result: VerificationResult) => Promise<void>;
 
 type MailMessage = { subject: string; text: string; html: string };
@@ -18,6 +20,13 @@ function escapeHtml(value: string) {
 
 function linkButton(url: URL, label: string) {
   return `<a href="${escapeHtml(url.href)}" style="display:inline-block;padding:12px 18px;background-color:#B52237;color:#FFFFFF;border-radius:6px;font-weight:bold;text-decoration:none">${label}</a>`;
+}
+
+function reasonBlock(reason: string) {
+  return `<div style="margin:0 0 20px;padding:12px 16px;background-color:#F7F5F1;border-left:4px solid #B52237">
+    <p style="margin:0 0 4px;font-size:14px;font-weight:bold">Alasan</p>
+    <p style="margin:0;font-size:16px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere">${escapeHtml(reason)}</p>
+  </div>`;
 }
 
 export function resultMessage(result: VerificationResult): MailMessage {
@@ -33,14 +42,32 @@ export function resultMessage(result: VerificationResult): MailMessage {
     };
   }
 
+  if (result.kind === "stopped") {
+    const heading = "Pengajuan Anda dihentikan";
+    const instruction = `Admin menghentikan pengajuan Anda untuk ${result.periodName}. Unit tidak lagi memeriksa berkasnya.`;
+    const next = "Anda bisa membuat pengajuan baru di periode lain yang sedang dibuka. Hubungi Admin SIYudisium bila pengajuan ini seharusnya tetap berjalan.";
+    return {
+      subject: "Pengajuan yudisium Anda dihentikan",
+      text: [heading, instruction, `Alasan:\n${result.reason}`, `Buka SIYudisium: ${result.url.href}`, next, ignore].join("\n\n"),
+      html: emailLayout(heading, escapeHtml(instruction), `${reasonBlock(result.reason)}\n  ${linkButton(result.url, "Buka SIYudisium")}`, next, ignore),
+    };
+  }
+  if (result.kind === "reactivated") {
+    const heading = "Pengajuan Anda diaktifkan lagi";
+    const instruction = `Admin mengaktifkan lagi pengajuan Anda untuk ${result.periodName}.`;
+    const next = "Keputusan unit dan berkasnya sama seperti sebelum dihentikan.";
+    return {
+      subject: "Pengajuan yudisium Anda diaktifkan lagi",
+      text: [heading, instruction, `Lihat pengajuan: ${result.url.href}`, next, ignore].join("\n\n"),
+      html: emailLayout(heading, escapeHtml(instruction), linkButton(result.url, "Lihat pengajuan"), next, ignore),
+    };
+  }
+
   const unit = VERIFIER_UNIT_LABELS[result.unit];
   const heading = "Berkas perlu diperbaiki";
   const instruction = `Unit ${unit} menolak berkas pengajuan Anda untuk ${result.periodName}.`;
   const next = "Ganti berkas yang ditolak, lalu kirim ulang sebelum periode ditutup.";
-  const action = `<div style="margin:0 0 20px;padding:12px 16px;background-color:#F7F5F1;border-left:4px solid #B52237">
-    <p style="margin:0 0 4px;font-size:14px;font-weight:bold">Alasan</p>
-    <p style="margin:0;font-size:16px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere">${escapeHtml(result.reason)}</p>
-  </div>
+  const action = `${reasonBlock(result.reason)}
   ${linkButton(result.url, "Perbaiki berkas")}`;
   return {
     subject: `Berkas unit ${unit} perlu diperbaiki`,

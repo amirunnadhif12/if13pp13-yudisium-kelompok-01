@@ -38,6 +38,11 @@ paths:
 - Impor dari `src/server` ke komponen client hanya dengan `import type`.
 - Tipe dan label bersama ada di `src/lib`, misalnya `VERIFIER_UNIT_LABELS`.
 
+## Dialog Admin
+
+- Tindakan pada pengajuan memakai `admin/application-action-dialog.tsx`. Dialog ini bisa dibuka di atas dialog detail dan tidak bisa ditutup saat menyimpan. Jawaban yang hilang disebut "belum bisa dipastikan", bukan gagal.
+- Toast berada di bawah dialog. Bila dialog tetap terbuka setelah aksi, tunjukkan hasilnya di dalam dialog.
+
 ## Desain
 
 Sebelum mengubah tampilan, baca bagian terkait di `DESIGN.md` (cari judul `##`), tidak perlu seluruhnya. Token ada di `src/app/globals.css`.

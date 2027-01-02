@@ -1,7 +1,7 @@
 "use client";
 
 import { Collapsible } from "@animate-ui/react/primitives/base-ui/collapsible";
-import { ArrowLeft, ArrowRight, CheckCircle2, Check, AlertCircle, RotateCcw, Eye, FileText, History } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, Check, CircleStop, AlertCircle, RotateCcw, Eye, FileText, History } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -37,7 +37,7 @@ const RequirementDialog = dynamic(() => loadPreview().then((module) => module.Ve
 const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
 const number = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 });
 const mimeLabel = { "application/pdf": "PDF", "image/jpeg": "JPEG", "image/png": "PNG" };
-const eventLabels = { approved: "Disetujui", rejected: "Ditolak", resubmitted: "Diajukan ulang" };
+const eventLabels = { approved: "Disetujui", rejected: "Ditolak", resubmitted: "Diajukan ulang", stopped: "Pengajuan dihentikan", reactivated: "Pengajuan diaktifkan lagi" };
 type Document = NonNullable<VerifierDetail["checklist"][number]["document"]>;
 type DetailQuery = ReturnType<typeof useVerifierData<VerifierDetail>>;
 
@@ -97,6 +97,8 @@ function ChecklistDetail({ unitLabel, query, filters, denied, onBack, onSaved, o
   const restricted = Boolean(error && [401, 403, 404].includes(error.status));
   const data = restricted ? undefined : query.data && updated?.source === query.data ? updated.data : query.data;
   const application = data?.application;
+  const lockReason = data?.capabilities.lockReason ?? null;
+  const stop = lockReason === "stopped" ? data?.decisionHistory.find(({ eventType }) => eventType === "stopped") : undefined;
   const uploadedCount = data?.checklist.filter((item) => item.document).length ?? 0;
   const nextUrl = saved && !restricted ? listUrl({ ...filters, status: "menunggu", page: 1, pageSize: "20" }) : undefined;
   const next = useVerifierData<VerifierList>(nextUrl, 0);
@@ -137,11 +139,15 @@ function ChecklistDetail({ unitLabel, query, filters, denied, onBack, onSaved, o
     if (!application || mutationRef.current) return;
     mutationRef.current = true; setMutatingIndex(index); setMutationError("");
     try { onReviewed(await reviewVerifierRequirement({ applicationId: application.applicationId, requirementIndex: index, status, reason: null }, new AbortController().signal)); }
-    catch (failure) { if (failure instanceof VerifierRequestError && [401, 403, 404].includes(failure.status)) onAccessError(failure); else setMutationError(failure instanceof Error ? failure.message : "Penilaian gagal disimpan."); }
+    catch (failure) { if (failure instanceof VerifierRequestError && [401, 403, 404].includes(failure.status)) onAccessError(failure); else {
+      setMutationError(failure instanceof Error ? failure.message : "Penilaian gagal disimpan.");
+      // Stopped or finished in the meantime: show the page as it is now.
+      if (failure instanceof VerifierRequestError && failure.status === 409) query.retry();
+    } }
     finally { mutationRef.current = false; setMutatingIndex(null); }
   }
   function actionButtons() {
-    if (!data || !application || data.capabilities.lockReason === "completed") return null;
+    if (!data || !application || lockReason) return null;
     const correction = application.unitStatus !== "menunggu";
     return <div className="flex flex-wrap justify-end gap-2">
       {application.unitStatus !== "ditolak" && <Button variant="outline" className="min-h-11 min-w-0 grow border-rejected-text/35 text-rejected-text hover:text-rejected-text md:min-h-8 md:grow-0"
@@ -155,7 +161,7 @@ function ChecklistDetail({ unitLabel, query, filters, denied, onBack, onSaved, o
     </div>;
   }
 
-  return <section className={cn("w-full min-w-0 space-y-3", data && data.capabilities.lockReason !== "completed" && "pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0")}>
+  return <section className={cn("w-full min-w-0 space-y-3", data && !lockReason && "pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0")}>
     <Button ref={backButton} variant="ghost" size="sm" className="-ml-2 min-h-11 md:min-h-8" onClick={onBack}><ArrowLeft aria-hidden /> Kembali ke antrean</Button>
     {!data && <h1 className="text-xl font-semibold">Detail Pengajuan</h1>}
     {query.pending && <span role="status" className="sr-only">Memuat pengajuan…</span>}
@@ -172,23 +178,27 @@ function ChecklistDetail({ unitLabel, query, filters, denied, onBack, onSaved, o
             <h1 className="text-2xl leading-8 font-bold tracking-tight wrap-anywhere">{data.student.name}</h1>
             {data.student.nim && <span className="font-mono text-xs text-muted-foreground">{data.student.nim}</span>}
             {data.student.studyProgramCode && <span className="font-mono text-xs text-muted-foreground">{data.student.studyProgramCode}</span>}
-            <ActionStatusBadge status={application.unitStatus} />
+            {/* A unit that never decided is not waiting anymore. */}
+            {(!stop || application.unitStatus !== "menunggu") && <ActionStatusBadge status={application.unitStatus} />}
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums">
             <span>{uploadedCount}/{data.checklist.length} berkas</span>
-            {application.unitStatus === "menunggu" && <WaitingDays days={application.waitingDays} showPrefix />}
+            {!lockReason && application.unitStatus === "menunggu" && <WaitingDays days={application.waitingDays} showPrefix />}
             <span>Diajukan <time dateTime={application.submittedAt}>{timeLabel(application.submittedAt)}</time></span>
             {application.decidedAt && <time dateTime={application.decidedAt}>{timeLabel(application.decidedAt)}</time>}
             {application.decidedByName && <span className="wrap-anywhere">oleh {application.decidedByName}</span>}
             {application.note && <WorkspaceTooltip label={application.note} trigger={<span tabIndex={0} className="control-focus max-w-52 truncate rounded-sm">{application.note}</span>} />}
           </div>
         </div>
-        {data.capabilities.lockReason === "completed" ? <div className="flex flex-wrap items-center gap-2">
+        {lockReason === "stopped" ? <Badge variant="secondary"><CircleStop aria-hidden /> Dihentikan</Badge> : lockReason === "completed" ? <div className="flex flex-wrap items-center gap-2">
           <Badge className="bg-verified-surface text-verified-text"><CheckCircle2 aria-hidden /> Selesai · 6/6 unit</Badge>
           {application.completedAt && <time dateTime={application.completedAt} className="text-xs text-muted-foreground tabular-nums">{timeLabel(application.completedAt)}</time>}
         </div> : <div className="hidden md:block">{actionButtons()}</div>}
       </header>
-      {data.capabilities.lockReason !== "completed" && <div className="fixed inset-x-0 bottom-0 z-20 border-t border-hairline bg-surface px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden">{actionButtons()}</div>}
+      {!lockReason && <div className="fixed inset-x-0 bottom-0 z-20 border-t border-hairline bg-surface px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:hidden">{actionButtons()}</div>}
+      {stop && <DashboardAlert variant="info" title="Pengajuan ini sudah dihentikan">
+        <p className="whitespace-pre-line wrap-anywhere">{stop.actorName}: {stop.reason}</p>
+      </DashboardAlert>}
       {saved && <div className="flex flex-wrap items-center gap-2">
         {candidate && <Button variant="outline" size="sm" className="min-h-11 md:min-h-8" onClick={() => onNext(candidate.applicationId)}>Periksa berikutnya <ArrowRight aria-hidden /></Button>}
         {next.pending && <span role="status" className="text-xs text-muted-foreground">Memeriksa antrean berikutnya?</span>}
@@ -200,8 +210,8 @@ function ChecklistDetail({ unitLabel, query, filters, denied, onBack, onSaved, o
           {data.checklist.length > 0 && <FileProgress uploaded={uploadedCount} total={data.checklist.length} />}
         </div>
         <p className="text-xs text-muted-foreground tabular-nums">{data.itemReviewSummary.disetujui} sesuai <span aria-hidden className="mx-2 inline-block h-1 w-1 rounded-full bg-current/40 align-middle" /> {data.itemReviewSummary.ditolak} perlu revisi <span aria-hidden className="mx-2 inline-block h-1 w-1 rounded-full bg-current/40 align-middle" /> {data.itemReviewSummary.menunggu} belum diperiksa</p>
-        {data.hasUncommittedReviewChanges && <DashboardAlert variant="warning" title="Perubahan belum diterapkan ke keputusan unit">{!data.capabilities.canApprove && !data.capabilities.canReject ? application.unitStatus === "disetujui" ? "Tandai minimal satu persyaratan Perlu Revisi untuk mengubah keputusan ke Ditolak." : application.unitStatus === "ditolak" ? "Tandai semua persyaratan Sesuai untuk mengubah keputusan ke Disetujui." : "Periksa persyaratan sebelum mengambil keputusan unit." : "Pilih Tolak atau Setujui untuk menyimpan."}</DashboardAlert>}
-        {data.capabilities.lockReason !== "completed" && (data.capabilities.approveBlockReason || data.capabilities.rejectBlockReason) && <p className="text-xs text-muted-foreground">Periksa tiap persyaratan sebelum mengambil keputusan unit.</p>}
+        {!lockReason && data.hasUncommittedReviewChanges && <DashboardAlert variant="warning" title="Perubahan belum diterapkan ke keputusan unit">{!data.capabilities.canApprove && !data.capabilities.canReject ? application.unitStatus === "disetujui" ? "Tandai minimal satu persyaratan Perlu Revisi untuk mengubah keputusan ke Ditolak." : application.unitStatus === "ditolak" ? "Tandai semua persyaratan Sesuai untuk mengubah keputusan ke Disetujui." : "Periksa persyaratan sebelum mengambil keputusan unit." : "Pilih Tolak atau Setujui untuk menyimpan."}</DashboardAlert>}
+        {!lockReason && (data.capabilities.approveBlockReason || data.capabilities.rejectBlockReason) && <p className="text-xs text-muted-foreground">Periksa tiap persyaratan sebelum mengambil keputusan unit.</p>}
         {mutationError && <DashboardAlert variant="error">{mutationError}</DashboardAlert>}
         <Separator />
         {!data.checklist.length ? <Empty><EmptyTitle>Unit ini tidak memiliki persyaratan.</EmptyTitle></Empty> :
@@ -227,8 +237,8 @@ function ChecklistDetail({ unitLabel, query, filters, denied, onBack, onSaved, o
                 )}
                 <div className="flex flex-wrap items-center gap-2">
                   {file && <Button variant="outline" size="sm" className="min-h-11 md:min-h-8" aria-label={`Pratinjau ${file.fileName}`} onPointerEnter={() => prepare(item)} onFocus={() => prepare(item)} onClick={(event) => openPreview(file, event.currentTarget)}><Eye aria-hidden /> Pratinjau</Button>}
-                  {file && data.capabilities.lockReason !== "completed" && <span aria-hidden className="hidden h-5 w-px bg-border sm:block" />}
-                  {data.capabilities.lockReason !== "completed" && <div className="flex min-w-0 flex-wrap gap-2">
+                  {file && !lockReason && <span aria-hidden className="hidden h-5 w-px bg-border sm:block" />}
+                  {!lockReason && <div className="flex min-w-0 flex-wrap gap-2">
                     <Button variant="outline" size="sm" className={cn("min-h-11 rounded-md text-sm font-medium md:min-h-8", item.review.status === "disetujui" ? "border-emerald-700 bg-emerald-700 text-white hover:bg-emerald-800 hover:text-white dark:border-emerald-600 dark:bg-emerald-700 dark:text-white dark:hover:bg-emerald-600" : "border-border bg-control-surface text-foreground hover:bg-muted")} aria-pressed={item.review.status === "disetujui"} disabled={mutatingIndex === item.requirementIndex} pending={mutatingIndex === item.requirementIndex} onClick={() => { if (item.review.status !== "disetujui") void updateItem(item.requirementIndex, "disetujui"); }}><Check aria-hidden strokeWidth={2.25} className={item.review.status === "disetujui" ? "text-white" : undefined} /> Sesuai</Button>
                     <Button variant="outline" size="sm" className={cn("min-h-11 rounded-md text-sm font-medium md:min-h-8", item.review.status === "ditolak" ? "border-rose-700 bg-rose-700 text-white hover:bg-rose-800 hover:text-white dark:border-rose-600 dark:bg-rose-700 dark:text-white dark:hover:bg-rose-600" : "border-border bg-control-surface text-foreground hover:bg-muted")} aria-pressed={item.review.status === "ditolak"} disabled={mutatingIndex === item.requirementIndex} onClick={(event) => setFallback({ index: item.requirementIndex, trigger: event.currentTarget })}><AlertCircle aria-hidden className={item.review.status === "ditolak" ? "text-white" : undefined} /> Revisi</Button>
                     {item.review.status !== "menunggu" && <Button variant="ghost" size="icon-sm" className="min-h-11 w-auto min-w-11 gap-0 md:min-h-8 md:min-w-8" aria-label="Batalkan penilaian, kembalikan ke belum diperiksa" disabled={mutatingIndex === item.requirementIndex} onClick={() => updateItem(item.requirementIndex, "menunggu")}><RotateCcw aria-hidden /><span className="grid grid-cols-[0fr] motion-safe:transition-[grid-template-columns] motion-safe:duration-200 group-focus-visible/button:grid-cols-[1fr] pointer-fine:group-hover/button:grid-cols-[1fr]"><span className="overflow-hidden whitespace-nowrap"><span className="px-2">Batalkan penilaian</span></span></span></Button>}
@@ -241,9 +251,9 @@ function ChecklistDetail({ unitLabel, query, filters, denied, onBack, onSaved, o
       <DecisionHistory events={data.decisionHistory} />
     </>}
     {preview && !restricted && data && <preview.Dialog document={preview.document} cache={preview.cache} trigger={preview.trigger} items={data.checklist.filter((item) => item.document !== null)}
-      review={{ applicationId: data.application.applicationId, locked: data.capabilities.lockReason === "completed", savingIndex: mutatingIndex, error: mutationError, onApprove: (index) => void updateItem(index, "disetujui"), onReviewed }}
+      review={{ applicationId: data.application.applicationId, locked: lockReason !== null, savingIndex: mutatingIndex, error: mutationError, onApprove: (index) => void updateItem(index, "disetujui"), onReviewed }}
       onClose={() => setPreview(undefined)} />}
-    {fallback && !restricted && data && data.checklist.find((item) => item.requirementIndex === fallback.index) && <RequirementDialog item={data.checklist.find((item) => item.requirementIndex === fallback.index)!} applicationId={data.application.applicationId} locked={data.capabilities.lockReason === "completed"} trigger={fallback.trigger} onReviewed={onReviewed} onClose={() => setFallback(undefined)} />}
+    {fallback && !restricted && data && data.checklist.find((item) => item.requirementIndex === fallback.index) && <RequirementDialog item={data.checklist.find((item) => item.requirementIndex === fallback.index)!} applicationId={data.application.applicationId} locked={lockReason !== null} trigger={fallback.trigger} onReviewed={onReviewed} onClose={() => setFallback(undefined)} />}
     {decision && !restricted && <DecisionDialog {...decision} unitLabel={unitLabel} data={data}
       refreshing={query.pending} refreshFailed={Boolean(error)} onRefresh={query.retry}
       onClose={() => setDecision(undefined)} onAccessError={onAccessError}

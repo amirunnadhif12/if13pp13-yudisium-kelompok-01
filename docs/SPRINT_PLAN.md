@@ -367,7 +367,7 @@ Enam user story pertama adalah isi utama. Type, label, dan aturan lainnya sama d
 
 | Isu | Developer | Assignee lain | Priority | Workstream | Ukuran | Blocked by |
 |---|---|---|---|---|---|---|
-| US-14 Menutup Pengajuan | **RagilCahyadi** | fahmimubarok03, HildaKholifah | P1-High | Backend Development | S | Keputusan K2 |
+| US-14 Menghentikan Pengajuan | **RagilCahyadi** | fahmimubarok03, HildaKholifah | P1-High | Backend Development | S | Keputusan K2 |
 | US-15 Membuka Kembali Pengajuan 6/6 | **RagilCahyadi** | HildaKholifah | P1-High | Backend Development | S | US-14, keputusan K3 |
 | US-16 Mengisi Biodata Kelulusan | **RagilCahyadi** | fahmimubarok03, HildaKholifah, Latifah254 | P0-Critical | Frontend Development | M | Keputusan K4 |
 | US-17 Memeriksa Biodata Kelulusan | **RagilCahyadi** | HildaKholifah | P0-Critical | Frontend Development | M | US-16 |
@@ -379,11 +379,11 @@ Enam user story pertama adalah isi utama. Type, label, dan aturan lainnya sama d
 
 RagilCahyadi mengerjakan US-16 dan US-17 lebih dulu karena SK di Sprint 5 membutuhkan biodata. US-14, US-16, dan US-18 membutuhkan migrasi, jadi fahmimubarok03 mengatur urutannya agar nomor migrasi tidak bentrok.
 
-## [US-14] Menutup Pengajuan
+## [US-14] Menghentikan Pengajuan
 
 ### User Story
 
-Sebagai **Admin**, saya ingin menutup pengajuan yang tidak dilanjutkan, agar mahasiswa bisa mengajukan lagi tanpa terhalang pengajuan lama.
+Sebagai **Admin**, saya ingin menghentikan pengajuan yang tidak dilanjutkan, agar mahasiswa bisa mengajukan lagi tanpa terhalang pengajuan lama.
 
 | Panel | Isi |
 |---|---|
@@ -398,13 +398,16 @@ Sebagai **Admin**, saya ingin menutup pengajuan yang tidak dilanjutkan, agar mah
 
 ### Kriteria Penerimaan
 
-- [ ] Ketika Admin menutup pengajuan dengan alasan, maka statusnya menjadi Ditutup dan hilang dari antrean Verifikator.
-- [ ] Ketika alasan kosong, maka pengajuan tidak dapat ditutup.
+- [ ] Ketika Admin menghentikan pengajuan dengan alasan, maka statusnya menjadi Dihentikan dan hilang dari antrean Verifikator.
+- [ ] Ketika alasan kosong, maka pengajuan tidak dapat dihentikan.
 - [ ] Ketika mahasiswa masih memiliki pengajuan aktif di periode mana pun, maka ia tidak dapat membuat pengajuan baru.
-- [ ] Ketika pengajuan ditutup, maka pelaku, waktu, dan alasannya tampil di riwayat, dan berkasnya tetap tersimpan.
-- [ ] Ketika pengguna selain Admin mencoba menutup pengajuan, maka permintaannya ditolak.
+- [ ] Ketika pengajuan dihentikan, maka pelaku, waktu, dan alasannya tampil di riwayat, dan berkasnya tetap tersimpan.
+- [ ] Ketika pengguna selain Admin mencoba menghentikan pengajuan, maka permintaannya ditolak.
+- [ ] Ketika berkas ditolak dan periodenya sudah berakhir, maka pengajuan itu berhenti otomatis saat mahasiswa mengirim pengajuan baru di periode lain.
+- [ ] Ketika Admin mengaktifkan lagi pengajuan yang dihentikan, maka semua keputusan unitnya kembali berlaku. Jika mahasiswa sudah punya pengajuan aktif lain, maka tindakan itu ditolak.
+- [ ] Ketika Admin memilih beberapa pengajuan yang tidak bisa dilanjutkan, maka semuanya dapat dihentikan sekaligus, dan yang datanya berubah dilewati.
 
-**Catatan teknis:** tabel riwayat perlu migrasi karena belum menerima pelaku Admin.
+**Catatan teknis:** kata "Ditutup" hanya dipakai untuk periode. Tabel riwayat perlu migrasi karena belum menerima peristiwa tanpa unit. Mengajukan lagi di periode yang sama membutuhkan migrasi kedua. Rinciannya ada di `docs/superpowers/specs/2027-01-02-menghentikan-pengajuan-design.md`.
 
 ## [US-15] Membuka Kembali Pengajuan 6/6
 
@@ -596,7 +599,7 @@ Isu `Task`, jadi tidak memakai kalimat user story.
 ### Kriteria Penerimaan
 
 - [ ] Alur lengkap lulus: tanggungan dicatat → dilunasi → biodata diisi → diperiksa → dikunci.
-- [ ] Penutupan dan pembukaan kembali pengajuan lulus diuji tanpa merusak data pengajuan lain.
+- [ ] Penghentian, pengaktifan lagi, dan pembukaan kembali unit lulus diuji tanpa merusak data pengajuan lain.
 - [ ] Bug P0 dan P1 selesai sebelum demo.
 
 ---
@@ -779,7 +782,7 @@ Isu `Task`, jadi tidak memakai kalimat user story.
 | Verifikator | Riwayat Pemeriksaan, Panduan Unit, Statistik Unit | Backlog |
 | Verifikator | Calon Lulusan Prodi (Kaprodi) | Backlog |
 | Verifikator | Pertanyaan Mahasiswa | Backlog |
-| Admin | Tutup dan buka kembali pengajuan | Sprint 4 (US-14, US-15) |
+| Admin | Hentikan, aktifkan lagi, dan buka kembali pengajuan | Sprint 4 (US-14, US-15) |
 | Semua | Notifikasi | Cadangan Sprint 4 (US-20) |
 | Admin | Pengumuman | Cadangan Sprint 4 (US-21) |
 | Admin | Sidang Yudisium | Sprint 5 (US-22) |

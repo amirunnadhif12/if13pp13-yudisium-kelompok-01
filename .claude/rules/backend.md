@@ -21,7 +21,7 @@ paths:
 |---|---|
 | `account-settings.ts` | `/api/account`, `/avatar`, `/password` (semua peran, akun sendiri), `/api/users/[userId]/avatar` (foto pengguna lain) |
 | `admin-users.ts` | `/api/admin/users`, `/create`, `/detail` |
-| `admin-applications.ts` | `/api/admin/applications`, `/detail`, `/history` |
+| `admin-applications.ts` | `/api/admin/applications`, `/detail`, `/history`, `/stop`, `/reactivate` |
 | `admin-dashboard.ts` | `/api/admin/dashboard` |
 | `yudisium-periods.ts` | `/api/admin/yudisium-periods`, `/api/students/yudisium-availability` |
 | `yudisium-requirements.ts` | `/api/admin/yudisium-requirements`, `/api/students/yudisium-requirements`, `/api/verifiers/yudisium-requirements`, `/detail` |
@@ -48,7 +48,10 @@ paths:
 - `yudisium_applications.requirementsSnapshot` menyalin persyaratan periode saat pengajuan dikirim. Pakai snapshot, bukan persyaratan periode terkini. Item dirujuk lewat `requirementIndex`.
 - `application_unit_reviews`: keputusan unit. `application_requirement_reviews`: penilaian per item, tidak otomatis mengubah keputusan unit.
 - Keputusan harus lewat `recordVerifierDecision` (`verification-history.ts`). Setuju butuh semua item disetujui, tolak butuh minimal satu item ditolak dan alasan. Pengajuan yang selesai terkunci.
-- Email hasil pemeriksaan: `scheduleResultEmail` (`src/server/yudisium/result-email.ts`), dijadwalkan dengan `after()` setelah transaksi. Hanya untuk penolakan unit dan persetujuan keenam. Domain cadangan seperti `.test` dilewati.
+- Pengajuan aktif berarti `stoppedAt` kosong, termasuk yang sudah 6/6. Syarat SQL "aktif" dan "macet" hanya ada di `application-state.ts`. Query baru yang menghitung, mengantrekan, atau mengubah pengajuan harus menyaring yang dihentikan.
+- Hentikan dan aktifkan lagi lewat `stop-application.ts`. Urutan kunci selalu akun mahasiswa, lalu pengajuan. Pengiriman baru menghentikan pengajuan yang macet dalam transaksi yang sama.
+- Peristiwa `stopped` dan `reactivated` tidak punya unit dan status. Alasan dan pelaku penghentian dibaca dari peristiwa terakhir.
+- Email hasil pemeriksaan: `scheduleResultEmail` (`src/server/yudisium/result-email.ts`), dijadwalkan dengan `after()` setelah transaksi. Hanya untuk penolakan unit dan persetujuan keenam. Email penghentian dan pengaktifan lagi oleh Admin: `scheduleStatusEmails`. Domain cadangan seperti `.test` dilewati.
 - `application_verification_events` append-only: tambah baris, jangan ubah.
 - Status keseluruhan dihitung `deriveApplicationProgress` di `src/lib/admin-applications.ts`.
 - Isi berkas dan foto profil ada di bucket privat Supabase, lewat `src/server/storage`. Database hanya menyimpan metadata. Kunci: `berkas/{id}` dan `foto-profil/{userId}/{waktu}`. PDF/JPG/PNG, maksimal 2 MB.

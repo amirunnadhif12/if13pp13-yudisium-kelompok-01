@@ -4,9 +4,9 @@ import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
-  APPLICATION_OVERALL_STATUSES,
+  ACTIVE_APPLICATION_STATUSES,
   APPLICATION_OVERALL_STATUS_LABELS,
-  type ApplicationOverallStatus,
+  type ActiveApplicationStatus,
 } from "@/lib/admin-applications";
 import { VERIFIER_UNIT_LABELS, type VerifierUnit } from "@/lib/auth-types";
 
@@ -23,13 +23,13 @@ const SHORT_UNIT_LABELS: Record<VerifierUnit, string> = {
   kemahasiswaan: "Kmhs.",
 };
 
-const STATUS_CHART_COLORS: Record<ApplicationOverallStatus, string> = {
+const STATUS_CHART_COLORS: Record<ActiveApplicationStatus, string> = {
   menunggu: "var(--unit-pending)",
   ditolak: "var(--unit-rejected)",
   lengkap: "var(--unit-approved)",
 };
 
-const STATUS_SHORT_LABELS: Record<ApplicationOverallStatus, string> = {
+const STATUS_SHORT_LABELS: Record<ActiveApplicationStatus, string> = {
   menunggu: "Menunggu",
   ditolak: "Revisi",
   lengkap: "Selesai",
@@ -336,7 +336,7 @@ export function StatusDistributionDonutChart({
     lengkap: number;
   };
 }) {
-  const [activeStatus, setActiveStatus] = useState<ApplicationOverallStatus | null>(null);
+  const [activeStatus, setActiveStatus] = useState<ActiveApplicationStatus | null>(null);
 
   const size = 176;
   const strokeWidth = 22;
@@ -344,7 +344,7 @@ export function StatusDistributionDonutChart({
   const circumference = 2 * Math.PI * radius;
   const center = size / 2;
 
-  const segments = APPLICATION_OVERALL_STATUSES.map((status) => {
+  const segments = ACTIVE_APPLICATION_STATUSES.map((status) => {
     const value = statistics[status];
     const percentage = statistics.total > 0 ? (value / statistics.total) * 100 : 0;
     return {

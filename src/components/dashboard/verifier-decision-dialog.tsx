@@ -129,7 +129,7 @@ export function DecisionDialog({ unitLabel, choice, snapshot, data, refreshing, 
         {feedback && <DashboardAlert variant="error">{feedback}</DashboardAlert>}
         {needsReview && refreshFailed && <Button type="button" variant="outline" onClick={onRefresh}>Coba lagi</Button>}
         {needsReview && !refreshing && data && !allowed && <p className="text-sm text-muted-foreground">
-          {data.capabilities.lockReason === "completed" ? "Pengajuan sudah selesai." : "Keputusan ini sudah tercatat."}
+          {data.capabilities.lockReason === "stopped" ? "Pengajuan ini sudah dihentikan, jadi keputusan tidak bisa disimpan." : data.capabilities.lockReason === "completed" ? "Pengajuan sudah selesai." : "Keputusan ini sudah tercatat."}
         </p>}
         <div className="space-y-2">
           <Label htmlFor="verifier-decision-reason">{reject ? "Alasan penolakan (wajib)" : "Catatan (opsional)"}</Label>

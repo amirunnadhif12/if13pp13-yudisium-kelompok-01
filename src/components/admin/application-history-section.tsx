@@ -1,6 +1,6 @@
 "use client";
 
-import { RotateCcw } from "lucide-react";
+import { CirclePlay, CircleStop, RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CircleCheck } from "@/components/animate-ui/icons/circle-check";
 import { CircleX } from "@/components/animate-ui/icons/circle-x";
@@ -13,8 +13,10 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   APPLICATION_VERIFICATION_EVENT_LABELS,
+  WHOLE_APPLICATION_LABEL,
   type AdminApplicationHistoryResponse,
   type AdminApplicationVerificationEvent,
+  type ApplicationVerificationActorRole,
   type ApplicationVerificationEventType,
 } from "@/lib/admin-applications";
 import {
@@ -59,6 +61,24 @@ const eventStyles: Record<
     note: "info",
     noteTitle: "Catatan Pengajuan Ulang",
   },
+  stopped: {
+    badge: "bg-secondary text-secondary-foreground",
+    dot: "bg-muted-foreground",
+    note: "info",
+    noteTitle: "Alasan Penghentian",
+  },
+  reactivated: {
+    badge: "bg-secondary text-secondary-foreground",
+    dot: "bg-muted-foreground",
+    note: "info",
+    noteTitle: "Catatan",
+  },
+};
+
+const actorRoleLabels: Record<ApplicationVerificationActorRole, string> = {
+  verifikator: "Verifikator",
+  mahasiswa: "Mahasiswa",
+  admin: "Admin",
 };
 
 function EventBadge({ eventType }: { eventType: ApplicationVerificationEventType }) {
@@ -77,6 +97,8 @@ function EventBadge({ eventType }: { eventType: ApplicationVerificationEventType
       {eventType === "resubmitted" && (
         <RotateCcw className="size-3 shrink-0" aria-hidden />
       )}
+      {eventType === "stopped" && <CircleStop className="size-3 shrink-0" aria-hidden />}
+      {eventType === "reactivated" && <CirclePlay className="size-3 shrink-0" aria-hidden />}
       {APPLICATION_VERIFICATION_EVENT_LABELS[eventType]}
     </Badge>
   );
@@ -87,8 +109,6 @@ function VerificationHistoryItem({
 }: {
   event: AdminApplicationVerificationEvent;
 }) {
-  const actorRoleLabel =
-    event.actorRole === "verifikator" ? "Verifikator" : "Mahasiswa";
   const { dot, note, noteTitle } = eventStyles[event.eventType];
 
   return (
@@ -101,7 +121,7 @@ function VerificationHistoryItem({
         <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <h4 className="min-w-0 text-sm leading-5 font-semibold wrap-anywhere">
-              {VERIFIER_UNIT_LABELS[event.unit]}
+              {event.unit ? VERIFIER_UNIT_LABELS[event.unit] : WHOLE_APPLICATION_LABEL}
             </h4>
             <EventBadge eventType={event.eventType} />
           </div>
@@ -114,7 +134,7 @@ function VerificationHistoryItem({
         </header>
 
         <p className="text-sm leading-5 text-muted-foreground wrap-anywhere">
-          <span>{actorRoleLabel}: </span>
+          <span>{actorRoleLabels[event.actorRole]}: </span>
           <span className="font-medium text-foreground">{event.actorName}</span>
           {event.actorEmail && <span> ({event.actorEmail})</span>}
         </p>
@@ -204,7 +224,7 @@ export function ApplicationHistorySection({
             id="verification-history-heading"
             className="text-sm font-semibold"
           >
-            Riwayat Keputusan Verifikator
+            Riwayat Pengajuan
           </h3>
           <p className="text-xs text-muted-foreground tabular-nums">
             {data

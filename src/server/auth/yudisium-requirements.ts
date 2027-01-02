@@ -6,6 +6,7 @@ import {
 } from "../../lib/yudisium-requirements";
 import type { Database } from "../db";
 import { applicationDocuments, applicationUnitReviews, userProfiles, users, yudisiumApplications, yudisiumPeriods } from "../db/schema";
+import { isActiveApplication } from "../yudisium/application-state";
 import { isYudisiumPeriodOpen } from "../yudisium/period-status";
 import type { AuthConfig } from "./config";
 import { audit, endpoint, HttpError, ok, readInput } from "./http";
@@ -62,7 +63,7 @@ export async function readVerifierChecklist(db: Database, scope: VerifierApplica
     program: users.studyProgramCode,
     requirements: sql<Requirement[]>`coalesce(${applications.requirementsSnapshot} -> ${unit}::text, '[]'::jsonb)`,
     status: reviews.status, decidedAt: reviews.decidedAt, note: reviews.note, reviewerName: reviews.reviewerName,
-    submittedAt: applications.submittedAt, completedAt: applications.completedAt,
+    submittedAt: applications.submittedAt, completedAt: applications.completedAt, stoppedAt: applications.stoppedAt,
     calendarWaitingDays: verifierWaitingDays,
     waitingDays: sql<number>`case when ${reviews.status} = 'menunggu'
       then greatest(0, floor(extract(epoch from (statement_timestamp() - coalesce(${reviews.resubmittedAt}, ${applications.submittedAt}))) / 86400))
@@ -146,7 +147,7 @@ export function createYudisiumRequirementRoutes(db: Database, config: AuthConfig
       }).from(applications).innerJoin(periods, eq(periods.id, applications.periodId))
         .innerJoin(users, eq(users.id, applications.studentId))
         .innerJoin(applicationUnitReviews, and(eq(applicationUnitReviews.applicationId, applications.id), eq(applicationUnitReviews.unit, scope.unit)))
-        .where(scope.studyProgramCode ? eq(users.studyProgramCode, scope.studyProgramCode) : undefined)
+        .where(and(isActiveApplication, scope.studyProgramCode ? eq(users.studyProgramCode, scope.studyProgramCode) : undefined))
         .orderBy(desc(applications.submittedAt), desc(applications.id)).limit(pageSize + 1).offset(offset);
       return paged(rows);
     }),

@@ -3,6 +3,7 @@ import type { VerifierUnit } from "./auth-types";
 import {
   flattenPeriodRequirements,
   requirementFieldKey,
+  stuckApplications,
   type StudentApplicationOverview,
   type StudentOpenPeriod,
   type StudentSubmittedApplication,
@@ -16,7 +17,12 @@ export const STUDENT_ACTIVITY_LIMIT = 50;
 /** The one thing the student should do next. Beranda shows exactly one of these. */
 export type StudentNextStep =
   | { kind: "perbaiki" | "menunggu" | "selesai" | "perbaikan-ditutup"; application: StudentSubmittedApplication }
-  | { kind: "kirim" | "lanjutkan" | "mulai"; period: StudentOpenPeriod; stored: number; total: number }
+  | {
+      kind: "kirim" | "lanjutkan" | "mulai"; period: StudentOpenPeriod; stored: number; total: number;
+      /** The application that cannot continue, or the latest one when it was stopped. */
+      previous: StudentSubmittedApplication | null;
+    }
+  | { kind: "dihentikan"; application: StudentSubmittedApplication; upcoming: StudentUpcomingPeriod | null }
   | { kind: "tanpa-periode"; upcoming: StudentUpcomingPeriod | null };
 
 /** Files the period asks for, and how many of them are already stored as a draft. */
@@ -41,15 +47,21 @@ export function studentNextStep({ applications, openPeriods, upcomingPeriod }: S
   const approved = find("lengkap");
   if (approved) return { kind: "selesai", application: approved };
 
+  const [latest] = applications;
+  const stopped = latest?.stoppedAt ? latest : null;
   // With two open periods, continue the one the student already uploaded files for.
   const [next] = openPeriods
     .filter((period) => !period.alreadySubmitted)
     .map((period) => ({ period, ...draftProgress(period) }))
     .sort((left, right) => right.stored - left.stored || deadline(left.period) - deadline(right.period));
-  if (next) return { kind: next.stored === 0 ? "mulai" : next.stored === next.total ? "kirim" : "lanjutkan", ...next };
+  if (next) {
+    const previous = stuckApplications(applications)[0] ?? stopped;
+    return { kind: next.stored === 0 ? "mulai" : next.stored === next.total ? "kirim" : "lanjutkan", ...next, previous };
+  }
 
   const closed = find("ditolak", false);
   if (closed) return { kind: "perbaikan-ditutup", application: closed };
+  if (stopped) return { kind: "dihentikan", application: stopped, upcoming: upcomingPeriod };
   return { kind: "tanpa-periode", upcoming: upcomingPeriod };
 }
 
@@ -77,7 +89,8 @@ export type StudentStageState = "done" | "current" | "rejected" | "upcoming";
 /** Unggah, kirim, pemeriksaan, semua setuju. Null when there is nothing to apply for. */
 export function studentStages(step: StudentNextStep): StudentStageState[] | null {
   switch (step.kind) {
-    case "tanpa-periode": return null;
+    case "tanpa-periode":
+    case "dihentikan": return null;
     case "mulai":
     case "lanjutkan":
       if (step.total > 0) return ["current", "upcoming", "upcoming", "upcoming"];

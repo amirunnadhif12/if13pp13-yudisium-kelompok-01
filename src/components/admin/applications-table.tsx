@@ -7,9 +7,9 @@ import {
   useReactTable,
   type ColumnDef,
 } from "@tanstack/react-table";
-import { ChevronLeft, ChevronRight, Eye, RotateCcw, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleOff, Eye, RotateCcw, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { memo, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Clock } from "@/components/animate-ui/icons/clock";
 import { SlidersHorizontal } from "@/components/animate-ui/icons/sliders-horizontal";
 import { DashboardAlert } from "@/components/dashboard/dashboard-alert";
@@ -26,6 +26,7 @@ import { SortField, SortHead } from "@/components/dashboard/table-sort";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Command, CommandInput, CommandList } from "@/components/ui/command";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useToast } from "@/components/ui/toast";
 import {
   Table,
   TableBody,
@@ -37,11 +38,13 @@ import {
 import {
   ADMIN_APPLICATIONS_PAGE_SIZE,
   ADMIN_APPLICATION_SEARCH_MAX_LENGTH,
+  ADMIN_APPLICATION_STATUS_FILTERS,
+  ADMIN_APPLICATION_STATUS_FILTER_DESCRIPTIONS,
+  ADMIN_APPLICATION_STATUS_FILTER_LABELS,
   APPLICATION_OVERALL_STATUSES,
-  APPLICATION_OVERALL_STATUS_DESCRIPTIONS,
-  APPLICATION_OVERALL_STATUS_LABELS,
   type AdminApplicationListItem,
   type AdminApplicationPage,
+  type StopApplicationsResult,
 } from "@/lib/admin-applications";
 import { ADMIN_SEARCH_DEBOUNCE_MS } from "@/lib/admin-users";
 import {
@@ -49,9 +52,10 @@ import {
   mapStudyProgramCodes,
 } from "@/lib/study-programs";
 import { type AdminApplicationSortField, type TableSort } from "@/lib/table-sort";
-import { ApplicationDetailDialog } from "./application-detail-dialog";
+import { ApplicationDetailDialog, fetchApplicationDetail } from "./application-detail-dialog";
 import { ApplicationStatusBadge, ApplicationStatusIcon } from "./application-status";
 import { AdminCard, AdminCardField, AdminCardSkeletons, AdminResults, adminCardFields } from "./admin-results";
+import { StopApplicationDialog, type StopTarget } from "./stop-application-dialog";
 import { UnitVerification, UnitVerificationLegend } from "./unit-verification";
 
 const sortOptions: { value: AdminApplicationSortField; label: string }[] = [
@@ -85,10 +89,10 @@ const studyProgramOptions = [
 
 const statusOptions = [
   { value: "", label: "Semua status" },
-  ...APPLICATION_OVERALL_STATUSES.map((value) => ({
+  ...ADMIN_APPLICATION_STATUS_FILTERS.map((value) => ({
     value,
-    label: APPLICATION_OVERALL_STATUS_LABELS[value],
-    description: APPLICATION_OVERALL_STATUS_DESCRIPTIONS[value],
+    label: ADMIN_APPLICATION_STATUS_FILTER_LABELS[value],
+    description: ADMIN_APPLICATION_STATUS_FILTER_DESCRIPTIONS[value],
   })),
 ];
 
@@ -100,6 +104,7 @@ const submittedDateFormat = new Intl.DateTimeFormat("id-ID", {
 });
 
 function filterStatusIcon(value: string, animate = false) {
+  if (value === "macet") return <CircleOff size={15} className="shrink-0 text-rejected-text" aria-hidden />;
   const status = APPLICATION_OVERALL_STATUSES.find((status) => status === value);
   return status
     ? <ApplicationStatusIcon status={status} size={15} animate={animate} />
@@ -159,16 +164,35 @@ function InspectButton({ application, onInspect, mobile = false }: {
   );
 }
 
-const ApplicationCard = memo(function ApplicationCard({ application, onInspect, touch }: {
+function SelectBox({ application, checked, onCheck }: {
+  application: AdminApplicationListItem;
+  checked: boolean;
+  onCheck: (id: string) => void;
+}) {
+  return (
+    <label className="-m-2 inline-grid size-8 shrink-0 cursor-pointer place-items-center pointer-coarse:-m-3.5 pointer-coarse:size-11">
+      <input type="checkbox" aria-label={`Pilih ${application.studentName}`} checked={checked} onChange={() => onCheck(application.id)}
+        className="control-focus size-4 cursor-pointer accent-primary-fill" />
+    </label>
+  );
+}
+
+const ApplicationCard = memo(function ApplicationCard({ application, onInspect, touch, checked, onCheck }: {
   application: AdminApplicationListItem;
   onInspect: (target: DetailTarget) => void;
   touch: boolean;
+  checked: boolean;
+  /** Left out when the list has nothing to select. */
+  onCheck?: (id: string) => void;
 }) {
   return (
     <AdminCard data-row={application.id}>
-      <div className="space-y-2">
-        <ApplicationIdentity application={application} mobile />
-        <ApplicationStatusBadge status={application.overallStatus} />
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 space-y-2">
+          <ApplicationIdentity application={application} mobile />
+          <ApplicationStatusBadge status={application.overallStatus} />
+        </div>
+        {onCheck && <SelectBox application={application} checked={checked} onCheck={onCheck} />}
       </div>
       <dl className={adminCardFields}>
         <AdminCardField label="Program Studi">{applicationProgram(application.studyProgramCode)}</AdminCardField>
@@ -234,7 +258,7 @@ function applicationColumns(
 export function ApplicationsTable() {
   const { user, status } = useAuth();
   const searchParams = useSearchParams();
-  const initialStatus = APPLICATION_OVERALL_STATUSES.find((status) => status === searchParams.get("status")) ?? "";
+  const initialStatus = ADMIN_APPLICATION_STATUS_FILTERS.find((status) => status === searchParams.get("status")) ?? "";
   const initialPeriod = applicationQueryId(searchParams.get("periodId"));
   const linkedApplication = applicationQueryId(searchParams.get("applicationId"));
   return status === "authenticated" && user?.role === "admin" ? (
@@ -268,9 +292,17 @@ function AdminApplicationsTable({ initialStatus, initialPeriod, linkedApplicatio
   const [result, setResult] = useState<{
     key: string;
     data?: AdminApplicationPage;
+    /** The filter `data` was loaded with. Old rows stay on screen while loading and after an error. */
+    status?: string;
     error?: string;
   }>();
   const [selected, setSelected] = useState<DetailTarget>();
+  // Belongs to one filter, order and page. Any other query starts without a selection.
+  const [selection, setSelection] = useState<{ query: string; ids: string[] }>({ query: "", ids: [] });
+  const [stopping, setStopping] = useState<StopTarget[]>();
+  const stopButton = useRef<HTMLButtonElement>(null);
+  const section = useRef<HTMLElement>(null);
+  const notify = useToast();
   const detailId = linkedApplication || selected?.application.id;
   const { refreshUser } = useAuth();
 
@@ -320,16 +352,18 @@ function AdminApplicationsTable({ initialStatus, initialPeriod, linkedApplicatio
           setResult({
             key,
             data: result?.data,
+            status: result?.status,
             error: body?.error?.message ?? "Daftar pengajuan gagal dimuat.",
           });
           return;
         }
-        setResult({ key, data: body.data as AdminApplicationPage });
+        setResult({ key, data: body.data as AdminApplicationPage, status: overallStatus });
       } catch {
         if (!abort.signal.aborted) {
           setResult({
             key,
             data: result?.data,
+            status: result?.status,
             error: "Daftar pengajuan gagal dimuat. Periksa koneksi Anda.",
           });
         }
@@ -364,6 +398,30 @@ function AdminApplicationsTable({ initialStatus, initialPeriod, linkedApplicatio
     getRowId: (row) => row.id,
   });
 
+  const stuckView = overallStatus === "macet" && result?.status === "macet";
+  const selectedIds = new Set(stuckView && selection.query === query ? selection.ids : []);
+  const selectedRows = rows.filter(({ id }) => selectedIds.has(id));
+  const select = (ids: string[]) => setSelection({ query, ids });
+  const reload = () => setRevision((value) => value + 1);
+
+  const toggle = useCallback((id: string) => setSelection((current) => {
+    const ids = current.query === query ? current.ids : [];
+    return { query, ids: ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id] };
+  }), [query]);
+
+  /** Applications that changed stay selected, so the Admin can check them and try again. */
+  function finishStopping({ stopped, skipped }: StopApplicationsResult) {
+    const changed = skipped.filter(({ reason }) => reason !== "already_stopped").map(({ applicationId }) => applicationId);
+    const count = stopped.length + skipped.length - changed.length;
+    notify({
+      variant: count === 0 ? "warning" : "success",
+      title: count === 0 ? "Tidak ada pengajuan yang dihentikan." : `${count} pengajuan dihentikan.`,
+      description: changed.length > 0 ? `${changed.length} dilewati karena datanya berubah.` : undefined,
+    });
+    select(changed);
+    reload();
+  }
+
   const hasFilters = Boolean(
     search.trim() || periodId || studyProgramCode || overallStatus,
   );
@@ -388,11 +446,11 @@ function AdminApplicationsTable({ initialStatus, initialPeriod, linkedApplicatio
     : "Belum ada pengajuan yudisium yang tercatat.";
 
   return (
-    <section className="space-y-6">
+    <section ref={section} tabIndex={-1} className="space-y-6 outline-none">
       <PageHeader title="Pengajuan" description="Pantau status verifikasi setiap pengajuan di enam unit." />
 
       {/* Search & Filters */}
-      <div className="workspace-filters grid grid-cols-2 items-start gap-3 [--workspace-control:2.5rem] lg:grid-cols-[minmax(14rem,1.4fr)_minmax(10rem,1fr)_minmax(10rem,1fr)_minmax(9rem,0.9fr)] pointer-coarse:[--workspace-control:2.75rem]">
+      <div className="workspace-filters grid grid-cols-2 items-start gap-3 [--workspace-control:2.5rem] lg:grid-cols-[minmax(14rem,1.4fr)_minmax(10rem,1fr)_minmax(10rem,1fr)_minmax(9rem,0.9fr)] xl:grid-cols-[minmax(14rem,1.2fr)_minmax(10rem,1fr)_minmax(10rem,1fr)_minmax(14rem,1fr)] pointer-coarse:[--workspace-control:2.75rem]">
         <div className="col-span-2 min-w-0 lg:col-span-1">
           <WorkspaceField
             label="Cari nama atau NIM"
@@ -529,6 +587,25 @@ function AdminApplicationsTable({ initialStatus, initialPeriod, linkedApplicatio
         </div>
       )}
 
+      {stuckView && rows.length > 0 && (
+        <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm leading-5 md:min-h-9">
+            <input type="checkbox" className="control-focus size-4 shrink-0 cursor-pointer accent-primary-fill"
+              ref={(input) => { if (input) input.indeterminate = selectedRows.length > 0 && selectedRows.length < rows.length; }}
+              checked={selectedRows.length === rows.length}
+              onChange={() => select(selectedRows.length === rows.length ? [] : rows.map(({ id }) => id))} />
+            Pilih semua di halaman ini
+          </label>
+          <div className="flex flex-wrap items-center gap-3 max-sm:w-full">
+            <span role="status" className="text-sm leading-5 text-muted-foreground tabular-nums">
+              {selectedRows.length > 0 ? `${selectedRows.length} dipilih` : ""}
+            </span>
+            <WorkspaceButton ref={stopButton} className="max-sm:min-h-11 max-sm:flex-1" disabled={selectedRows.length === 0 || pending}
+              onClick={() => setStopping(selectedRows)}>Hentikan pengajuan</WorkspaceButton>
+          </div>
+        </div>
+      )}
+
       {/* Table */}
       <div ref={rowMotion}><AdminResults pending={pending} renderTable={() => (
       <div className="data-table">
@@ -536,6 +613,7 @@ function AdminApplicationsTable({ initialStatus, initialPeriod, linkedApplicatio
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
+                {stuckView && <TableHead scope="col" className="h-9 w-11 py-0 pr-0 pl-4"><span className="sr-only">Pilih</span></TableHead>}
                 {headerGroup.headers.map((header) => {
                   const className = "h-9 px-3 py-0 text-xs whitespace-nowrap text-muted-foreground";
                   const option = sortOptions.find(({ value }) => value === header.column.id);
@@ -550,6 +628,7 @@ function AdminApplicationsTable({ initialStatus, initialPeriod, linkedApplicatio
             {pending && rows.length === 0 ? (
               Array.from({ length: 5 }).map((_, index) => (
                 <TableRow key={index}>
+                  {stuckView && <TableCell />}
                   {columns.map((column, cellIndex) => (
                     <TableCell key={cellIndex}>
                       <Skeleton className="h-4 w-full max-w-36" />
@@ -560,7 +639,7 @@ function AdminApplicationsTable({ initialStatus, initialPeriod, linkedApplicatio
             ) : rows.length === 0 ? (
               <TableRow>
                 <TableCell
-                  colSpan={columns.length}
+                  colSpan={columns.length + Number(stuckView)}
                   className="py-10 text-center text-sm text-muted-foreground"
                 >
                   {emptyMessage}
@@ -568,7 +647,12 @@ function AdminApplicationsTable({ initialStatus, initialPeriod, linkedApplicatio
               </TableRow>
             ) : (
               table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id} data-row={row.id}>
+                <TableRow key={row.id} data-row={row.id} data-state={selectedIds.has(row.id) ? "selected" : undefined}>
+                  {stuckView && (
+                    <TableCell className="w-11 pr-0 pl-4">
+                      <SelectBox application={row.original} checked={selectedIds.has(row.id)} onCheck={toggle} />
+                    </TableCell>
+                  )}
                   {row.getVisibleCells().map((cell) => (
                     <TableCell key={cell.id}>
                       {flexRender(
@@ -591,7 +675,8 @@ function AdminApplicationsTable({ initialStatus, initialPeriod, linkedApplicatio
             <SortField id="admin-application-sort" options={sortOptions} sort={sort} onSort={changeSort} />
             <ul aria-label="Daftar pengajuan yudisium" className="admin-card-list space-y-3 [--admin-card-estimate:14rem]" role="list">
               {rows.map((application) => (
-                <ApplicationCard key={application.id} application={application} onInspect={setSelected} touch={touch} />
+                <ApplicationCard key={application.id} application={application} onInspect={setSelected} touch={touch}
+                  checked={selectedIds.has(application.id)} onCheck={stuckView ? toggle : undefined} />
               ))}
             </ul>
           </div>
@@ -613,7 +698,7 @@ function AdminApplicationsTable({ initialStatus, initialPeriod, linkedApplicatio
                 small
                 variant="outline"
                 disabled={data.page <= 1 || pending}
-                onClick={() => setPage((value) => Math.max(1, value - 1))}
+                onClick={() => setPage(Math.max(1, data.page - 1))}
                 aria-label="Halaman sebelumnya"
               >
                 <ChevronLeft aria-hidden />
@@ -634,7 +719,7 @@ function AdminApplicationsTable({ initialStatus, initialPeriod, linkedApplicatio
                 small
                 variant="outline"
                 disabled={data.page >= data.totalPages || pending}
-                onClick={() => setPage((value) => Math.min(data.totalPages, value + 1))}
+                onClick={() => setPage(Math.min(data.totalPages, data.page + 1))}
                 aria-label="Halaman berikutnya"
               >
                 <ChevronRight aria-hidden />
@@ -659,6 +744,22 @@ function AdminApplicationsTable({ initialStatus, initialPeriod, linkedApplicatio
               const query = params.toString();
               router.replace(query ? `/dashboard/admin/applications?${query}` : "/dashboard/admin/applications", { scroll: false });
             }
+          }}
+          onChanged={reload}
+          onAccessLost={refreshUser}
+        />
+      )}
+
+      {stopping && (
+        <StopApplicationDialog
+          targets={stopping}
+          returnFocus={(done) => done ? section.current : stopButton.current}
+          onClose={() => setStopping(undefined)}
+          onDone={finishStopping}
+          onRefresh={async () => {
+            reload();
+            const latest = await Promise.all(stopping.map(({ id }) => fetchApplicationDetail(id)));
+            return latest.flatMap((result) => "data" in result ? [result.data] : []);
           }}
           onAccessLost={refreshUser}
         />

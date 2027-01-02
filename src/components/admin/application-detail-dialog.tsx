@@ -3,8 +3,8 @@
 import { Dialog } from "@animate-ui/react/primitives/base-ui/dialog";
 import { X } from "lucide-react";
 import { useReducedMotion } from "motion/react";
-import { useEffect, useState } from "react";
-import { DashboardAlert, VerifierNote } from "@/components/dashboard/dashboard-alert";
+import { useEffect, useRef, useState } from "react";
+import { Callout, DashboardAlert, VerifierNote } from "@/components/dashboard/dashboard-alert";
 import { PersonAvatar } from "@/components/dashboard/person-avatar";
 import { WorkspaceButton as Button } from "@/components/dashboard/workspace-controls";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -14,6 +14,8 @@ import { mapStudyProgramCodes } from "@/lib/study-programs";
 import { ApplicationHistorySection } from "./application-history-section";
 import { ApplicationStatusBadge } from "./application-status";
 import { AdminCard } from "./admin-results";
+import { ReactivateApplicationDialog } from "./reactivate-application-dialog";
+import { StopApplicationDialog } from "./stop-application-dialog";
 
 const detailDateTime = new Intl.DateTimeFormat("id-ID", {
   dateStyle: "medium",
@@ -50,11 +52,51 @@ function UnitReviewCard({ review }: { review: UnitReviewState }) {
   );
 }
 
+type DetailResult = { data: AdminApplicationDetail } | { error: string; hideSnapshot?: boolean; accessLost?: boolean };
+
+export async function fetchApplicationDetail(applicationId: string, signal?: AbortSignal): Promise<DetailResult> {
+  try {
+    const response = await fetch(`/api/admin/applications/detail?${new URLSearchParams({ applicationId })}`, { signal, cache: "no-store" });
+    const body = await response.json().catch(() => null);
+    if (response.status === 401 || response.status === 403) {
+      return { error: "Akses ke detail pengajuan berakhir.", hideSnapshot: true, accessLost: true };
+    }
+    if (!response.ok || !body?.data) {
+      return { error: body?.error?.message ?? "Detail pengajuan gagal dimuat.", hideSnapshot: response.status === 404 };
+    }
+    return { data: body.data as AdminApplicationDetail };
+  } catch {
+    return { error: "Detail pengajuan gagal dimuat. Periksa koneksi Anda." };
+  }
+}
+
+function StopNotice({ stop, otherActive, onReactivate }: {
+  stop: NonNullable<AdminApplicationDetail["stop"]>;
+  otherActive: AdminApplicationDetail["otherActive"];
+  onReactivate: (trigger: HTMLElement) => void;
+}) {
+  return (
+    <Callout variant="info" title="Pengajuan Dihentikan">
+      <p>
+        {stop.actorRole === "mahasiswa" ? "Berhenti otomatis saat mahasiswa mengirim pengajuan baru" : `Oleh ${stop.actorName}`}
+        {" · "}<time dateTime={stop.at} className="tabular-nums">{detailDateTime.format(new Date(stop.at))} WIB</time>
+      </p>
+      <p className="mt-1 whitespace-pre-wrap">Alasan: {stop.reason}</p>
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Button variant="outline" className="max-sm:min-h-11" disabled={Boolean(otherActive)}
+          aria-describedby={otherActive ? "reactivate-blocked" : undefined} onClick={(event) => onReactivate(event.currentTarget)}>Aktifkan lagi</Button>
+        {otherActive && <p id="reactivate-blocked" className="min-w-0 text-muted-foreground">Mahasiswa sudah punya pengajuan aktif di {otherActive.periodName}.</p>}
+      </div>
+    </Callout>
+  );
+}
+
 export function ApplicationDetailDialog({
   applicationId,
   application,
   returnFocus,
   fallbackFocus,
+  onChanged,
   onClose,
   onAccessLost,
 }: {
@@ -62,58 +104,51 @@ export function ApplicationDetailDialog({
   application?: AdminApplicationListItem;
   returnFocus: HTMLButtonElement | null;
   fallbackFocus: HTMLElement | null;
+  /** The application was stopped or made active again. */
+  onChanged: () => void;
   onClose: () => void;
   onAccessLost: () => Promise<void>;
 }) {
   const reduced = useReducedMotion();
   const [open, setOpen] = useState(true);
   const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState<
-    { data: AdminApplicationDetail } | { error: string; hideSnapshot?: boolean }
-  >();
+  const [result, setResult] = useState<DetailResult>();
+  const [action, setAction] = useState<{ kind: "stop" | "reactivate"; trigger: HTMLElement }>();
+  const [historyRevision, setHistoryRevision] = useState(0);
+  const [announcement, setAnnouncement] = useState("");
+  const body = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
     const abort = new AbortController();
-    const query = new URLSearchParams({ applicationId });
-
-    async function load() {
-      try {
-        const response = await fetch(`/api/admin/applications/detail?${query}`, {
-          signal: abort.signal,
-          cache: "no-store",
-        });
-        const body = await response.json().catch(() => null);
-        if (abort.signal.aborted) return;
-
-        if (response.status === 401 || response.status === 403) {
-          setResult({
-            error: "Akses ke detail pengajuan berakhir.",
-            hideSnapshot: true,
-          });
-          void onAccessLost();
-          return;
-        }
-        if (!response.ok || !body?.data) {
-          setResult({
-            error: body?.error?.message ?? "Detail pengajuan gagal dimuat.",
-            hideSnapshot: response.status === 404,
-          });
-          return;
-        }
-        setResult({ data: body.data as AdminApplicationDetail });
-      } catch {
-        if (!abort.signal.aborted) {
-          setResult({
-            error: "Detail pengajuan gagal dimuat. Periksa koneksi Anda.",
-          });
-        }
-      }
-    }
-
-    queueMicrotask(() => { if (!abort.signal.aborted) void load(); });
+    queueMicrotask(async () => {
+      if (abort.signal.aborted) return;
+      const loaded = await fetchApplicationDetail(applicationId, abort.signal);
+      if (abort.signal.aborted) return;
+      setResult(loaded);
+      if ("error" in loaded && loaded.accessLost) void onAccessLost();
+    });
     return () => abort.abort();
   }, [applicationId, attempt, onAccessLost, open]);
+
+  /** Keeps the old data on screen when this fails. */
+  async function refresh() {
+    const latest = await fetchApplicationDetail(applicationId);
+    if (!("data" in latest)) return [];
+    setResult(latest);
+    onChanged();
+    return [latest.data];
+  }
+
+  /** The button that opened the dialog is gone, so the top of the detail takes the focus: the new state is shown there. */
+  function finishAction(message: string) {
+    setAnnouncement(message);
+    onChanged();
+    setHistoryRevision((value) => value + 1);
+    body.current?.scrollTo({ top: 0 });
+  }
+
+  const actionFocus = (done: boolean) => done || !(action?.trigger.isConnected) ? body.current : action.trigger;
 
   const detail = result && "data" in result ? result.data : undefined;
   const error = result && "error" in result ? result : undefined;
@@ -167,13 +202,19 @@ export function ApplicationDetailDialog({
             />
           </header>
 
-          <div className="min-h-0 space-y-4 overflow-y-auto [scrollbar-gutter:stable] overscroll-contain p-3 sm:p-5">
+          {/* A toast would lie under this dialog. The change itself is visible here. */}
+          <p role="status" className="sr-only">{announcement}</p>
+          <div ref={body} tabIndex={-1} className="min-h-0 space-y-4 overflow-y-auto outline-none [scrollbar-gutter:stable] overscroll-contain p-3 sm:p-5">
           {error?.hideSnapshot ? (
             <DashboardAlert variant="error" role="alert">
               {error.error}
             </DashboardAlert>
           ) : summary ? (
             <>
+              {detail?.stop && (
+                <StopNotice stop={detail.stop} otherActive={detail.otherActive}
+                  onReactivate={(trigger) => setAction({ kind: "reactivate", trigger })} />
+              )}
               <dl className="grid grid-cols-2 gap-3 rounded-md border bg-surface p-3 text-(length:--workspace-text) wrap-anywhere">
                 <div>
                   <dt className="text-xs text-muted-foreground">Mahasiswa</dt>
@@ -307,12 +348,35 @@ export function ApplicationDetailDialog({
           )}
           {!error?.hideSnapshot && (
             <ApplicationHistorySection
+              key={historyRevision}
               applicationId={applicationId}
               open={open}
               onAccessLost={onAccessLost}
             />
           )}
+          {detail && !detail.stoppedAt && (
+            <div className="border-t pt-4">
+              <Button variant="outline" className="max-sm:min-h-11 max-sm:w-full"
+                onClick={(event) => setAction({ kind: "stop", trigger: event.currentTarget })}>Hentikan pengajuan</Button>
+            </div>
+          )}
           </div>
+          {detail && action?.kind === "stop" && (
+            <StopApplicationDialog targets={[detail]} returnFocus={actionFocus} onRefresh={refresh} onAccessLost={onAccessLost}
+              onClose={() => setAction(undefined)}
+              onDone={() => {
+                setAttempt((value) => value + 1);
+                finishAction(`Pengajuan ${detail.studentName} dihentikan`);
+              }} />
+          )}
+          {detail && action?.kind === "reactivate" && (
+            <ReactivateApplicationDialog application={detail} returnFocus={actionFocus} onRefresh={refresh} onAccessLost={onAccessLost}
+              onClose={() => setAction(undefined)}
+              onDone={(latest) => {
+                setResult({ data: latest });
+                finishAction(`Pengajuan ${latest.studentName} aktif lagi`);
+              }} />
+          )}
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>

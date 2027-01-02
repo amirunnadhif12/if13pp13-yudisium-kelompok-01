@@ -17,6 +17,7 @@ import { googleCases, mockGoogle } from "./google-cases";
 import { memory } from "./memory-store";
 import { localCases } from "./local-cases";
 import { studentApplicationCases } from "./student-application-cases";
+import { stopApplicationCases } from "./stop-application-cases";
 import { studentRevisionCases } from "./student-revision-cases";
 import { verifierApplicationCases } from "./verifier-application-cases";
 import { yudisiumPeriodCases } from "./yudisium-period-cases";
@@ -83,6 +84,8 @@ test("US-01 API with migrations, isolated PostgreSQL, signed Google fixtures, an
       });
       await adminTests.test("Student replaces rejected files and resends one unit (US-08)", () =>
         studentRevisionCases(db, config, client));
+      await adminTests.test("Admin stops and reactivates applications (US-14)", (stopTests) =>
+        stopApplicationCases(stopTests, db, config, client));
     });
     await t.test("both mail flows lock after five reservations and reopen after eight hours", async () => {
       for (const purpose of ["email-otp-resend", "password-reset-request"] as const) {
